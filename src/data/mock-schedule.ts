@@ -1,0 +1,218 @@
+export type ClassKind = 'WYK' | 'LAB' | 'ĆW';
+
+export type PlanTabId = 'main' | 'labs';
+
+export interface PlanTab {
+  id: PlanTabId;
+  label: string;
+}
+
+export interface ScheduleClassItem {
+  id: string;
+  startTime: string;
+  endTime: string;
+  kind: ClassKind;
+  title: string;
+  room: string;
+  lecturer: string;
+  changeNotice?: string;
+}
+
+export interface ScheduleDay {
+  id: string;
+  shortLabel: string;
+  dayNumber: string;
+  fullDateLabel: string;
+  hasNoticeDot?: boolean;
+  classes: ScheduleClassItem[];
+}
+
+export interface CurrentClassBanner {
+  dayId: string;
+  remainingLabel: string;
+  title: string;
+  details: string;
+  progress: number;
+  noticeText: string;
+}
+
+export const PLAN_TABS: PlanTab[] = [
+  { id: 'main', label: 'Główny' },
+  { id: 'labs', label: 'Tylko laby' },
+];
+
+export const USER_GROUPS_LABEL = 'Z Twoich grup: GL1 · lab L3';
+
+export const CURRENT_CLASS_BANNER: CurrentClassBanner = {
+  dayId: 'mon-9',
+  remainingLabel: 'do końca 34 min',
+  title: 'Bazy danych · LAB',
+  details: 's. 2.14 · dr Anna Nowak · 10:15–11:45',
+  progress: 0.62,
+  noticeText: 'Sala zmieniona przez prowadzącą',
+};
+
+export const SCHEDULE_DAYS: ScheduleDay[] = [
+  {
+    id: 'mon-9',
+    shortLabel: 'Pn',
+    dayNumber: '9',
+    fullDateLabel: 'Poniedziałek, 9 listopada',
+    classes: [
+      {
+        id: 'mon-1',
+        startTime: '8:30',
+        endTime: '10:00',
+        kind: 'WYK',
+        title: 'Systemy operacyjne',
+        room: 'aula A-1',
+        lecturer: 'dr hab. Marek Wójcik',
+      },
+      {
+        id: 'mon-2',
+        startTime: '10:15',
+        endTime: '11:45',
+        kind: 'LAB',
+        title: 'Bazy danych',
+        room: 's. 2.14',
+        lecturer: 'dr Anna Nowak',
+        changeNotice: 'Sala zmieniona: 1.05 → 2.14',
+      },
+      {
+        id: 'mon-3',
+        startTime: '12:15',
+        endTime: '13:45',
+        kind: 'ĆW',
+        title: 'Sieci komputerowe',
+        room: 's. 3.05',
+        lecturer: 'mgr Piotr Zieliński',
+      },
+      {
+        id: 'mon-4',
+        startTime: '14:00',
+        endTime: '15:30',
+        kind: 'LAB',
+        title: 'Inżynieria oprogramowania',
+        room: 's. 2.08',
+        lecturer: 'dr inż. Tomasz Kowalczyk',
+      },
+    ],
+  },
+  {
+    id: 'tue-10',
+    shortLabel: 'Wt',
+    dayNumber: '10',
+    fullDateLabel: 'Wtorek, 10 listopada',
+    hasNoticeDot: true,
+    classes: [
+      {
+        id: 'tue-1',
+        startTime: '8:15',
+        endTime: '9:45',
+        kind: 'WYK',
+        title: 'Algorytmy i struktury danych',
+        room: 'aula A-2',
+        lecturer: 'prof. dr hab. Jan Kamiński',
+      },
+      {
+        id: 'tue-2',
+        startTime: '10:00',
+        endTime: '11:30',
+        kind: 'LAB',
+        title: 'Programowanie aplikacji mobilnych',
+        room: 's. 1.12',
+        lecturer: 'mgr inż. Katarzyna Wiśniewska',
+        changeNotice: 'Zmiana godziny: 10:15 → 10:00',
+      },
+      {
+        id: 'tue-3',
+        startTime: '12:00',
+        endTime: '13:30',
+        kind: 'ĆW',
+        title: 'Matematyka dyskretna',
+        room: 's. 4.02',
+        lecturer: 'dr Michał Lewandowski',
+      },
+    ],
+  },
+  {
+    id: 'wed-11',
+    shortLabel: 'Śr',
+    dayNumber: '11',
+    fullDateLabel: 'Środa, 11 listopada',
+    classes: [
+      {
+        id: 'wed-1',
+        startTime: '9:00',
+        endTime: '10:30',
+        kind: 'WYK',
+        title: 'Bazy danych',
+        room: 'aula A-1',
+        lecturer: 'dr Anna Nowak',
+      },
+      {
+        id: 'wed-2',
+        startTime: '10:45',
+        endTime: '12:15',
+        kind: 'LAB',
+        title: 'Systemy operacyjne',
+        room: 's. 2.11',
+        lecturer: 'dr hab. Marek Wójcik',
+      },
+    ],
+  },
+  {
+    id: 'thu-12',
+    shortLabel: 'Cz',
+    dayNumber: '12',
+    fullDateLabel: 'Czwartek, 12 listopada',
+    hasNoticeDot: true,
+    classes: [
+      {
+        id: 'thu-1',
+        startTime: '10:15',
+        endTime: '11:45',
+        kind: 'LAB',
+        title: 'Sieci komputerowe',
+        room: 's. 3.09',
+        lecturer: 'mgr Piotr Zieliński',
+        changeNotice: 'Sala zmieniona: 3.05 → 3.09',
+      },
+      {
+        id: 'thu-2',
+        startTime: '12:15',
+        endTime: '13:45',
+        kind: 'WYK',
+        title: 'Inżynieria oprogramowania',
+        room: 'aula B-1',
+        lecturer: 'dr inż. Tomasz Kowalczyk',
+      },
+    ],
+  },
+  {
+    id: 'fri-13',
+    shortLabel: 'Pt',
+    dayNumber: '13',
+    fullDateLabel: 'Piątek, 13 listopada',
+    classes: [
+      {
+        id: 'fri-1',
+        startTime: '8:30',
+        endTime: '10:00',
+        kind: 'ĆW',
+        title: 'Algorytmy i struktury danych',
+        room: 's. 1.04',
+        lecturer: 'mgr Paweł Dąbrowski',
+      },
+      {
+        id: 'fri-2',
+        startTime: '10:15',
+        endTime: '11:45',
+        kind: 'LAB',
+        title: 'Projekt zespołowy',
+        room: 's. 2.14',
+        lecturer: 'dr Anna Nowak',
+      },
+    ],
+  },
+];

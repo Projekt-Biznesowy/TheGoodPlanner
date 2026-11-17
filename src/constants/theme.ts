@@ -1,6 +1,5 @@
 /**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://unistyl.es/), etc.
+ * App color, typography, and spacing tokens for light and dark modes.
  */
 
 import '@/global.css';
@@ -9,18 +8,58 @@ import { Platform } from 'react-native';
 
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: '#0F1B33',
+    background: '#F4F6FA',
+    backgroundElement: '#EAEEF5',
+    backgroundSelected: '#DCE8FA',
+    textSecondary: '#5F6D82',
+    textMuted: '#8391A6',
+    surface: '#FFFFFF',
+    border: '#E1E6F0',
+    borderDashed: '#C4CEDF',
+    primary: '#0B2D65',
+    primarySoft: '#DCE8FA',
+    primaryText: '#FFFFFF',
+    heroCard: '#0B2D65',
+    heroBanner: 'rgba(255, 255, 255, 0.14)',
+    heroProgressTrack: 'rgba(255, 255, 255, 0.24)',
+    dotNotice: '#C26B2B',
+    badgeRed: '#D93829',
+    lectureBg: '#E6EFFD',
+    lectureText: '#1D4ED8',
+    labBg: '#FDEEE1',
+    labText: '#B45309',
+    exerciseBg: '#E2F5EE',
+    exerciseText: '#0F766E',
+    noticeBg: '#FDF0E2',
+    noticeText: '#9A4D16',
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: '#F3F6FC',
+    background: '#0E131D',
+    backgroundElement: '#1F283A',
+    backgroundSelected: '#1F3559',
+    textSecondary: '#9CA9BE',
+    textMuted: '#758399',
+    surface: '#171E2C',
+    border: '#29354B',
+    borderDashed: '#3A4966',
+    primary: '#3B82F6',
+    primarySoft: '#1F3559',
+    primaryText: '#FFFFFF',
+    heroCard: '#123266',
+    heroBanner: 'rgba(255, 255, 255, 0.14)',
+    heroProgressTrack: 'rgba(255, 255, 255, 0.24)',
+    dotNotice: '#F59E0B',
+    badgeRed: '#EF4444',
+    lectureBg: '#1B2F52',
+    lectureText: '#93C5FD',
+    labBg: '#3D2914',
+    labText: '#FDBA74',
+    exerciseBg: '#14362E',
+    exerciseText: '#5EEAD4',
+    noticeBg: '#3A2715',
+    noticeText: '#FCD34D',
   },
 } as const;
 
