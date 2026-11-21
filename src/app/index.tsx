@@ -1,4 +1,3 @@
-import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import {
   Alert,
@@ -10,7 +9,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { Icon } from '@/components/icon';
+
+import { ClassKindColors, font, MaxContentWidth, Spacing } from '@/constants/theme';
 import {
   CURRENT_CLASS_BANNER,
   PLAN_TABS,
@@ -40,11 +41,10 @@ export default function PlanScreen() {
   const showHeroCard =
     viewMode === 'day' && selectedDay.id === CURRENT_CLASS_BANNER.dayId;
 
-  const kindBadgeColors: Record<ClassKind, { bg: string; text: string }> = {
-    WYK: { bg: theme.lectureBg, text: theme.lectureText },
-    LAB: { bg: theme.labBg, text: theme.labText },
-    ĆW: { bg: theme.exerciseBg, text: theme.exerciseText },
-  };
+  const kindBadgeColors = (kind: ClassKind) => ({
+    bg: theme[ClassKindColors[kind].bg],
+    text: theme[ClassKindColors[kind].text],
+  });
 
   const handlePocAction = (title: string) => {
     Alert.alert(title, 'To jest wstępny widok PoC — akcja zostanie podpięta w kolejnych etapach.');
@@ -76,11 +76,7 @@ export default function PlanScreen() {
                 { backgroundColor: theme.primary },
                 pressed && styles.pressed,
               ]}>
-              <SymbolView
-                name={{ ios: 'plus', android: 'add', web: 'add' }}
-                size={22}
-                tintColor={theme.primaryText}
-              />
+              <Icon name="plus" size={22} color={theme.primaryText} />
             </Pressable>
           </View>
 
@@ -225,11 +221,7 @@ export default function PlanScreen() {
               </View>
 
               <View style={[styles.heroBanner, { backgroundColor: theme.heroBanner }]}>
-                <SymbolView
-                  name={{ ios: 'bell', android: 'notifications', web: 'notifications' }}
-                  size={16}
-                  tintColor={theme.primaryText}
-                />
+                <Icon name="bell" size={16} color="#FFFFFF" />
                 <Text style={styles.heroBannerText}>{CURRENT_CLASS_BANNER.noticeText}</Text>
               </View>
             </View>
@@ -239,7 +231,7 @@ export default function PlanScreen() {
           {viewMode === 'day' ? (
             <View style={styles.timelineList}>
               {visibleClasses.map((item) => {
-                const badgeStyle = kindBadgeColors[item.kind];
+                const badgeStyle = kindBadgeColors(item.kind);
                 return (
                   <View key={item.id} style={styles.timelineRow}>
                     <View style={styles.timeColumn}>
@@ -301,7 +293,7 @@ export default function PlanScreen() {
                       </Text>
                     ) : (
                       dayClasses.map((item) => {
-                        const badgeStyle = kindBadgeColors[item.kind];
+                        const badgeStyle = kindBadgeColors(item.kind);
                         return (
                           <View
                             key={item.id}
@@ -370,17 +362,17 @@ const styles = StyleSheet.create({
   },
   dateSubtitle: {
     fontSize: 13,
-    fontWeight: '500',
+    ...font(500),
   },
   title: {
     fontSize: 30,
     lineHeight: 36,
-    fontWeight: '800',
+    ...font(800),
     letterSpacing: -0.5,
   },
   groupsSubtitle: {
     fontSize: 13,
-    fontWeight: '500',
+    ...font(500),
     marginTop: 2,
   },
   addButton: {
@@ -411,7 +403,7 @@ const styles = StyleSheet.create({
   },
   planTabText: {
     fontSize: 13,
-    fontWeight: '600',
+    ...font(600),
   },
   segmentedControl: {
     flexDirection: 'row',
@@ -433,10 +425,10 @@ const styles = StyleSheet.create({
   },
   segmentText: {
     fontSize: 14,
-    fontWeight: '500',
+    ...font(500),
   },
   segmentTextActive: {
-    fontWeight: '700',
+    ...font(700),
   },
   dayStrip: {
     flexDirection: 'row',
@@ -452,11 +444,11 @@ const styles = StyleSheet.create({
   },
   dayShortLabel: {
     fontSize: 12,
-    fontWeight: '600',
+    ...font(600),
   },
   dayNumber: {
     fontSize: 17,
-    fontWeight: '800',
+    ...font(800),
   },
   dayDot: {
     width: 5,
@@ -477,24 +469,24 @@ const styles = StyleSheet.create({
   heroStatusLabel: {
     color: 'rgba(255, 255, 255, 0.88)',
     fontSize: 12,
-    fontWeight: '800',
+    ...font(800),
     letterSpacing: 0.8,
   },
   heroRemaining: {
     color: 'rgba(255, 255, 255, 0.88)',
     fontSize: 13,
-    fontWeight: '500',
+    ...font(500),
   },
   heroTitle: {
     color: '#FFFFFF',
     fontSize: 21,
-    fontWeight: '800',
+    ...font(800),
     marginTop: 2,
   },
   heroDetails: {
     color: 'rgba(255, 255, 255, 0.86)',
     fontSize: 13,
-    fontWeight: '500',
+    ...font(500),
   },
   progressTrack: {
     height: 5,
@@ -520,7 +512,7 @@ const styles = StyleSheet.create({
   heroBannerText: {
     color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '600',
+    ...font(600),
     flex: 1,
   },
   timelineList: {
@@ -538,11 +530,11 @@ const styles = StyleSheet.create({
   },
   startTime: {
     fontSize: 14,
-    fontWeight: '700',
+    ...font(700),
   },
   endTime: {
     fontSize: 12,
-    fontWeight: '500',
+    ...font(500),
   },
   classCard: {
     flex: 1,
@@ -564,17 +556,17 @@ const styles = StyleSheet.create({
   },
   kindBadgeText: {
     fontSize: 11,
-    fontWeight: '800',
+    ...font(800),
     letterSpacing: 0.3,
   },
   classTitle: {
     fontSize: 15,
-    fontWeight: '700',
+    ...font(700),
     flexShrink: 1,
   },
   classMeta: {
     fontSize: 13,
-    fontWeight: '500',
+    ...font(500),
   },
   noticePill: {
     alignSelf: 'flex-start',
@@ -585,7 +577,7 @@ const styles = StyleSheet.create({
   },
   noticePillText: {
     fontSize: 12,
-    fontWeight: '700',
+    ...font(700),
   },
   weekList: {
     gap: Spacing.three,
@@ -595,7 +587,7 @@ const styles = StyleSheet.create({
   },
   weekDayTitle: {
     fontSize: 15,
-    fontWeight: '700',
+    ...font(700),
   },
   weekCard: {
     flexDirection: 'row',
@@ -608,15 +600,16 @@ const styles = StyleSheet.create({
   },
   weekTime: {
     fontSize: 12,
-    fontWeight: '600',
+    ...font(600),
     width: 78,
   },
   weekClassTitle: {
     fontSize: 14,
-    fontWeight: '600',
+    ...font(600),
     flex: 1,
   },
   emptyText: {
     fontSize: 13,
+    ...font(400),
   },
 });
