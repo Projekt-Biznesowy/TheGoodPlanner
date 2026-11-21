@@ -1,4 +1,3 @@
-import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import {
   Alert,
@@ -9,6 +8,8 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Icon } from '@/components/icon';
 
 import { ClassKindColors, font, MaxContentWidth, Spacing } from '@/constants/theme';
 import {
@@ -75,11 +76,7 @@ export default function PlanScreen() {
                 { backgroundColor: theme.primary },
                 pressed && styles.pressed,
               ]}>
-              <SymbolView
-                name={{ ios: 'plus', android: 'add', web: 'add' }}
-                size={22}
-                tintColor={theme.primaryText}
-              />
+              <Icon name="plus" size={22} color={theme.primaryText} />
             </Pressable>
           </View>
 
@@ -224,11 +221,7 @@ export default function PlanScreen() {
               </View>
 
               <View style={[styles.heroBanner, { backgroundColor: theme.heroBanner }]}>
-                <SymbolView
-                  name={{ ios: 'bell', android: 'notifications', web: 'notifications' }}
-                  size={16}
-                  tintColor={theme.primaryText}
-                />
+                <Icon name="bell" size={16} color="#FFFFFF" />
                 <Text style={styles.heroBannerText}>{CURRENT_CLASS_BANNER.noticeText}</Text>
               </View>
             </View>
