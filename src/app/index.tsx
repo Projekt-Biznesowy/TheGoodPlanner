@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ClassKindColors, MaxContentWidth, Spacing } from '@/constants/theme';
+import { ClassKindColors, font, MaxContentWidth, Spacing } from '@/constants/theme';
 import {
   CURRENT_CLASS_BANNER,
   PLAN_TABS,
@@ -369,17 +369,17 @@ const styles = StyleSheet.create({
   },
   dateSubtitle: {
     fontSize: 13,
-    fontWeight: '500',
+    ...font(500),
   },
   title: {
     fontSize: 30,
     lineHeight: 36,
-    fontWeight: '800',
+    ...font(800),
     letterSpacing: -0.5,
   },
   groupsSubtitle: {
     fontSize: 13,
-    fontWeight: '500',
+    ...font(500),
     marginTop: 2,
   },
   addButton: {
@@ -410,7 +410,7 @@ const styles = StyleSheet.create({
   },
   planTabText: {
     fontSize: 13,
-    fontWeight: '600',
+    ...font(600),
   },
   segmentedControl: {
     flexDirection: 'row',
@@ -432,10 +432,10 @@ const styles = StyleSheet.create({
   },
   segmentText: {
     fontSize: 14,
-    fontWeight: '500',
+    ...font(500),
   },
   segmentTextActive: {
-    fontWeight: '700',
+    ...font(700),
   },
   dayStrip: {
     flexDirection: 'row',
@@ -451,11 +451,11 @@ const styles = StyleSheet.create({
   },
   dayShortLabel: {
     fontSize: 12,
-    fontWeight: '600',
+    ...font(600),
   },
   dayNumber: {
     fontSize: 17,
-    fontWeight: '800',
+    ...font(800),
   },
   dayDot: {
     width: 5,
@@ -476,24 +476,24 @@ const styles = StyleSheet.create({
   heroStatusLabel: {
     color: 'rgba(255, 255, 255, 0.88)',
     fontSize: 12,
-    fontWeight: '800',
+    ...font(800),
     letterSpacing: 0.8,
   },
   heroRemaining: {
     color: 'rgba(255, 255, 255, 0.88)',
     fontSize: 13,
-    fontWeight: '500',
+    ...font(500),
   },
   heroTitle: {
     color: '#FFFFFF',
     fontSize: 21,
-    fontWeight: '800',
+    ...font(800),
     marginTop: 2,
   },
   heroDetails: {
     color: 'rgba(255, 255, 255, 0.86)',
     fontSize: 13,
-    fontWeight: '500',
+    ...font(500),
   },
   progressTrack: {
     height: 5,
@@ -519,7 +519,7 @@ const styles = StyleSheet.create({
   heroBannerText: {
     color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '600',
+    ...font(600),
     flex: 1,
   },
   timelineList: {
@@ -537,11 +537,11 @@ const styles = StyleSheet.create({
   },
   startTime: {
     fontSize: 14,
-    fontWeight: '700',
+    ...font(700),
   },
   endTime: {
     fontSize: 12,
-    fontWeight: '500',
+    ...font(500),
   },
   classCard: {
     flex: 1,
@@ -563,17 +563,17 @@ const styles = StyleSheet.create({
   },
   kindBadgeText: {
     fontSize: 11,
-    fontWeight: '800',
+    ...font(800),
     letterSpacing: 0.3,
   },
   classTitle: {
     fontSize: 15,
-    fontWeight: '700',
+    ...font(700),
     flexShrink: 1,
   },
   classMeta: {
     fontSize: 13,
-    fontWeight: '500',
+    ...font(500),
   },
   noticePill: {
     alignSelf: 'flex-start',
@@ -584,7 +584,7 @@ const styles = StyleSheet.create({
   },
   noticePillText: {
     fontSize: 12,
-    fontWeight: '700',
+    ...font(700),
   },
   weekList: {
     gap: Spacing.three,
@@ -594,7 +594,7 @@ const styles = StyleSheet.create({
   },
   weekDayTitle: {
     fontSize: 15,
-    fontWeight: '700',
+    ...font(700),
   },
   weekCard: {
     flexDirection: 'row',
@@ -607,15 +607,16 @@ const styles = StyleSheet.create({
   },
   weekTime: {
     fontSize: 12,
-    fontWeight: '600',
+    ...font(600),
     width: 78,
   },
   weekClassTitle: {
     fontSize: 14,
-    fontWeight: '600',
+    ...font(600),
     flex: 1,
   },
   emptyText: {
     fontSize: 13,
+    ...font(400),
   },
 });

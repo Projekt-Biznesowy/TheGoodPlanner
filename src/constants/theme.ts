@@ -107,7 +107,7 @@ export const ClassKindColors: Record<ClassKindAll, { bg: ThemeColor; text: Theme
 export const Fonts = Platform.select({
   ios: {
     /** iOS `UIFontDescriptorSystemDesignDefault` */
-    sans: 'system-ui',
+    sans: 'Inter_400Regular',
     /** iOS `UIFontDescriptorSystemDesignSerif` */
     serif: 'ui-serif',
     /** iOS `UIFontDescriptorSystemDesignRounded` */
@@ -116,18 +116,49 @@ export const Fonts = Platform.select({
     mono: 'ui-monospace',
   },
   default: {
-    sans: 'normal',
+    sans: 'Inter_400Regular',
     serif: 'serif',
     rounded: 'normal',
     mono: 'monospace',
   },
   web: {
-    sans: 'var(--font-display)',
+    sans: 'Inter_400Regular',
     serif: 'var(--font-serif)',
     rounded: 'var(--font-rounded)',
     mono: 'var(--font-mono)',
   },
 });
+
+/** Inter weights loaded in the root layout (Elementy UI · typography). */
+export const InterFamily = {
+  400: 'Inter_400Regular',
+  500: 'Inter_500Medium',
+  600: 'Inter_600SemiBold',
+  700: 'Inter_700Bold',
+  800: 'Inter_800ExtraBold',
+} as const;
+
+export type FontWeightStep = keyof typeof InterFamily;
+
+/** Inter needs one family per weight on Android, so weight goes through the family name. */
+export function font(weight: FontWeightStep): { fontFamily: string } {
+  return { fontFamily: InterFamily[weight] };
+}
+
+/** Type scale from Figma "Elementy UI" (sizes in dp, same as the 390 px prototype). */
+export const Type = {
+  h1: { fontSize: 28, ...font(800), letterSpacing: -0.56 },
+  h2: { fontSize: 22, ...font(800), letterSpacing: -0.22 },
+  h3: { fontSize: 19, ...font(800) },
+  large: { fontSize: 15, lineHeight: 21.75, ...font(400) },
+  body: { fontSize: 14, ...font(400) },
+  small: { fontSize: 13, lineHeight: 18.85, ...font(400) },
+  caption: { fontSize: 12, ...font(600) },
+  button: { fontSize: 16, ...font(700) },
+  tab: { fontSize: 13, ...font(700) },
+  badge: { fontSize: 11, ...font(800), letterSpacing: 0.44 },
+  nav: { fontSize: 11, ...font(600) },
+} as const;
 
 export const Spacing = {
   half: 2,

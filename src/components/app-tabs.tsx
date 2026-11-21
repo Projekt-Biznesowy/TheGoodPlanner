@@ -2,6 +2,7 @@ import { Tabs } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { StyleSheet, View } from 'react-native';
 
+import { font } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type TabIconName = SymbolViewProps['name'];
@@ -61,7 +62,7 @@ export default function AppTabs() {
         },
         tabBarLabelStyle: {
           fontSize: 11,
-          fontWeight: '600',
+          ...font(600),
           marginTop: 2,
         },
       }}>
@@ -77,7 +78,7 @@ export default function AppTabs() {
                   backgroundColor: theme.badgeRed,
                   color: theme.primaryText,
                   fontSize: 11,
-                  fontWeight: '700',
+                  ...font(700),
                   minWidth: 18,
                   height: 18,
                   lineHeight: 17,
