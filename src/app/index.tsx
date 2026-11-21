@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { ClassKindColors, MaxContentWidth, Spacing } from '@/constants/theme';
 import {
   CURRENT_CLASS_BANNER,
   PLAN_TABS,
@@ -40,11 +40,10 @@ export default function PlanScreen() {
   const showHeroCard =
     viewMode === 'day' && selectedDay.id === CURRENT_CLASS_BANNER.dayId;
 
-  const kindBadgeColors: Record<ClassKind, { bg: string; text: string }> = {
-    WYK: { bg: theme.lectureBg, text: theme.lectureText },
-    LAB: { bg: theme.labBg, text: theme.labText },
-    ĆW: { bg: theme.exerciseBg, text: theme.exerciseText },
-  };
+  const kindBadgeColors = (kind: ClassKind) => ({
+    bg: theme[ClassKindColors[kind].bg],
+    text: theme[ClassKindColors[kind].text],
+  });
 
   const handlePocAction = (title: string) => {
     Alert.alert(title, 'To jest wstępny widok PoC — akcja zostanie podpięta w kolejnych etapach.');
@@ -239,7 +238,7 @@ export default function PlanScreen() {
           {viewMode === 'day' ? (
             <View style={styles.timelineList}>
               {visibleClasses.map((item) => {
-                const badgeStyle = kindBadgeColors[item.kind];
+                const badgeStyle = kindBadgeColors(item.kind);
                 return (
                   <View key={item.id} style={styles.timelineRow}>
                     <View style={styles.timeColumn}>
@@ -301,7 +300,7 @@ export default function PlanScreen() {
                       </Text>
                     ) : (
                       dayClasses.map((item) => {
-                        const badgeStyle = kindBadgeColors[item.kind];
+                        const badgeStyle = kindBadgeColors(item.kind);
                         return (
                           <View
                             key={item.id}
