@@ -1,4 +1,9 @@
-export type ClassKind = 'WYK' | 'LAB' | 'ĆW';
+import type { ClassKindAll } from '@/constants/theme';
+
+export type ClassKind = ClassKindAll;
+
+/** Kind of change a lecturer submitted (ProwadzacyZmiana: "Rodzaj zmiany"). */
+export type ChangeKind = 'sala' | 'termin' | 'odwolanie' | 'dodatkowe';
 
 export type PlanTabId = 'main' | 'labs';
 
@@ -16,6 +21,10 @@ export interface ScheduleClassItem {
   room: string;
   lecturer: string;
   changeNotice?: string;
+  /** Set when a lecturer's change notice touched this class. */
+  changeKind?: ChangeKind;
+  /** Cancelled classes stay in the plan, crossed out. */
+  cancelled?: boolean;
 }
 
 export interface ScheduleDay {
