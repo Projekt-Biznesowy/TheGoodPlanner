@@ -6,12 +6,43 @@ export interface LecturerClass {
   label: string;
   /** Matching class in the demo student's plan, or null when the student is not in that group. */
   studentClassId: string | null;
+  /** Name used in the "Plan zaktualizowany" summary. */
+  summaryName: string;
+  /** Current room, as shown in the summary ("2.14"). */
+  room: string;
+  /** Students who get the push notification, and how the group is named in that sentence. */
+  students: number;
+  groupLabel: string;
 }
 
 export const LECTURER_CLASSES: LecturerClass[] = [
-  { id: 'lect-gl1-l3', label: 'Bazy danych LAB · pn 10:15 · GL1 L3', studentClassId: 'mon-2' },
-  { id: 'lect-gl7', label: 'Bazy danych LAB · pn 12:15 · GL7', studentClassId: null },
-  { id: 'lect-hd', label: 'Hurtownie danych WYK · pn 14:00', studentClassId: null },
+  {
+    id: 'lect-gl1-l3',
+    label: 'Bazy danych LAB · pn 10:15 · GL1 L3',
+    studentClassId: 'mon-2',
+    summaryName: 'Bazy danych LAB, GL1 L3',
+    room: '2.14',
+    students: 16,
+    groupLabel: 'L3',
+  },
+  {
+    id: 'lect-gl7',
+    label: 'Bazy danych LAB · pn 12:15 · GL7',
+    studentClassId: null,
+    summaryName: 'Bazy danych LAB, GL7',
+    room: '2.14',
+    students: 20,
+    groupLabel: 'GL7',
+  },
+  {
+    id: 'lect-hd',
+    label: 'Hurtownie danych WYK · pn 14:00',
+    studentClassId: null,
+    summaryName: 'Hurtownie danych WYK',
+    room: 'zdalnie',
+    students: 64,
+    groupLabel: 'roku 3',
+  },
 ];
 
 export const LECTURER_HEADER = 'Poniedziałek, 9 listopada · dr Anna Nowak';
