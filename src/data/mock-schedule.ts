@@ -50,6 +50,8 @@ export const PLAN_TABS: PlanTab[] = [
   { id: 'labs', label: 'Tylko laby' },
 ];
 
+export const WEEK_LABEL = '9–13 listopada · tydzień A';
+
 export const USER_GROUPS_LABEL = 'Z Twoich grup: GL1 · lab L3';
 
 export const CURRENT_CLASS_BANNER: CurrentClassBanner = {
@@ -86,6 +88,7 @@ export const SCHEDULE_DAYS: ScheduleDay[] = [
         room: 's. 2.14',
         lecturer: 'dr Anna Nowak',
         changeNotice: 'Sala zmieniona: 1.05 → 2.14',
+        changeKind: 'sala',
       },
       {
         id: 'mon-3',
@@ -132,6 +135,7 @@ export const SCHEDULE_DAYS: ScheduleDay[] = [
         room: 's. 1.12',
         lecturer: 'mgr inż. Katarzyna Wiśniewska',
         changeNotice: 'Zmiana godziny: 10:15 → 10:00',
+        changeKind: 'termin',
       },
       {
         id: 'tue-3',
@@ -186,6 +190,7 @@ export const SCHEDULE_DAYS: ScheduleDay[] = [
         room: 's. 3.09',
         lecturer: 'mgr Piotr Zieliński',
         changeNotice: 'Sala zmieniona: 3.05 → 3.09',
+        changeKind: 'sala',
       },
       {
         id: 'thu-2',

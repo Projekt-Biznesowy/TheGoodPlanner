@@ -3,7 +3,7 @@ import { Tabs } from 'expo-router';
 import { type NavItem, PrototypeTabBar } from '@/components/prototype-tab-bar';
 
 const STUDENT_TABS: NavItem[] = [
-  { name: 'index', title: 'Plan', icon: 'cal' },
+  { name: 'plan', title: 'Plan', icon: 'cal' },
   { name: 'group', title: 'Grupa', icon: 'users' },
   { name: 'browse', title: 'Przeglądaj', icon: 'search' },
   { name: 'notifications', title: 'Powiadomienia', icon: 'bell', badge: 2 },

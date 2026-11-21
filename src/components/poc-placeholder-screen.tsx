@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -8,9 +9,11 @@ import { useTheme } from '@/hooks/use-theme';
 interface PocPlaceholderScreenProps {
   title: string;
   subtitle: string;
+  /** Extra content under the card, e.g. the "Wyloguj się" row on settings screens. */
+  children?: ReactNode;
 }
 
-export function PocPlaceholderScreen({ title, subtitle }: PocPlaceholderScreenProps) {
+export function PocPlaceholderScreen({ title, subtitle, children }: PocPlaceholderScreenProps) {
   const theme = useTheme();
 
   return (
@@ -28,6 +31,7 @@ export function PocPlaceholderScreen({ title, subtitle }: PocPlaceholderScreenPr
             {subtitle}
           </ThemedText>
         </View>
+        {children}
       </View>
     </SafeAreaView>
   );
@@ -44,6 +48,7 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     paddingHorizontal: Spacing.three,
     justifyContent: 'center',
+    gap: Spacing.three,
   },
   card: {
     borderRadius: 20,

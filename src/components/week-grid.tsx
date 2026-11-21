@@ -1,0 +1,216 @@
+import { StyleSheet, Text, View } from 'react-native';
+
+import { ClassKindColors, type ClassKindAll, font } from '@/constants/theme';
+import type { ChangeKind, ScheduleDay } from '@/data/mock-schedule';
+import { toMinutes } from '@/data/schedule-changes';
+import { useTheme } from '@/hooks/use-theme';
+
+/** Week grid from the prototype screen "Student · Plan (tydzień)" (StudentTydzien). 1 minute = 1 dp. */
+const DAY_START = 8 * 60;
+const GRID_HEIGHT = 480;
+const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16];
+const LEGEND: ClassKindAll[] = ['WYK', 'ĆW', 'LAB', 'PROJ', 'LEK'];
+const SIGNS: Record<ChangeKind, string> = {
+  sala: 'ZMIANA SALI',
+  termin: 'PRZENIESIONE',
+  odwolanie: 'ODWOŁANE',
+  dodatkowe: 'DODATKOWE',
+};
+
+/** Tiles show bare rooms ("2.14", "A-1"), as in the prototype. */
+function tileRoom(room: string): string {
+  return room.replace(/^(s\.|aula)\s*/i, '');
+}
+
+interface WeekGridProps {
+  days: ScheduleDay[];
+  todayId: string;
+}
+
+export function WeekGrid({ days, todayId }: WeekGridProps) {
+  const theme = useTheme();
+
+  return (
+    <View style={styles.wrapper}>
+      <View style={styles.headRow}>
+        {days.map((day) => (
+          <View key={day.id} style={styles.headCell}>
+            <Text style={[styles.headShort, { color: theme.textSecondary }]}>{day.shortLabel}</Text>
+            <Text style={[styles.headNumber, { color: day.id === todayId ? theme.primaryInk : theme.text }]}>
+              {day.dayNumber}
+            </Text>
+          </View>
+        ))}
+      </View>
+
+      <View style={styles.gridRow}>
+        <View style={styles.hours}>
+          {HOURS.map((hour) => (
+            <Text
+              key={hour}
+              style={[
+                styles.hourText,
+                { color: theme.textSecondary, top: (hour - 8) * 60 - (hour === 8 ? 0 : 6) },
+              ]}>
+              {hour}:00
+            </Text>
+          ))}
+        </View>
+
+        {days.map((day) => (
+          <View key={day.id} style={[styles.column, { backgroundColor: theme.weekColumn }]}>
+            {day.classes.map((item) => {
+              const kind = ClassKindColors[item.kind];
+              const fg = theme[kind.text];
+              const start = toMinutes(item.startTime);
+              const end = toMinutes(item.endTime);
+              const border =
+                item.changeKind === 'dodatkowe'
+                  ? { borderWidth: 2, borderStyle: 'dashed' as const, borderColor: fg }
+                  : item.changeKind === 'sala' || item.changeKind === 'termin'
+                    ? { borderWidth: 2, borderColor: theme.warning }
+                    : { borderWidth: 1, borderColor: 'transparent' };
+
+              return (
+                <View
+                  key={item.id}
+                  style={[
+                    styles.tile,
+                    border,
+                    { top: start - DAY_START + 1, height: end - start - 2, backgroundColor: theme[kind.bg] },
+                  ]}>
+                  <Text style={[styles.tileKind, { color: fg }]}>{item.kind}</Text>
+                  <Text
+                    numberOfLines={2}
+                    style={[styles.tileTitle, { color: fg }, item.cancelled && styles.cancelled]}>
+                    {item.title}
+                  </Text>
+                  <Text numberOfLines={1} style={[styles.tileRoom, { color: fg }]}>
+                    {tileRoom(item.room)}
+                  </Text>
+                  {item.changeKind ? (
+                    <Text style={[styles.tileSign, { color: fg }]}>{SIGNS[item.changeKind]}</Text>
+                  ) : null}
+                </View>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+
+      <View style={styles.legend}>
+        {LEGEND.map((kind) => (
+          <Text
+            key={kind}
+            style={[
+              styles.legendChip,
+              { backgroundColor: theme[ClassKindColors[kind].bg], color: theme[ClassKindColors[kind].text] },
+            ]}>
+            {kind}
+          </Text>
+        ))}
+        <Text style={[styles.legendNote, { color: theme.textSecondary }]}>
+          przerywana ramka = zajęcia dodatkowe
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrapper: {
+    marginHorizontal: -4,
+  },
+  headRow: {
+    flexDirection: 'row',
+    paddingLeft: 32,
+    gap: 4,
+    marginBottom: 6,
+  },
+  headCell: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    gap: 1,
+  },
+  headShort: {
+    fontSize: 11,
+    ...font(600),
+  },
+  headNumber: {
+    fontSize: 15,
+    ...font(800),
+  },
+  gridRow: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  hours: {
+    width: 28,
+    height: GRID_HEIGHT,
+  },
+  hourText: {
+    position: 'absolute',
+    left: 0,
+    fontSize: 10,
+    ...font(600),
+  },
+  column: {
+    flex: 1,
+    minWidth: 0,
+    height: GRID_HEIGHT,
+    borderRadius: 10,
+  },
+  tile: {
+    position: 'absolute',
+    left: 2,
+    right: 2,
+    borderRadius: 8,
+    padding: 5,
+    gap: 2,
+    overflow: 'hidden',
+  },
+  tileKind: {
+    fontSize: 9,
+    letterSpacing: 0.36,
+    ...font(800),
+  },
+  tileTitle: {
+    fontSize: 11,
+    lineHeight: 13.2,
+    ...font(700),
+  },
+  tileRoom: {
+    fontSize: 10,
+    lineHeight: 12,
+    ...font(400),
+  },
+  tileSign: {
+    marginTop: 'auto',
+    fontSize: 9,
+    ...font(800),
+  },
+  cancelled: {
+    textDecorationLine: 'line-through',
+  },
+  legend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 12,
+    paddingLeft: 32,
+  },
+  legendChip: {
+    fontSize: 11,
+    ...font(800),
+    paddingVertical: 3,
+    paddingHorizontal: 7,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  legendNote: {
+    fontSize: 11,
+    paddingVertical: 3,
+    ...font(400),
+  },
+});
