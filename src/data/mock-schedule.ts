@@ -1,4 +1,9 @@
-export type ClassKind = 'WYK' | 'LAB' | 'ĆW';
+import type { ClassKindAll } from '@/constants/theme';
+
+export type ClassKind = ClassKindAll;
+
+/** Kind of change a lecturer submitted (ProwadzacyZmiana: "Rodzaj zmiany"). */
+export type ChangeKind = 'sala' | 'termin' | 'odwolanie' | 'dodatkowe';
 
 export type PlanTabId = 'main' | 'labs';
 
@@ -16,6 +21,10 @@ export interface ScheduleClassItem {
   room: string;
   lecturer: string;
   changeNotice?: string;
+  /** Set when a lecturer's change notice touched this class. */
+  changeKind?: ChangeKind;
+  /** Cancelled classes stay in the plan, crossed out. */
+  cancelled?: boolean;
 }
 
 export interface ScheduleDay {
@@ -29,6 +38,8 @@ export interface ScheduleDay {
 
 export interface CurrentClassBanner {
   dayId: string;
+  /** Class shown in the TERAZ card; room and time come from the live plan. */
+  classId: string;
   remainingLabel: string;
   title: string;
   details: string;
@@ -41,10 +52,13 @@ export const PLAN_TABS: PlanTab[] = [
   { id: 'labs', label: 'Tylko laby' },
 ];
 
+export const WEEK_LABEL = '9–13 listopada · tydzień A';
+
 export const USER_GROUPS_LABEL = 'Z Twoich grup: GL1 · lab L3';
 
 export const CURRENT_CLASS_BANNER: CurrentClassBanner = {
   dayId: 'mon-9',
+  classId: 'mon-2',
   remainingLabel: 'do końca 34 min',
   title: 'Bazy danych · LAB',
   details: 's. 2.14 · dr Anna Nowak · 10:15–11:45',
@@ -77,6 +91,7 @@ export const SCHEDULE_DAYS: ScheduleDay[] = [
         room: 's. 2.14',
         lecturer: 'dr Anna Nowak',
         changeNotice: 'Sala zmieniona: 1.05 → 2.14',
+        changeKind: 'sala',
       },
       {
         id: 'mon-3',
@@ -123,6 +138,7 @@ export const SCHEDULE_DAYS: ScheduleDay[] = [
         room: 's. 1.12',
         lecturer: 'mgr inż. Katarzyna Wiśniewska',
         changeNotice: 'Zmiana godziny: 10:15 → 10:00',
+        changeKind: 'termin',
       },
       {
         id: 'tue-3',
@@ -177,6 +193,7 @@ export const SCHEDULE_DAYS: ScheduleDay[] = [
         room: 's. 3.09',
         lecturer: 'mgr Piotr Zieliński',
         changeNotice: 'Sala zmieniona: 3.05 → 3.09',
+        changeKind: 'sala',
       },
       {
         id: 'thu-2',

@@ -27,7 +27,9 @@ export type IconName =
   | 'cap'
   | 'monitor'
   | 'send'
-  | 'video';
+  | 'video'
+  | 'calPlus'
+  | 'file';
 
 const GLYPHS: Record<IconName, ReactElement[]> = {
   cal: [
@@ -98,6 +100,14 @@ const GLYPHS: Record<IconName, ReactElement[]> = {
     <Path key="p" d="M8 20h8M12 16v4M7 9h6M7 12h4" />,
   ],
   send: [<Path key="p" d="M21 3 10.5 13.5M21 3l-6.5 18-4-7.5-7.5-4z" />],
+  calPlus: [
+    <Rect key="r" x={3} y={4.5} width={18} height={16} rx={3} />,
+    <Path key="p" d="M3 9.5h18M8 2.5v4M16 2.5v4M12 13v4M10 15h4" />,
+  ],
+  file: [
+    <Path key="p1" d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />,
+    <Path key="p2" d="M14 3v5h5M9 14h6M9 17h4" />,
+  ],
   video: [
     <Rect key="r" x={3} y={6} width={13} height={12} rx={2.5} />,
     <Path key="p" d="m16 10.5 5-3v9l-5-3z" />,
