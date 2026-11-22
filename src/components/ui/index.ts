@@ -7,5 +7,6 @@ export { SegmentedControl, type SegmentedControlProps, type SegmentedOption } fr
 export { SelectField, type SelectOption } from '@/components/ui/select-field';
 export { SignOutRow } from '@/components/ui/sign-out-row';
 export { changeKindToTone, StatusBadge, type StatusBadgeProps, type StatusTone } from '@/components/ui/status-badge';
+export { StepHeader } from '@/components/ui/step-header';
 export { TextField, type TextFieldProps } from '@/components/ui/text-field';
 export { TypeBadge } from '@/components/ui/type-badge';
