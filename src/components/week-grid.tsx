@@ -89,7 +89,12 @@ export function WeekGrid({ days, todayId }: WeekGridProps) {
                     {tileRoom(item.room)}
                   </Text>
                   {item.changeKind ? (
-                    <Text style={[styles.tileSign, { color: fg }]}>{SIGNS[item.changeKind]}</Text>
+                    <Text
+                      numberOfLines={SIGNS[item.changeKind].includes(' ') ? 2 : 1}
+                      ellipsizeMode="clip"
+                      style={[styles.tileSign, { color: fg }]}>
+                      {SIGNS[item.changeKind]}
+                    </Text>
                   ) : null}
                 </View>
               );

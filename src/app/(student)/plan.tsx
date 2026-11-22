@@ -44,8 +44,12 @@ export default function PlanScreen() {
     activeTab === 'labs' ? classes.filter((item) => item.kind === 'LAB') : classes;
 
   const visibleClasses = filterClasses(selectedDay.classes);
+  const currentClass = selectedDay.classes.find((c) => c.id === CURRENT_CLASS_BANNER.classId);
   const showHeroCard =
-    viewMode === 'day' && selectedDay.id === CURRENT_CLASS_BANNER.dayId;
+    viewMode === 'day' &&
+    selectedDay.id === CURRENT_CLASS_BANNER.dayId &&
+    currentClass !== undefined &&
+    !currentClass.cancelled;
 
   const kindBadgeColors = (kind: ClassKind) => ({
     bg: theme[ClassKindColors[kind].bg],
@@ -240,7 +244,11 @@ export default function PlanScreen() {
                 <Text style={styles.heroRemaining}>{CURRENT_CLASS_BANNER.remainingLabel}</Text>
               </View>
               <Text style={styles.heroTitle}>{CURRENT_CLASS_BANNER.title}</Text>
-              <Text style={styles.heroDetails}>{CURRENT_CLASS_BANNER.details}</Text>
+              <Text style={styles.heroDetails}>
+                {currentClass
+                  ? `${currentClass.room} · ${currentClass.lecturer} · ${currentClass.startTime}–${currentClass.endTime}`
+                  : CURRENT_CLASS_BANNER.details}
+              </Text>
 
               <View
                 style={[

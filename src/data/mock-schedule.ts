@@ -38,6 +38,8 @@ export interface ScheduleDay {
 
 export interface CurrentClassBanner {
   dayId: string;
+  /** Class shown in the TERAZ card; room and time come from the live plan. */
+  classId: string;
   remainingLabel: string;
   title: string;
   details: string;
@@ -56,6 +58,7 @@ export const USER_GROUPS_LABEL = 'Z Twoich grup: GL1 · lab L3';
 
 export const CURRENT_CLASS_BANNER: CurrentClassBanner = {
   dayId: 'mon-9',
+  classId: 'mon-2',
   remainingLabel: 'do końca 34 min',
   title: 'Bazy danych · LAB',
   details: 's. 2.14 · dr Anna Nowak · 10:15–11:45',
