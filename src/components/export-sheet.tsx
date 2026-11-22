@@ -20,7 +20,7 @@ export function ExportSheet({ visible, onClose }: ExportSheetProps) {
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, { backgroundColor: theme.backdrop }]}>
         <Pressable accessibilityLabel="Zamknij" style={styles.dismiss} onPress={onClose} />
         <View accessibilityLabel="Eksport planu" style={[styles.sheet, { backgroundColor: theme.surface }]}>
           <View style={[styles.handle, { backgroundColor: theme.border }]} />
@@ -47,7 +47,6 @@ export function ExportSheet({ visible, onClose }: ExportSheetProps) {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(5, 12, 24, 0.45)',
     justifyContent: 'flex-end',
   },
   dismiss: {

@@ -59,7 +59,7 @@ export function PrototypeTabBar({ state, emitter, navigateToTab, items }: Protot
               <Icon name={item.icon} size={22} color={color} />
               {item.badge ? (
                 <View style={[styles.badge, { backgroundColor: theme.danger }]}>
-                  <Text style={styles.badgeText}>{item.badge}</Text>
+                  <Text style={[styles.badgeText, { color: theme.badgeText }]}>{item.badge}</Text>
                 </View>
               ) : null}
             </View>
@@ -102,7 +102,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: {
-    color: '#FFFFFF',
     fontSize: 11,
     ...font(800),
   },

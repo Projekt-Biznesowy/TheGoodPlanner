@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
-import { font } from '@/constants/theme';
+import { font, MaxContentWidth } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { type DemoRole, useDemoRole } from '@/state/demo-role';
 
@@ -22,14 +22,16 @@ export default function StartScreen() {
   return (
     <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={styles.screen}>
       <View style={[styles.hero, { backgroundColor: theme.heroCard }]}>
-        <View style={styles.logo}>
-          <Icon name="logo" size={28} color="#FFFFFF" strokeWidth={1.8} />
-        </View>
-        <View style={styles.heroText}>
-          <Text style={styles.heroTitle}>TheGoodPlanner</Text>
-          <Text style={styles.heroLead}>
-            Twój plan zajęć na Politechnice Krakowskiej. Od studentów dla studentów.
-          </Text>
+        <View style={styles.heroInner}>
+          <View style={[styles.logo, { backgroundColor: theme.heroLogoBg }]}>
+            <Icon name="logo" size={28} color={theme.heroText} strokeWidth={1.8} />
+          </View>
+          <View style={styles.heroText}>
+            <Text style={[styles.heroTitle, { color: theme.heroText }]}>TheGoodPlanner</Text>
+            <Text style={[styles.heroLead, { color: theme.heroTextMuted }]}>
+              Twój plan zajęć na Politechnice Krakowskiej. Od studentów dla studentów.
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -65,15 +67,19 @@ const styles = StyleSheet.create({
     paddingTop: 60,
     paddingHorizontal: 28,
     paddingBottom: 30,
-    gap: 16,
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
+  },
+  heroInner: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+    gap: 16,
   },
   logo: {
     width: 52,
     height: 52,
     borderRadius: 15,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -81,19 +87,20 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   heroTitle: {
-    color: '#FFFFFF',
     fontSize: 30,
     lineHeight: 33,
     letterSpacing: -0.6,
     ...font(800),
   },
   heroLead: {
-    color: 'rgba(255, 255, 255, 0.86)',
     fontSize: 15,
     lineHeight: 21.75,
     ...font(400),
   },
   body: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
     paddingTop: 22,
     paddingHorizontal: 24,
   },

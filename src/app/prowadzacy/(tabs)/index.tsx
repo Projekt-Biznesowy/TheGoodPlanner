@@ -1,11 +1,11 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icon';
-import { TypeBadge } from '@/components/ui/type-badge';
-import { font, Type } from '@/constants/theme';
+import { ClassCard, ScreenHeader, TextField, TypeBadge } from '@/components/ui';
+import { font, MaxContentWidth } from '@/constants/theme';
 import { LECTURER_HEADER, LECTURER_LATER, LECTURER_NOW } from '@/data/mock-lecturer';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -13,26 +13,29 @@ import { useTheme } from '@/hooks/use-theme';
 export default function LecturerPlanScreen() {
   const theme = useTheme();
   const [teamsEditing, setTeamsEditing] = useState(false);
+  const [teamsUrl, setTeamsUrl] = useState('');
   const [teamsSaved, setTeamsSaved] = useState(false);
 
   const openChange = () => router.push('/prowadzacy/zmiana');
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
-      <View style={styles.header}>
-        <Text style={[styles.headerDate, { color: theme.textSecondary }]}>{LECTURER_HEADER}</Text>
-        <View style={styles.headerRow}>
-          <Text style={[Type.h1, { color: theme.text }]}>Mój plan</Text>
-          <Pressable
-            accessibilityLabel="Powiadomienia, 2 nieprzeczytane"
-            onPress={() => router.push('/prowadzacy/powiadomienia')}
-            style={[styles.bell, { backgroundColor: theme.primarySoft }]}>
-            <Icon name="bell" size={22} color={theme.primaryInk} />
-            <View style={[styles.bellBadge, { backgroundColor: theme.danger }]}>
-              <Text style={styles.bellBadgeText}>2</Text>
-            </View>
-          </Pressable>
-        </View>
+      <View style={styles.headerWrap}>
+        <ScreenHeader
+          eyebrow={LECTURER_HEADER}
+          title="Mój plan"
+          right={
+            <Pressable
+              accessibilityLabel="Powiadomienia, 2 nieprzeczytane"
+              onPress={() => router.push('/prowadzacy/powiadomienia')}
+              style={[styles.bell, { backgroundColor: theme.primarySoft }]}>
+              <Icon name="bell" size={22} color={theme.primaryInk} />
+              <View style={[styles.bellBadge, { backgroundColor: theme.danger }]}>
+                <Text style={[styles.bellBadgeText, { color: theme.badgeText }]}>2</Text>
+              </View>
+            </Pressable>
+          }
+        />
       </View>
 
       <ScrollView contentContainerStyle={styles.main} showsVerticalScrollIndicator={false}>
@@ -75,59 +78,53 @@ export default function LecturerPlanScreen() {
         </View>
 
         {LECTURER_LATER.map((item) => (
-          <View key={item.id} style={styles.laterRow}>
-            <View style={styles.laterTime}>
-              <Text style={[styles.laterFrom, { color: theme.text }]}>{item.from}</Text>
-              <Text style={[styles.laterTo, { color: theme.textSecondary }]}>{item.to}</Text>
-            </View>
-            <View style={[styles.laterCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-              <View style={styles.laterHead}>
-                <TypeBadge kind={item.kind} />
-                <Text style={[styles.laterTitle, { color: theme.text }]}>{item.title}</Text>
-              </View>
-              <Text style={[styles.muted13, { color: theme.textSecondary }]}>{item.description}</Text>
-              <View style={styles.laterActions}>
-                <Pressable onPress={openChange} style={[styles.smallAction, { backgroundColor: theme.backgroundElement }]}>
-                  <Text style={[styles.action13, { color: theme.text }]}>Zgłoś zmianę</Text>
-                </Pressable>
-                {item.teams ? (
-                  <Pressable
-                    onPress={() => setTeamsEditing((open) => !open)}
-                    style={[
-                      styles.smallAction,
-                      styles.teamsButton,
-                      { borderColor: teamsSaved ? theme.success : theme.border },
-                    ]}>
-                    <Text style={[styles.action13, { color: theme.primaryInk }]}>
-                      {teamsSaved ? 'Link Teams dodany · zmień' : '+ Link do Teams'}
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
-              {item.teams && teamsEditing ? (
-                <View style={styles.teamsForm}>
-                  <Text style={[styles.teamsLabel, { color: theme.textSecondary }]}>
-                    Link do spotkania w Teams (opcjonalnie)
+          <ClassCard
+            key={item.id}
+            startTime={item.from}
+            endTime={item.to}
+            kind={item.kind}
+            title={item.title}
+            meta={item.description}>
+            <View style={styles.laterActions}>
+              <Pressable onPress={openChange} style={[styles.smallAction, { backgroundColor: theme.backgroundElement }]}>
+                <Text style={[styles.action13, { color: theme.text }]}>Zgłoś zmianę</Text>
+              </Pressable>
+              {item.teams ? (
+                <Pressable
+                  onPress={() => setTeamsEditing((open) => !open)}
+                  style={[
+                    styles.smallAction,
+                    styles.teamsButton,
+                    { borderColor: teamsSaved ? theme.success : theme.border },
+                  ]}>
+                  <Text style={[styles.action13, { color: theme.primaryInk }]}>
+                    {teamsSaved ? 'Link Teams dodany · zmień' : '+ Link do Teams'}
                   </Text>
-                  <TextInput
-                    placeholder="https://teams.microsoft.com/l/meetup-join/…"
-                    placeholderTextColor={theme.textSecondary}
-                    keyboardType="url"
-                    autoCapitalize="none"
-                    style={[styles.teamsInput, { borderColor: theme.border, backgroundColor: theme.surface, color: theme.text }]}
-                  />
-                  <Pressable
-                    onPress={() => {
-                      setTeamsSaved(true);
-                      setTeamsEditing(false);
-                    }}
-                    style={[styles.teamsSave, { backgroundColor: theme.primary }]}>
-                    <Text style={[styles.action13, { color: theme.primaryText }]}>Zapisz link</Text>
-                  </Pressable>
-                </View>
+                </Pressable>
               ) : null}
             </View>
-          </View>
+            {item.teams && teamsEditing ? (
+              <View style={styles.teamsForm}>
+                <TextField
+                  compact
+                  label="Link do spotkania w Teams (opcjonalnie)"
+                  value={teamsUrl}
+                  onChangeText={setTeamsUrl}
+                  placeholder="https://teams.microsoft.com/l/meetup-join/…"
+                  keyboardType="url"
+                  autoCapitalize="none"
+                />
+                <Pressable
+                  onPress={() => {
+                    setTeamsSaved(true);
+                    setTeamsEditing(false);
+                  }}
+                  style={[styles.teamsSave, { backgroundColor: theme.primary }]}>
+                  <Text style={[styles.action13, { color: theme.primaryText }]}>Zapisz link</Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </ClassCard>
         ))}
       </ScrollView>
     </SafeAreaView>
@@ -138,18 +135,13 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   flex: { flex: 1, gap: 2 },
   gap2: { gap: 2 },
-  header: {
+  headerWrap: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
     paddingTop: 8,
     paddingHorizontal: 20,
     paddingBottom: 12,
-    gap: 4,
-  },
-  headerDate: { fontSize: 13, ...font(600) },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
   },
   bell: {
     width: 44,
@@ -168,8 +160,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bellBadgeText: { color: '#FFFFFF', fontSize: 11, ...font(800) },
+  bellBadgeText: { fontSize: 11, ...font(800) },
   main: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
     paddingTop: 4,
     paddingHorizontal: 20,
     paddingBottom: 20,
@@ -221,22 +216,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   action13: { fontSize: 13, ...font(700) },
-  laterRow: { flexDirection: 'row', gap: 12 },
-  laterTime: { width: 44, paddingTop: 12, gap: 2 },
-  laterFrom: { fontSize: 14, ...font(700) },
-  laterTo: { fontSize: 12, ...font(400) },
-  laterCard: {
-    flex: 1,
-    minWidth: 0,
-    borderRadius: 16,
-    borderWidth: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    gap: 8,
-  },
-  laterHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  laterTitle: { fontSize: 15, flexShrink: 1, ...font(700) },
-  laterActions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  laterActions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 2 },
   smallAction: {
     height: 34,
     paddingHorizontal: 12,
@@ -244,16 +224,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   teamsButton: { borderWidth: 1, borderStyle: 'dashed', backgroundColor: 'transparent' },
-  teamsForm: { gap: 6 },
-  teamsLabel: { fontSize: 12, ...font(600) },
-  teamsInput: {
-    height: 42,
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    fontSize: 14,
-    ...font(400),
-  },
+  teamsForm: { gap: 8, marginTop: 4 },
   teamsSave: {
     alignSelf: 'flex-start',
     height: 36,
