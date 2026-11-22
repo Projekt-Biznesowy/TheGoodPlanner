@@ -8,16 +8,52 @@ import {
 } from '@expo-google-fonts/inter';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { useColorScheme } from 'react-native';
 
+import { Colors } from '@/constants/theme';
 import { DemoRoleProvider } from '@/state/demo-role';
 import { ScheduleProvider } from '@/state/schedule-store';
+import { ThemePreferenceProvider, useThemePreference } from '@/state/theme-preference';
 
 SplashScreen.preventAutoHideAsync();
 
+function RootNavigator() {
+  const { resolvedScheme } = useThemePreference();
+  const baseTheme = resolvedScheme === 'dark' ? DarkTheme : DefaultTheme;
+  const palette = Colors[resolvedScheme];
+
+  const navTheme = {
+    ...baseTheme,
+    colors: {
+      ...baseTheme.colors,
+      primary: palette.primary,
+      background: palette.background,
+      card: palette.nav,
+      text: palette.text,
+      border: palette.border,
+      notification: palette.danger,
+    },
+  };
+
+  return (
+    <ThemeProvider value={navTheme}>
+      <StatusBar style={resolvedScheme === 'dark' ? 'light' : 'dark'} />
+      <ScheduleProvider>
+        <DemoRoleProvider>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: palette.background },
+            }}
+          />
+        </DemoRoleProvider>
+      </ScheduleProvider>
+    </ThemeProvider>
+  );
+}
+
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
   const [fontsLoaded, fontError] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
@@ -38,12 +74,8 @@ export default function RootLayout() {
   }
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <ScheduleProvider>
-        <DemoRoleProvider>
-          <Stack screenOptions={{ headerShown: false }} />
-        </DemoRoleProvider>
-      </ScheduleProvider>
-    </ThemeProvider>
+    <ThemePreferenceProvider>
+      <RootNavigator />
+    </ThemePreferenceProvider>
   );
 }
