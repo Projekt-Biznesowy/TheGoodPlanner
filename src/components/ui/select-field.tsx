@@ -41,7 +41,7 @@ export function SelectField<T>({ label, value, options, onChange }: SelectFieldP
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <View style={styles.backdrop}>
+        <View style={[styles.backdrop, { backgroundColor: theme.backdrop }]}>
           <Pressable accessibilityLabel="Zamknij" style={styles.dismiss} onPress={() => setOpen(false)} />
           <View style={[styles.sheet, { backgroundColor: theme.surface }]}>
             <View style={[styles.handle, { backgroundColor: theme.border }]} />
@@ -105,7 +105,6 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(5, 12, 24, 0.45)',
     justifyContent: 'flex-end',
   },
   dismiss: {

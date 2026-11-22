@@ -1,13 +1,11 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icon';
-import { BackHeader } from '@/components/ui/back-header';
-import { Button } from '@/components/ui/button';
-import { SelectField } from '@/components/ui/select-field';
-import { font } from '@/constants/theme';
+import { BackHeader, Button, SegmentedControl, SelectField, TextField } from '@/components/ui';
+import { font, MaxContentWidth } from '@/constants/theme';
 import {
   cancelNote,
   CHANGE_KINDS,
@@ -73,15 +71,17 @@ export default function ChangeNoticeScreen() {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
-      <BackHeader
-        title="Zgłoś zmianę"
-        subtitle="Zmiana trafi od razu do planu studentów"
-        backLabel="Wróć do planu"
-        onBack={back}
-      />
+      <View style={styles.shellWidth}>
+        <BackHeader
+          title="Zgłoś zmianę"
+          subtitle="Zmiana trafi od razu do planu studentów"
+          backLabel="Wróć do planu"
+          onBack={back}
+        />
+      </View>
 
       {done ? (
-        <View style={styles.doneMain}>
+        <View style={[styles.doneMain, styles.shellWidth]}>
           <View accessibilityRole="summary" style={[styles.doneBox, { backgroundColor: theme.successSoft }]}>
             <Icon name="check" size={32} color={theme.success} strokeWidth={2} />
             <Text style={[styles.doneTitle, { color: theme.success }]}>Plan zaktualizowany</Text>
@@ -126,40 +126,17 @@ export default function ChangeNoticeScreen() {
               </View>
             </View>
 
-            <View style={styles.section}>
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Zakres</Text>
-              <View accessibilityRole="radiogroup" style={[styles.segment, { backgroundColor: theme.backgroundElement }]}>
-                {(
-                  [
-                    { id: 'termin', label: `Tylko ${ORIGINAL_DATE}` },
-                    { id: 'seria', label: `Cała seria od ${ORIGINAL_DATE}` },
-                  ] as const
-                ).map((option) => {
-                  const on = option.id === scope;
-                  return (
-                    <Pressable
-                      key={option.id}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: on }}
-                      onPress={() => setScope(option.id)}
-                      style={[styles.segmentItem, on && [styles.segmentOn, { backgroundColor: theme.surface, shadowColor: theme.shadow }]]}>
-                      <Text style={[styles.segmentText, { color: on ? theme.text : theme.textSecondary }]}>{option.label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
+            <SegmentedControl
+              label="Zakres"
+              options={[
+                { value: 'termin', label: `Tylko ${ORIGINAL_DATE}` },
+                { value: 'seria', label: `Cała seria od ${ORIGINAL_DATE}` },
+              ]}
+              value={scope}
+              onChange={setScope}
+            />
 
-            {showRoom ? (
-              <View style={styles.section}>
-                <Text style={[styles.label, { color: theme.textSecondary }]}>Nowa sala</Text>
-                <TextInput
-                  value={room}
-                  onChangeText={setRoom}
-                  style={[styles.input, { borderColor: theme.border, backgroundColor: theme.surface, color: theme.text }]}
-                />
-              </View>
-            ) : null}
+            {showRoom ? <TextField label="Nowa sala" value={room} onChangeText={setRoom} /> : null}
 
             {showDate ? (
               <View style={styles.dateRow}>
@@ -184,25 +161,24 @@ export default function ChangeNoticeScreen() {
               </Text>
             ) : null}
 
-            <View style={styles.section}>
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Komentarz dla studentów (opcjonalnie)</Text>
-              <TextInput
-                value={comment}
-                onChangeText={setComment}
-                multiline
-                numberOfLines={2}
-                style={[styles.textarea, { borderColor: theme.border, backgroundColor: theme.surface, color: theme.text }]}
-              />
-            </View>
+            <TextField
+              label="Komentarz dla studentów (opcjonalnie)"
+              value={comment}
+              onChangeText={setComment}
+              multiline
+              numberOfLines={2}
+            />
           </ScrollView>
 
           <View style={[styles.footer, { borderTopColor: theme.border }]}>
-            <Button
-              label={saving ? 'Zapisywanie…' : cancelling ? 'Odwołaj zajęcia' : 'Zapisz zmianę w planie'}
-              variant={cancelling ? 'danger' : 'primary'}
-              loading={saving}
-              onPress={save}
-            />
+            <View style={styles.shellWidth}>
+              <Button
+                label={saving ? 'Zapisywanie…' : cancelling ? 'Odwołaj zajęcia' : 'Zapisz zmianę w planie'}
+                variant={cancelling ? 'danger' : 'primary'}
+                loading={saving}
+                onPress={save}
+              />
+            </View>
           </View>
         </>
       )}
@@ -212,7 +188,16 @@ export default function ChangeNoticeScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  main: { paddingTop: 8, paddingHorizontal: 20, paddingBottom: 20, gap: 18 },
+  shellWidth: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
+  main: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+    paddingTop: 8,
+    paddingHorizontal: 20,
+    paddingBottom: 20,
+    gap: 18,
+  },
   section: { gap: 8 },
   label: { fontSize: 13, ...font(700) },
   kinds: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -226,11 +211,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   kindText: { fontSize: 14, ...font(700) },
-  segment: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 12 },
-  segmentItem: { flex: 1, height: 36, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  segmentOn: { shadowOffset: { width: 0, height: 1 }, shadowOpacity: 1, shadowRadius: 3, elevation: 1 },
-  segmentText: { fontSize: 13, ...font(700) },
-  input: { height: 48, borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, fontSize: 15, ...font(400) },
   dateRow: { flexDirection: 'row', gap: 10 },
   cancelNote: {
     borderRadius: 14,
@@ -240,17 +220,6 @@ const styles = StyleSheet.create({
     lineHeight: 20.3,
     overflow: 'hidden',
     ...font(600),
-  },
-  textarea: {
-    minHeight: 68,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    fontSize: 15,
-    lineHeight: 21.75,
-    textAlignVertical: 'top',
-    ...font(400),
   },
   footer: { paddingTop: 12, paddingHorizontal: 20, paddingBottom: 12, borderTopWidth: 1 },
   doneMain: { paddingVertical: 24, paddingHorizontal: 20, gap: 16 },

@@ -4,9 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BackHeader } from '@/components/ui/back-header';
-import { Button } from '@/components/ui/button';
-import { font } from '@/constants/theme';
+import { BackHeader, Button } from '@/components/ui';
+import { font, MaxContentWidth } from '@/constants/theme';
 import { classifyPickedFile, formatFileSize } from '@/data/import-file';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -68,12 +67,14 @@ export default function PlanImportScreen() {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
-      <BackHeader
-        title="Import planu semestru"
-        subtitle="Tylko plik XLSX w formacie PK"
-        backLabel="Wróć do panelu"
-        onBack={back}
-      />
+      <View style={styles.shellWidth}>
+        <BackHeader
+          title="Import planu semestru"
+          subtitle="Tylko plik XLSX w formacie PK"
+          backLabel="Wróć do panelu"
+          onBack={back}
+        />
+      </View>
 
       <ScrollView contentContainerStyle={styles.main}>
         {step === 'wybor' ? (
@@ -187,13 +188,15 @@ export default function PlanImportScreen() {
       </ScrollView>
 
       <View style={[styles.footer, { borderTopColor: theme.border }]}>
-        {step === 'wybor' ? <Button label="Wybierz plik XLSX" onPress={pick} /> : null}
-        {step === 'sprawdzanie' ? <Button label="Sprawdzanie pliku…" disabled /> : null}
-        {step === 'wynik' && ok && !replaced ? (
-          <Button label="Zastąp plan semestru" onPress={() => setReplaced(true)} />
-        ) : null}
-        {step === 'wynik' && ok && replaced ? <Button label="Wróć do panelu" variant="secondary" onPress={back} /> : null}
-        {step === 'wynik' && !ok ? <Button label="Wybierz inny plik" onPress={pick} /> : null}
+        <View style={[styles.shellWidth, styles.footerInner]}>
+          {step === 'wybor' ? <Button label="Wybierz plik XLSX" onPress={pick} /> : null}
+          {step === 'sprawdzanie' ? <Button label="Sprawdzanie pliku…" disabled /> : null}
+          {step === 'wynik' && ok && !replaced ? (
+            <Button label="Zastąp plan semestru" onPress={() => setReplaced(true)} />
+          ) : null}
+          {step === 'wynik' && ok && replaced ? <Button label="Wróć do panelu" variant="secondary" onPress={back} /> : null}
+          {step === 'wynik' && !ok ? <Button label="Wybierz inny plik" onPress={pick} /> : null}
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -201,7 +204,16 @@ export default function PlanImportScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  main: { paddingTop: 8, paddingHorizontal: 20, paddingBottom: 20, gap: 16 },
+  shellWidth: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
+  main: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+    paddingTop: 8,
+    paddingHorizontal: 20,
+    paddingBottom: 20,
+    gap: 16,
+  },
   gap12: { gap: 12 },
   gap10: { gap: 10 },
   drop: {
@@ -271,5 +283,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...font(700),
   },
-  footer: { paddingTop: 12, paddingHorizontal: 20, paddingBottom: 12, borderTopWidth: 1, gap: 8 },
+  footer: { paddingTop: 12, paddingHorizontal: 20, paddingBottom: 12, borderTopWidth: 1 },
+  footerInner: { gap: 8 },
 });

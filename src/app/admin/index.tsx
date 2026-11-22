@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icon';
-import { font, Type } from '@/constants/theme';
+import { ScreenHeader, TextField } from '@/components/ui';
+import { font, MaxContentWidth } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 const GROUP_INFO: Record<string, string> = {
@@ -31,21 +32,22 @@ export default function AdminPanelScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <View style={styles.header}>
-        <Text style={[styles.headerRole, { color: theme.textSecondary }]}>Administrator · Informatyka</Text>
-        <Text style={[Type.h1, { color: theme.text }]}>Panel</Text>
+        <ScreenHeader eyebrow="Administrator · Informatyka" title="Panel" />
       </View>
 
       <ScrollView contentContainerStyle={styles.main} showsVerticalScrollIndicator={false}>
         <View style={[styles.hero, { backgroundColor: theme.heroCard }]}>
-          <Text style={styles.heroLabel}>PLAN SEMESTRU</Text>
-          <Text style={styles.heroTitle}>Zimowy 2026/27</Text>
-          <Text style={styles.heroText}>Wgrany 1.10.2026 z pliku XLSX · 1 284 zajęcia · 46 grup i podgrup</Text>
+          <Text style={[styles.heroLabel, { color: theme.heroText }]}>PLAN SEMESTRU</Text>
+          <Text style={[styles.heroTitle, { color: theme.heroText }]}>Zimowy 2026/27</Text>
+          <Text style={[styles.heroText, { color: theme.heroTextMuted }]}>
+            Wgrany 1.10.2026 z pliku XLSX · 1 284 zajęcia · 46 grup i podgrup
+          </Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push('/admin/import')}
-            style={styles.heroButton}>
-            <Icon name="upload" size={18} color="#003571" />
-            <Text style={styles.heroButtonText}>Wgraj nowy plan</Text>
+            style={[styles.heroButton, { backgroundColor: theme.heroButtonBg }]}>
+            <Icon name="upload" size={18} color={theme.heroButtonText} />
+            <Text style={[styles.heroButtonText, { color: theme.heroButtonText }]}>Wgraj nowy plan</Text>
           </Pressable>
         </View>
 
@@ -95,12 +97,13 @@ export default function AdminPanelScreen() {
                     <View style={styles.grantForm}>
                       <Text style={[styles.grantLabel, { color: theme.textSecondary }]}>E-mail studenta z grupy {code}</Text>
                       <View style={styles.grantRow}>
-                        <TextInput
+                        <TextField
+                          compact
                           value={email}
                           onChangeText={setEmail}
                           keyboardType="email-address"
                           autoCapitalize="none"
-                          style={[styles.grantInput, { borderColor: theme.border, backgroundColor: theme.surface, color: theme.text }]}
+                          containerStyle={styles.grantInputWrap}
                         />
                         <Pressable
                           accessibilityRole="button"
@@ -134,24 +137,37 @@ export default function AdminPanelScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  header: { paddingTop: 8, paddingHorizontal: 20, paddingBottom: 12, gap: 4 },
-  headerRole: { fontSize: 13, ...font(600) },
-  main: { paddingTop: 4, paddingHorizontal: 20, paddingBottom: 24, gap: 20 },
+  header: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+    paddingTop: 8,
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+  },
+  main: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+    paddingTop: 4,
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+    gap: 20,
+  },
   hero: { borderRadius: 18, padding: 16, gap: 10 },
-  heroLabel: { color: '#FFFFFF', fontSize: 12, letterSpacing: 0.96, ...font(800) },
-  heroTitle: { color: '#FFFFFF', fontSize: 19, ...font(800) },
-  heroText: { color: 'rgba(255, 255, 255, 0.86)', fontSize: 14, lineHeight: 20.3, ...font(400) },
+  heroLabel: { fontSize: 12, letterSpacing: 0.96, ...font(800) },
+  heroTitle: { fontSize: 19, ...font(800) },
+  heroText: { fontSize: 14, lineHeight: 20.3, ...font(400) },
   heroButton: {
     alignSelf: 'flex-start',
     height: 42,
     paddingHorizontal: 14,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  heroButtonText: { color: '#003571', fontSize: 14, ...font(700) },
+  heroButtonText: { fontSize: 14, ...font(700) },
   section: { gap: 8 },
   sectionTitle: { fontSize: 13, letterSpacing: 0.52, ...font(700) },
   sectionLead: { fontSize: 13, lineHeight: 18.85, ...font(400) },
@@ -176,16 +192,7 @@ const styles = StyleSheet.create({
   grantForm: { gap: 6 },
   grantLabel: { fontSize: 12, ...font(600) },
   grantRow: { flexDirection: 'row', gap: 8 },
-  grantInput: {
-    flex: 1,
-    minWidth: 0,
-    height: 42,
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    fontSize: 14,
-    ...font(400),
-  },
+  grantInputWrap: { flex: 1, minWidth: 0 },
   grantButton: { height: 42, paddingHorizontal: 14, borderRadius: 10, justifyContent: 'center' },
   settings: {
     minHeight: 52,
