@@ -1,6 +1,203 @@
-import { Redirect } from 'expo-router';
+import { Redirect, router } from 'expo-router';
+import { useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-/** Placeholder until the group choice screen lands. */
+import { Icon } from '@/components/icon';
+import { Button, SelectField, StepHeader } from '@/components/ui';
+import { font, MaxContentWidth, Radius } from '@/constants/theme';
+import {
+  choiceSummary,
+  DEAN_GROUPS,
+  exerciseCodes,
+  GROUP_FIELDS,
+  type GroupChoice,
+  INITIAL_CHOICE,
+  initialGroupField,
+  labCodes,
+  selectDeanGroup,
+} from '@/data/groups';
+import { useTheme } from '@/hooks/use-theme';
+import { authService } from '@/services/auth-mock';
+import { useDemoRole } from '@/state/demo-role';
+
+const FIELD_OPTIONS = GROUP_FIELDS.map((field) => ({ value: field, label: field }));
+
+/** Group choice, step 2 of 2 (WyborGrupy.dc.html). Shown once, to a student without groups. */
 export default function GroupChoiceScreen() {
-  return <Redirect href="/" />;
+  const theme = useTheme();
+  const { user, updateUser, signOut } = useDemoRole();
+  const [choice, setChoice] = useState<GroupChoice>(() => ({
+    ...INITIAL_CHOICE,
+    field: initialGroupField(user?.field),
+  }));
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+
+  if (!user) {
+    return <Redirect href="/" />;
+  }
+
+  const save = async () => {
+    if (inFlight.current) {
+      return;
+    }
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      const updated = await authService.saveGroupChoice(user.id, choice);
+      updateUser(updated);
+      router.replace('/plan');
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  };
+
+  return (
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
+      <View style={styles.shellWidth}>
+        <StepHeader step="Krok 2 z 2" backLabel="Wróć do logowania" onBack={signOut} />
+      </View>
+
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.main}>
+        <View style={styles.intro}>
+          <Text style={[styles.title, { color: theme.text }]}>Wybierz swoją grupę</Text>
+          <Text style={[styles.lead, { color: theme.textSecondary }]}>
+            Grupy pochodzą z planu wgranego przez administratora. Z nich ułożymy Twój plan główny.
+          </Text>
+        </View>
+
+        <SelectField
+          label="Kierunek i rocznik"
+          value={choice.field}
+          options={FIELD_OPTIONS}
+          onChange={(field) => setChoice((current) => ({ ...current, field }))}
+        />
+
+        <ChoiceSection
+          title="Grupa dziekańska"
+          codes={DEAN_GROUPS}
+          columns={3}
+          value={choice.gl}
+          onPick={(gl) => setChoice((current) => selectDeanGroup(current, gl))}
+        />
+        <ChoiceSection
+          title={`Podgrupa laboratoryjna w ${choice.gl}`}
+          codes={labCodes(choice.gl)}
+          columns={4}
+          value={choice.lab}
+          onPick={(lab) => setChoice((current) => ({ ...current, lab }))}
+        />
+        <ChoiceSection
+          title="Ćwiczenia"
+          codes={exerciseCodes(choice.gl)}
+          columns={2}
+          value={choice.cw}
+          onPick={(cw) => setChoice((current) => ({ ...current, cw }))}
+        />
+
+        <View style={[styles.note, { backgroundColor: theme.warningSoft }]}>
+          <Icon name="alert" size={20} color={theme.warning} strokeWidth={1.8} />
+          <Text style={[styles.noteText, { color: theme.text }]}>
+            Grupę wybierasz raz. Późniejszą zmianę zatwierdza starosta Twojej grupy.
+          </Text>
+        </View>
+      </ScrollView>
+
+      <View style={[styles.footer, { borderTopColor: theme.border, backgroundColor: theme.background }]}>
+        <View style={styles.shellWidth}>
+          <Button label={`Zapisz wybór: ${choiceSummary(choice)}`} height={50} loading={busy} onPress={save} />
+        </View>
+      </View>
+    </SafeAreaView>
+  );
 }
+
+interface ChoiceSectionProps {
+  title: string;
+  codes: string[];
+  columns: number;
+  value: string;
+  onPick: (code: string) => void;
+}
+
+/** A titled grid of group codes; the picked one is highlighted like in the prototype. */
+function ChoiceSection({ title, codes, columns, value, onPick }: ChoiceSectionProps) {
+  const theme = useTheme();
+  const rows: string[][] = [];
+  for (let i = 0; i < codes.length; i += columns) {
+    rows.push(codes.slice(i, i + columns));
+  }
+
+  return (
+    <View style={styles.section}>
+      <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.textSecondary }]}>
+        {title}
+      </Text>
+      {rows.map((row) => (
+        <View key={row.join()} style={styles.row}>
+          {row.map((code) => {
+            const on = code === value;
+            return (
+              <Pressable
+                key={code}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                onPress={() => onPick(code)}
+                style={[
+                  styles.chip,
+                  {
+                    borderColor: on ? theme.primary : theme.border,
+                    backgroundColor: on ? theme.primarySoft : theme.surface,
+                  },
+                ]}>
+                <Text style={[styles.chipText, { color: on ? theme.primaryInk : theme.text }]}>{code}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1 },
+  shellWidth: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
+  scroll: { flex: 1 },
+  main: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+    paddingHorizontal: 24,
+    paddingBottom: 24,
+    gap: 20,
+  },
+  intro: { gap: 6 },
+  title: { fontSize: 26, letterSpacing: -0.52, ...font(800) },
+  lead: { fontSize: 15, lineHeight: 21.75, ...font(400) },
+  section: { gap: 8 },
+  sectionTitle: { fontSize: 13, ...font(600) },
+  row: { flexDirection: 'row', gap: 8 },
+  chip: {
+    flex: 1,
+    minWidth: 0,
+    height: 46,
+    borderRadius: Radius.md,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipText: { fontSize: 15, ...font(700) },
+  note: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: Radius.md,
+  },
+  noteText: { flex: 1, fontSize: 13, lineHeight: 18.85, ...font(400) },
+  footer: { paddingTop: 12, paddingHorizontal: 24, paddingBottom: 12, borderTopWidth: 1 },
+});
