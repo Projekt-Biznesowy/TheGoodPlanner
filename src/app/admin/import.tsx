@@ -37,7 +37,21 @@ export default function PlanImportScreen() {
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/admin'));
 
+  /** A pending "sprawdzanie" timer must not jump back to the result of a file the admin already changed. */
+  const stopCheck = () => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+  };
+
+  const changeFile = () => {
+    stopCheck();
+    setStep('wybor');
+  };
+
   const pick = async () => {
+    stopCheck();
     const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: false, multiple: false });
     if (result.canceled || result.assets.length === 0) {
       return;
@@ -104,7 +118,7 @@ export default function PlanImportScreen() {
             </View>
             <Pressable
               accessibilityRole="button"
-              onPress={() => setStep('wybor')}
+              onPress={changeFile}
               style={[styles.change, { borderColor: theme.border, backgroundColor: theme.surface }]}>
               <Text style={[styles.changeText, { color: theme.primaryInk }]}>Zmień</Text>
             </Pressable>
