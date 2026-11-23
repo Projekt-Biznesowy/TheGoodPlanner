@@ -125,7 +125,7 @@ export default function AdminPanelScreen() {
 
         <Pressable
           accessibilityRole="link"
-          onPress={() => router.push('/admin/ustawienia')}
+          onPress={() => router.push('/admin/settings')}
           style={[styles.settings, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <Text style={[styles.settingsText, { color: theme.text }]}>Ustawienia konta</Text>
           <Icon name="right" size={18} color={theme.text} strokeWidth={2} />

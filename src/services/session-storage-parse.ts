@@ -2,7 +2,7 @@ import type { AuthSession, AuthUser, UserRole } from '@/services/auth-types';
 
 export const SESSION_STORAGE_KEY = 'thegoodplanner.session.v1';
 
-const VALID_ROLES: ReadonlySet<UserRole> = new Set(['student', 'starosta', 'prowadzacy', 'admin']);
+const VALID_ROLES: ReadonlySet<UserRole> = new Set(['student', 'starosta', 'lecturer', 'admin']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -15,11 +15,11 @@ function parseGroups(raw: unknown): AuthUser['groups'] | undefined {
   if (!isRecord(raw)) {
     return undefined;
   }
-  const { field, gl, lab, cw } = raw;
-  if (typeof field !== 'string' || typeof gl !== 'string' || typeof lab !== 'string' || typeof cw !== 'string') {
+  const { field, deanGroup, lab, exercise } = raw;
+  if (typeof field !== 'string' || typeof deanGroup !== 'string' || typeof lab !== 'string' || typeof exercise !== 'string') {
     return undefined;
   }
-  return { field, gl, lab, cw };
+  return { field, deanGroup, lab, exercise };
 }
 
 function parseUser(raw: unknown): AuthUser | null {

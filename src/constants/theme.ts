@@ -52,10 +52,10 @@ export const Colors = {
     labText: '#8A4206',
     exerciseBg: '#DDF1EF',
     exerciseText: '#0B5C55',
-    projBg: '#EEE6F8',
-    projText: '#5B2C91',
-    lekBg: '#FBE4EF',
-    lekText: '#8C1D52',
+    projectBg: '#EEE6F8',
+    projectText: '#5B2C91',
+    languageBg: '#FBE4EF',
+    languageText: '#8C1D52',
     noticeBg: '#FDEBD7',
     noticeText: '#9A4A06',
   },
@@ -104,10 +104,10 @@ export const Colors = {
     labText: '#F4B57A',
     exerciseBg: '#12332F',
     exerciseText: '#7FD8CB',
-    projBg: '#2B1F40',
-    projText: '#C9AEF0',
-    lekBg: '#3A1A2A',
-    lekText: '#F2A2C6',
+    projectBg: '#2B1F40',
+    projectText: '#C9AEF0',
+    languageBg: '#3A1A2A',
+    languageText: '#F2A2C6',
     noticeBg: '#3A2614',
     noticeText: '#F4A762',
   },
@@ -116,14 +116,23 @@ export const Colors = {
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
 /** Class types used in PK timetables (Elementy UI · "Typ zajęć"). */
-export type ClassKindAll = 'WYK' | 'ĆW' | 'LAB' | 'PROJ' | 'LEK';
+export type ClassKindAll = 'lecture' | 'exercise' | 'lab' | 'project' | 'language';
 
 export const ClassKindColors: Record<ClassKindAll, { bg: ThemeColor; text: ThemeColor }> = {
-  WYK: { bg: 'lectureBg', text: 'lectureText' },
-  ĆW: { bg: 'exerciseBg', text: 'exerciseText' },
-  LAB: { bg: 'labBg', text: 'labText' },
-  PROJ: { bg: 'projBg', text: 'projText' },
-  LEK: { bg: 'lekBg', text: 'lekText' },
+  lecture: { bg: 'lectureBg', text: 'lectureText' },
+  exercise: { bg: 'exerciseBg', text: 'exerciseText' },
+  lab: { bg: 'labBg', text: 'labText' },
+  project: { bg: 'projectBg', text: 'projectText' },
+  language: { bg: 'languageBg', text: 'languageText' },
+};
+
+/** Badge labels as printed in PK timetables. */
+export const ClassKindLabels: Record<ClassKindAll, string> = {
+  lecture: 'WYK',
+  exercise: 'ĆW',
+  lab: 'LAB',
+  project: 'PROJ',
+  language: 'LEK',
 };
 
 export const Fonts = Platform.select({

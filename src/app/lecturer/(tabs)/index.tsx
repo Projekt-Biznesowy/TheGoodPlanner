@@ -16,7 +16,7 @@ export default function LecturerPlanScreen() {
   const [teamsUrl, setTeamsUrl] = useState('');
   const [teamsSaved, setTeamsSaved] = useState(false);
 
-  const openChange = () => router.push('/prowadzacy/zmiana');
+  const openChange = () => router.push('/lecturer/change');
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
@@ -27,7 +27,7 @@ export default function LecturerPlanScreen() {
           right={
             <Pressable
               accessibilityLabel="Powiadomienia, 2 nieprzeczytane"
-              onPress={() => router.push('/prowadzacy/powiadomienia')}
+              onPress={() => router.push('/lecturer/notifications')}
               style={[styles.bell, { backgroundColor: theme.primarySoft }]}>
               <Icon name="bell" size={22} color={theme.primaryInk} />
               <View style={[styles.bellBadge, { backgroundColor: theme.danger }]}>
@@ -41,7 +41,7 @@ export default function LecturerPlanScreen() {
       <ScrollView contentContainerStyle={styles.main} showsVerticalScrollIndicator={false}>
         <Pressable
           accessibilityRole="link"
-          onPress={() => router.push('/prowadzacy/propozycje')}
+          onPress={() => router.push('/lecturer/proposals')}
           style={[styles.proposals, { backgroundColor: theme.warningSoft }]}>
           <View style={[styles.proposalsCount, { backgroundColor: theme.warning }]}>
             <Text style={[styles.proposalsCountText, { color: theme.onWarning }]}>2</Text>
@@ -70,7 +70,7 @@ export default function LecturerPlanScreen() {
               <Text style={[styles.action13, { color: theme.primaryText }]}>Zgłoś zmianę</Text>
             </Pressable>
             <Pressable
-              onPress={() => router.push('/prowadzacy/komunikat')}
+              onPress={() => router.push('/lecturer/message')}
               style={[styles.nowAction, { backgroundColor: theme.backgroundElement }]}>
               <Text style={[styles.action13, { color: theme.text }]}>Komunikat do grupy</Text>
             </Pressable>

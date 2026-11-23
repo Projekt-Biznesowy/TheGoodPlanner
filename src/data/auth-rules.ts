@@ -3,12 +3,12 @@
  * The allowed domains are temporary until the SCRUM-41 spike settles them.
  */
 
-export type SignUpRole = 'student' | 'prowadzacy';
+export type SignUpRole = 'student' | 'lecturer';
 
 /** University e-mail domain per role. Change only here. */
 export const EMAIL_DOMAINS: Record<SignUpRole, string> = {
   student: 'student.pk.edu.pl',
-  prowadzacy: 'pk.edu.pl',
+  lecturer: 'pk.edu.pl',
 };
 
 export const MIN_PASSWORD_LENGTH = 10;

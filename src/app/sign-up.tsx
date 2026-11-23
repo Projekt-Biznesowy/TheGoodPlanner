@@ -16,7 +16,7 @@ import { useSession } from '@/state/session';
 
 const ROLE_CARDS: { role: SignUpRole; title: string; description: string; icon: IconName }[] = [
   { role: 'student', title: 'Student', description: 'Plan z Twoich grup, przypomnienia', icon: 'cap' },
-  { role: 'prowadzacy', title: 'Prowadzący', description: 'Zgłoszenia zmian, komunikaty', icon: 'monitor' },
+  { role: 'lecturer', title: 'Prowadzący', description: 'Zgłoszenia zmian, komunikaty', icon: 'monitor' },
 ];
 
 const FIELD_OPTIONS = FIELDS.map((field) => ({ value: field, label: field }));

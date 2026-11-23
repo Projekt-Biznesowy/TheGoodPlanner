@@ -15,7 +15,7 @@ import { useSession } from '@/state/session';
 const DEMO_ACCOUNTS: { role: UserRole; label: string }[] = [
   { role: 'student', label: 'Student' },
   { role: 'starosta', label: 'Starosta' },
-  { role: 'prowadzacy', label: 'Prowadząca' },
+  { role: 'lecturer', label: 'Prowadząca' },
   { role: 'admin', label: 'Admin' },
 ];
 
@@ -253,7 +253,7 @@ export default function LoginScreen() {
         Nie masz konta?{' '}
         <Text
           accessibilityRole="link"
-          onPress={() => router.push('/rejestracja')}
+          onPress={() => router.push('/sign-up')}
           style={[styles.footerLink, { color: theme.primaryInk }]}>
           Zarejestruj się
         </Text>

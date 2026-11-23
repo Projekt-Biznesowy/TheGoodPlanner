@@ -19,7 +19,7 @@ export const MOCK_ACCOUNTS: MockAccount[] = [
   },
   {
     id: 'u-2',
-    role: 'prowadzacy',
+    role: 'lecturer',
     name: 'dr Anna Nowak',
     email: 'anna.nowak@pk.edu.pl',
     password: 'demo-prowadzaca-1',

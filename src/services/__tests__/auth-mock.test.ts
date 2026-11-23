@@ -66,9 +66,9 @@ describe('signInDemo', () => {
     expect(starostaSession.token).toBeTruthy();
     expect(starostaSession.user.role).toBe('starosta');
 
-    const lecturerSession = await service.signInDemo('prowadzacy');
+    const lecturerSession = await service.signInDemo('lecturer');
     expect(lecturerSession.token).toBeTruthy();
-    expect(lecturerSession.user.role).toBe('prowadzacy');
+    expect(lecturerSession.user.role).toBe('lecturer');
 
     const adminSession = await service.signInDemo('admin');
     expect(adminSession.token).toBeTruthy();

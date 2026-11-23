@@ -23,10 +23,10 @@ export const DATE_OPTIONS: DateOption[] = [
 export const TIME_OPTIONS = ['8:15', '8:30', '10:00', '10:15', '12:00', '12:15', '14:00'];
 
 export const CHANGE_KINDS: { kind: ChangeKind; label: string }[] = [
-  { kind: 'sala', label: 'Zmiana sali' },
-  { kind: 'termin', label: 'Godzina lub dzień' },
-  { kind: 'odwolanie', label: 'Odwołanie' },
-  { kind: 'dodatkowe', label: 'Zajęcia dodatkowe' },
+  { kind: 'room', label: 'Zmiana sali' },
+  { kind: 'time', label: 'Godzina lub dzień' },
+  { kind: 'cancellation', label: 'Odwołanie' },
+  { kind: 'extra', label: 'Zajęcia dodatkowe' },
 ];
 
 /** The class instance the form starts from (ProwadzacyZmiana: "Tylko 9.11"). */
@@ -34,7 +34,7 @@ export const ORIGINAL_DATE = '9.11';
 
 export interface ChangeFormValues {
   kind: ChangeKind;
-  scope: 'termin' | 'seria';
+  scope: 'occurrence' | 'series';
   room: string;
   date: DateOption;
   time: string;
@@ -42,16 +42,16 @@ export interface ChangeFormValues {
 
 /** Summary on the "Plan zaktualizowany" screen, worded as in the prototype. */
 export function describeChange(cls: LecturerClass, form: ChangeFormValues): string {
-  const series = form.scope === 'seria';
+  const series = form.scope === 'series';
   const when = `${form.date.weekday} ${form.date.short}, ${form.time}`;
   switch (form.kind) {
-    case 'sala':
+    case 'room':
       return `${cls.summaryName}: sala ${cls.room} → ${form.room} ${series ? 'na całą serię.' : `w poniedziałek ${ORIGINAL_DATE}.`}`;
-    case 'termin':
+    case 'time':
       return `${cls.summaryName}: nowy termin ${series ? 'dla całej serii.' : `${when}.`}`;
-    case 'odwolanie':
+    case 'cancellation':
       return `${cls.summaryName}: ${series ? 'cała seria odwołana.' : `zajęcia ${ORIGINAL_DATE} odwołane.`}`;
-    case 'dodatkowe':
+    case 'extra':
       return `${cls.summaryName}: zajęcia dodatkowe w ${when}, s. ${form.room}.`;
   }
 }
@@ -61,8 +61,8 @@ export function pushNote(cls: LecturerClass): string {
 }
 
 /** The cancellation warning under the form ("Odwołanie"). */
-export function cancelNote(cls: LecturerClass, scope: 'termin' | 'seria'): string {
-  return scope === 'seria'
+export function cancelNote(cls: LecturerClass, scope: 'occurrence' | 'series'): string {
+  return scope === 'series'
     ? `Odwołasz wszystkie przyszłe zajęcia tej serii. Znikną z planu ${cls.students} studentów.`
     : `Zajęcia ${ORIGINAL_DATE} znikną z planu ${cls.students} studentów.`;
 }

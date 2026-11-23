@@ -66,7 +66,7 @@ function createMemoryStorage(): Storage {
 
 describe('parseSession and serializeSession', () => {
   test('round-trips a valid session for each role', () => {
-    for (const role of ['student', 'starosta', 'prowadzacy', 'admin'] as const) {
+    for (const role of ['student', 'starosta', 'lecturer', 'admin'] as const) {
       const session: AuthSession = {
         ...sampleSession,
         user: { ...sampleSession.user, role, groups: role === 'student' ? null : INITIAL_CHOICE },
@@ -82,7 +82,7 @@ describe('parseSession and serializeSession', () => {
     expect(parseSession(JSON.stringify({ token: '', user: sampleSession.user }))).toBeNull();
     expect(parseSession(JSON.stringify({ token: 't', user: { ...sampleSession.user, role: 'superadmin' } }))).toBeNull();
     expect(
-      parseSession(JSON.stringify({ token: 't', user: { ...sampleSession.user, groups: { gl: 'GL1' } } })),
+      parseSession(JSON.stringify({ token: 't', user: { ...sampleSession.user, groups: { deanGroup: 'GL1' } } })),
     ).toBeNull();
   });
 });

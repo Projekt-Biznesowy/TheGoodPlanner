@@ -8,7 +8,7 @@ export default function StarostaHomeScreen() {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace('/plan');
+      router.replace('/student/plan');
     }
   };
 

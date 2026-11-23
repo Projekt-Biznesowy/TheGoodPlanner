@@ -50,7 +50,7 @@ export const LECTURER_HEADER = 'Poniedziałek, 9 listopada · dr Anna Nowak';
 /** The current class card on the lecturer's plan (ProwadzacyPlan · TERAZ). */
 export const LECTURER_NOW = {
   time: 'TERAZ · 10:15–11:45',
-  kind: 'LAB' as ClassKind,
+  kind: 'lab' as ClassKind,
   title: 'Bazy danych · GL1 · L3',
   details: 's. 2.14 (zmieniona z 1.05) · 16 osób',
   status: 'Zmiana sali jest w planie 16 studentów. Powiadomienie push wysłane o 8:02.',
@@ -71,7 +71,7 @@ export const LECTURER_LATER: LecturerPlanItem[] = [
     id: 'later-gl7',
     from: '12:15',
     to: '13:45',
-    kind: 'LAB',
+    kind: 'lab',
     title: 'Bazy danych · GL7',
     description: 's. 2.14 · Teleinformatyka, rok 2 · 20 osób',
   },
@@ -79,7 +79,7 @@ export const LECTURER_LATER: LecturerPlanItem[] = [
     id: 'later-hd',
     from: '14:00',
     to: '15:30',
-    kind: 'WYK',
+    kind: 'lecture',
     title: 'Hurtownie danych',
     description: 'Zdalnie · Informatyka, rok 3 · 64 osoby',
     teams: true,

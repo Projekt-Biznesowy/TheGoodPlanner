@@ -9,7 +9,7 @@ import { font, MaxContentWidth } from '@/constants/theme';
 import { classifyPickedFile, formatFileSize } from '@/data/import-file';
 import { useTheme } from '@/hooks/use-theme';
 
-type Step = 'wybor' | 'sprawdzanie' | 'wynik';
+type Step = 'pick' | 'checking' | 'result';
 
 interface PickedFile {
   name: string;
@@ -23,7 +23,7 @@ const CHECK_DELAY_MS = 1600;
 /** Semester plan import from AdminImport.dc.html (Figma "Administrator · Import XLSX"). Nothing is uploaded yet. */
 export default function PlanImportScreen() {
   const theme = useTheme();
-  const [step, setStep] = useState<Step>('wybor');
+  const [step, setStep] = useState<Step>('pick');
   const [file, setFile] = useState<PickedFile | null>(null);
   const [replaced, setReplaced] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -46,7 +46,7 @@ export default function PlanImportScreen() {
 
   const changeFile = () => {
     stopCheck();
-    setStep('wybor');
+    setStep('pick');
   };
 
   const pick = async () => {
@@ -59,8 +59,8 @@ export default function PlanImportScreen() {
     const extension = asset.name.includes('.') ? asset.name.split('.').pop()!.toUpperCase() : '?';
     setFile({ name: asset.name, size: formatFileSize(asset.size), kind: classifyPickedFile(asset.name), extension });
     setReplaced(false);
-    setStep('sprawdzanie');
-    timer.current = setTimeout(() => setStep('wynik'), CHECK_DELAY_MS);
+    setStep('checking');
+    timer.current = setTimeout(() => setStep('result'), CHECK_DELAY_MS);
   };
 
   const ok = file?.kind === 'xlsx';
@@ -77,7 +77,7 @@ export default function PlanImportScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.main}>
-        {step === 'wybor' ? (
+        {step === 'pick' ? (
           <View style={styles.gap12}>
             <Pressable
               accessibilityRole="button"
@@ -98,7 +98,7 @@ export default function PlanImportScreen() {
           </View>
         ) : null}
 
-        {step !== 'wybor' && file ? (
+        {step !== 'pick' && file ? (
           <View style={[styles.fileCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <Text
               style={[
@@ -126,7 +126,7 @@ export default function PlanImportScreen() {
           </View>
         ) : null}
 
-        {step === 'sprawdzanie' ? (
+        {step === 'checking' ? (
           <View style={styles.gap10}>
             <View
               accessibilityLiveRegion="polite"
@@ -149,7 +149,7 @@ export default function PlanImportScreen() {
           </View>
         ) : null}
 
-        {step === 'wynik' && ok ? (
+        {step === 'result' && ok ? (
           <>
             <View style={styles.tiles}>
               {[
@@ -177,7 +177,7 @@ export default function PlanImportScreen() {
           </>
         ) : null}
 
-        {step === 'wynik' && !ok ? (
+        {step === 'result' && !ok ? (
           <View style={[styles.box, { backgroundColor: theme.dangerSoft }]}>
             <Text style={[styles.boxTitle, { color: theme.danger }]}>Nieobsługiwany format pliku</Text>
             <Text style={[styles.boxText, { color: theme.text }]}>
@@ -189,13 +189,13 @@ export default function PlanImportScreen() {
 
       <View style={[styles.footer, { borderTopColor: theme.border }]}>
         <View style={[styles.shellWidth, styles.footerInner]}>
-          {step === 'wybor' ? <Button label="Wybierz plik XLSX" onPress={pick} /> : null}
-          {step === 'sprawdzanie' ? <Button label="Sprawdzanie pliku…" disabled /> : null}
-          {step === 'wynik' && ok && !replaced ? (
+          {step === 'pick' ? <Button label="Wybierz plik XLSX" onPress={pick} /> : null}
+          {step === 'checking' ? <Button label="Sprawdzanie pliku…" disabled /> : null}
+          {step === 'result' && ok && !replaced ? (
             <Button label="Zastąp plan semestru" onPress={() => setReplaced(true)} />
           ) : null}
-          {step === 'wynik' && ok && replaced ? <Button label="Wróć do panelu" variant="secondary" onPress={back} /> : null}
-          {step === 'wynik' && !ok ? <Button label="Wybierz inny plik" onPress={pick} /> : null}
+          {step === 'result' && ok && replaced ? <Button label="Wróć do panelu" variant="secondary" onPress={back} /> : null}
+          {step === 'result' && !ok ? <Button label="Wybierz inny plik" onPress={pick} /> : null}
         </View>
       </View>
     </SafeAreaView>

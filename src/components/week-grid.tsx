@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { ClassKindColors, type ClassKindAll, font } from '@/constants/theme';
+import { ClassKindColors, ClassKindLabels, type ClassKindAll, font } from '@/constants/theme';
 import type { ChangeKind, ScheduleDay } from '@/data/mock-schedule';
 import { toMinutes } from '@/data/schedule-changes';
 import { useTheme } from '@/hooks/use-theme';
@@ -9,12 +9,12 @@ import { useTheme } from '@/hooks/use-theme';
 const DAY_START = 8 * 60;
 const GRID_HEIGHT = 480;
 const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16];
-const LEGEND: ClassKindAll[] = ['WYK', 'ĆW', 'LAB', 'PROJ', 'LEK'];
+const LEGEND: ClassKindAll[] = ['lecture', 'exercise', 'lab', 'project', 'language'];
 const SIGNS: Record<ChangeKind, string> = {
-  sala: 'ZMIANA SALI',
-  termin: 'PRZENIESIONE',
-  odwolanie: 'ODWOŁANE',
-  dodatkowe: 'DODATKOWE',
+  room: 'ZMIANA SALI',
+  time: 'PRZENIESIONE',
+  cancellation: 'ODWOŁANE',
+  extra: 'DODATKOWE',
 };
 
 /** Tiles show bare rooms ("2.14", "A-1"), as in the prototype. */
@@ -65,9 +65,9 @@ export function WeekGrid({ days, todayId }: WeekGridProps) {
               const start = toMinutes(item.startTime);
               const end = toMinutes(item.endTime);
               const border =
-                item.changeKind === 'dodatkowe'
+                item.changeKind === 'extra'
                   ? { borderWidth: 2, borderStyle: 'dashed' as const, borderColor: fg }
-                  : item.changeKind === 'sala' || item.changeKind === 'termin'
+                  : item.changeKind === 'room' || item.changeKind === 'time'
                     ? { borderWidth: 2, borderColor: theme.warning }
                     : { borderWidth: 1, borderColor: 'transparent' };
 
@@ -79,7 +79,7 @@ export function WeekGrid({ days, todayId }: WeekGridProps) {
                     border,
                     { top: start - DAY_START + 1, height: end - start - 2, backgroundColor: theme[kind.bg] },
                   ]}>
-                  <Text style={[styles.tileKind, { color: fg }]}>{item.kind}</Text>
+                  <Text style={[styles.tileKind, { color: fg }]}>{ClassKindLabels[item.kind]}</Text>
                   <Text
                     numberOfLines={2}
                     style={[styles.tileTitle, { color: fg }, item.cancelled && styles.cancelled]}>
@@ -111,7 +111,7 @@ export function WeekGrid({ days, todayId }: WeekGridProps) {
               styles.legendChip,
               { backgroundColor: theme[ClassKindColors[kind].bg], color: theme[ClassKindColors[kind].text] },
             ]}>
-            {kind}
+            {ClassKindLabels[kind]}
           </Text>
         ))}
         <Text style={[styles.legendNote, { color: theme.textSecondary }]}>
