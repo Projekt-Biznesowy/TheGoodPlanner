@@ -1,11 +1,12 @@
 import { Redirect, router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icon';
-import { Button, SelectField, StepHeader } from '@/components/ui';
+import { Button, FormError, SelectField, StepHeader } from '@/components/ui';
 import { font, MaxContentWidth, Radius } from '@/constants/theme';
+import { REQUEST_FAILED } from '@/data/auth-messages';
 import {
   choiceSummary,
   DEAN_GROUPS,
@@ -17,6 +18,7 @@ import {
   labCodes,
   selectDeanGroup,
 } from '@/data/groups';
+import { useRequest } from '@/hooks/use-request';
 import { useTheme } from '@/hooks/use-theme';
 import { authService } from '@/services/auth-mock';
 import { useDemoRole } from '@/state/demo-role';
@@ -31,28 +33,18 @@ export default function GroupChoiceScreen() {
     ...INITIAL_CHOICE,
     field: initialGroupField(user?.field),
   }));
-  const [busy, setBusy] = useState(false);
-  const inFlight = useRef(false);
+  const request = useRequest();
 
   if (!user) {
     return <Redirect href="/" />;
   }
 
-  const save = async () => {
-    if (inFlight.current) {
-      return;
-    }
-    inFlight.current = true;
-    setBusy(true);
-    try {
+  const save = () =>
+    request.run(async () => {
       const updated = await authService.saveGroupChoice(user.id, choice);
       updateUser(updated);
       router.replace('/plan');
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
-    }
-  };
+    });
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
@@ -106,8 +98,9 @@ export default function GroupChoiceScreen() {
       </ScrollView>
 
       <View style={[styles.footer, { borderTopColor: theme.border, backgroundColor: theme.background }]}>
-        <View style={styles.shellWidth}>
-          <Button label={`Zapisz wybór: ${choiceSummary(choice)}`} height={50} loading={busy} onPress={save} />
+        <View style={[styles.shellWidth, styles.footerContent]}>
+          {request.failed ? <FormError message={REQUEST_FAILED.saveGroups} /> : null}
+          <Button label={`Zapisz wybór: ${choiceSummary(choice)}`} height={50} loading={request.busy} onPress={save} />
         </View>
       </View>
     </SafeAreaView>
@@ -200,4 +193,5 @@ const styles = StyleSheet.create({
   },
   noteText: { flex: 1, fontSize: 13, lineHeight: 18.85, ...font(400) },
   footer: { paddingTop: 12, paddingHorizontal: 24, paddingBottom: 12, borderTopWidth: 1 },
+  footerContent: { gap: 10 },
 });

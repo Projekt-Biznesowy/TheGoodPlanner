@@ -1,11 +1,13 @@
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
-import { Button, TextField } from '@/components/ui';
+import { Button, FormError, TextField } from '@/components/ui';
 import { font, MaxContentWidth, Radius, Type } from '@/constants/theme';
+import { REQUEST_FAILED } from '@/data/auth-messages';
 import { normalizeEmail, validateLogin, validateResetEmail } from '@/data/auth-rules';
+import { useRequest } from '@/hooks/use-request';
 import { useTheme } from '@/hooks/use-theme';
 import { authService } from '@/services/auth-mock';
 import { type DemoRole, useDemoRole } from '@/state/demo-role';
@@ -37,38 +39,28 @@ export default function LoginScreen() {
   const [resetEmail, setResetEmail] = useState('');
   const [resetSubmitted, setResetSubmitted] = useState(false);
   const [sentTo, setSentTo] = useState('');
-  const [busy, setBusy] = useState(false);
-  const inFlight = useRef(false);
+  const loginRequest = useRequest();
+  const resetRequest = useRequest();
 
   const errors = submitted ? validateLogin({ email, password }) : {};
   const resetError = resetSubmitted ? validateResetEmail(resetEmail) : undefined;
-
-  const run = async (task: () => Promise<void>) => {
-    if (inFlight.current) {
-      return;
-    }
-    inFlight.current = true;
-    setBusy(true);
-    try {
-      await task();
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
-    }
-  };
 
   const submitLogin = () => {
     setSubmitted(true);
     if (Object.keys(validateLogin({ email, password })).length > 0) {
       return;
     }
-    run(async () => {
+    loginRequest.run(async () => {
       const result = await authService.signIn(email, password);
       if (result.ok) {
         signInAs(result.user);
-      } else {
-        setAuthFailed(true);
+        return;
       }
+      if (result.error === 'invalid-credentials') {
+        setAuthFailed(true);
+        return;
+      }
+      return false;
     });
   };
 
@@ -83,7 +75,7 @@ export default function LoginScreen() {
     if (validateResetEmail(resetEmail)) {
       return;
     }
-    run(async () => {
+    resetRequest.run(async () => {
       await authService.requestPasswordReset(resetEmail);
       setSentTo(normalizeEmail(resetEmail));
       setView('sent');
@@ -152,8 +144,9 @@ export default function LoginScreen() {
               error={errors.password ?? (authFailed ? INVALID_CREDENTIALS : undefined)}
             />
           </View>
+          {loginRequest.failed ? <FormError message={REQUEST_FAILED.signIn} /> : null}
           <View style={styles.primaryAction}>
-            <Button label="Zaloguj się" height={50} loading={busy} onPress={submitLogin} />
+            <Button label="Zaloguj się" height={50} loading={loginRequest.busy} onPress={submitLogin} />
           </View>
 
           <View style={styles.separator}>
@@ -226,7 +219,8 @@ export default function LoginScreen() {
             onSubmitEditing={sendReset}
             error={resetError}
           />
-          <Button label="Wyślij link" height={50} loading={busy} onPress={sendReset} />
+          {resetRequest.failed ? <FormError message={REQUEST_FAILED.passwordReset} /> : null}
+          <Button label="Wyślij link" height={50} loading={resetRequest.busy} onPress={sendReset} />
           <Text style={[styles.note, { color: theme.textSecondary }]}>
             Logujesz się przez eHMS / USOS? Hasło zmieniasz w systemie uczelni, nie tutaj.
           </Text>

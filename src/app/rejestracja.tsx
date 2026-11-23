@@ -1,13 +1,15 @@
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/icon';
-import { Button, SelectField, StepHeader, TextField } from '@/components/ui';
+import { Button, FormError, SelectField, StepHeader, TextField } from '@/components/ui';
 import { font, MaxContentWidth, Radius } from '@/constants/theme';
+import { REQUEST_FAILED } from '@/data/auth-messages';
 import { normalizeEmail, type SignUpRole, validateSignUp } from '@/data/auth-rules';
 import { FIELDS } from '@/data/groups';
+import { useRequest } from '@/hooks/use-request';
 import { useTheme } from '@/hooks/use-theme';
 import { authService } from '@/services/auth-mock';
 import { useDemoRole } from '@/state/demo-role';
@@ -33,8 +35,7 @@ export default function SignUpScreen() {
   const [field, setField] = useState(FIELDS[0]);
   const [submitted, setSubmitted] = useState(false);
   const [takenEmail, setTakenEmail] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const inFlight = useRef(false);
+  const request = useRequest();
 
   const isStudent = role === 'student';
   const errors = submitted ? validateSignUp({ role, name, email, password }) : {};
@@ -48,24 +49,23 @@ export default function SignUpScreen() {
     }
   };
 
-  const submit = async () => {
+  const submit = () => {
     setSubmitted(true);
-    if (inFlight.current || Object.keys(validateSignUp({ role, name, email, password })).length > 0) {
+    if (Object.keys(validateSignUp({ role, name, email, password })).length > 0) {
       return;
     }
-    inFlight.current = true;
-    setBusy(true);
-    try {
+    request.run(async () => {
       const result = await authService.signUp({ role, name, email, password, field: isStudent ? field : null });
       if (result.ok) {
         signInAs(result.user);
-      } else if (result.error === 'email-taken') {
-        setTakenEmail(normalizeEmail(email));
+        return;
       }
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
-    }
+      if (result.error === 'email-taken') {
+        setTakenEmail(normalizeEmail(email));
+        return;
+      }
+      return false;
+    });
   };
 
   return (
@@ -151,11 +151,12 @@ export default function SignUpScreen() {
       </ScrollView>
 
       <View style={[styles.footer, { borderTopColor: theme.border, backgroundColor: theme.background }]}>
-        <View style={styles.shellWidth}>
+        <View style={[styles.shellWidth, styles.footerContent]}>
+          {request.failed ? <FormError message={REQUEST_FAILED.signUp} /> : null}
           <Button
             label={isStudent ? 'Załóż konto i wybierz grupę' : 'Załóż konto'}
             height={50}
-            loading={busy}
+            loading={request.busy}
             onPress={submit}
           />
         </View>
@@ -201,4 +202,5 @@ const styles = StyleSheet.create({
   },
   infoText: { flex: 1, fontSize: 13, lineHeight: 18.85, ...font(400) },
   footer: { paddingTop: 12, paddingHorizontal: 24, paddingBottom: 12, borderTopWidth: 1 },
+  footerContent: { gap: 10 },
 });

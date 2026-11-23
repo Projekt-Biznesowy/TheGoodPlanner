@@ -2,6 +2,7 @@ export { AppearanceSection } from '@/components/ui/appearance-section';
 export { BackHeader } from '@/components/ui/back-header';
 export { Button, type ButtonVariant } from '@/components/ui/button';
 export { ClassCard, type ClassCardProps } from '@/components/ui/class-card';
+export { FormError } from '@/components/ui/form-error';
 export { ScreenHeader, type ScreenHeaderProps } from '@/components/ui/screen-header';
 export { SegmentedControl, type SegmentedControlProps, type SegmentedOption } from '@/components/ui/segmented-control';
 export { SelectField, type SelectOption } from '@/components/ui/select-field';
