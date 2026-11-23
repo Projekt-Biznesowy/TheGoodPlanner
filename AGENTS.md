@@ -1,59 +1,210 @@
-# TheGoodPlanner — Agent Guidelines
+# AGENTS.md
 
-This is an Expo/React Native mobile application for Politechnika Krakowska (PK) class schedules. Prioritize mobile-first patterns, offline reliability, performance, and cross-platform compatibility (Android, iOS, and Web/desktop).
+Every rule that can break the project is stated here. The section files in `docs/sections/<section>/AGENTS.md` add detail for one area of work and never relax a rule from this file.
 
-## Project Scope & Architecture
+## Project
 
-- **Product scope:** Read `ROADMAP.md` before planning features. The MVP supports 4 roles (`student`, `lecturer`, `starosta`, `admin`), PK-format XLSX imports, group-based schedules, change notices, and notifications.
-- **Offline-first:** The user's schedule and upcoming class reminders must work offline from local device storage. Change notifications are online-only.
-- **Out of MVP:** Do not add campus maps, locations, commute routes, or non-PK plan formats unless explicitly asked.
-- **Monorepo boundary:** The Expo frontend lives in `src/` and `assets/`. The backend will also live in this repository in its own top-level directory — keep backend and frontend code strictly separated.
-- **API contract:** Once the Phase 0 data model and API contract are defined, do not modify endpoints or payload shapes without updating the shared contract. Frontend screens must talk to the backend through a single API client layer so the mock API can be swapped for the real backend cleanly.
+TheGoodPlanner is a mobile-first class schedule app for Politechnika Krakowska (PK), built with Expo (React Native, Expo Router) for Android, iOS and web.
 
-## Language & Code Conventions
+- MVP roles: student, lecturer, starosta (a student with group-moderation rights, assigned by the admin), admin. Role ids in code are `student`, `lecturer`, `starosta`, `admin` (`src/services/auth-types.ts`); `starosta` stays untranslated because it is the team's domain term in Jira, Confluence and the ROADMAP. Do not rename role ids without changing the contract.
+- MVP flow: the admin imports a PK XLSX plan once per semester → students pick their groups once → each user gets a plan built from their groups → a lecturer submits a change notice → the system applies it to the plan and notifies affected users.
+- Offline-first: the user's plan and upcoming-class reminders work from device storage. Change notifications are online only.
+- Out of MVP: campus maps, locations, commute routes, make-up class requests, Google Calendar sync, plan formats other than PK XLSX (unless the OCR spike, SCRUM-40, recommends otherwise and the team accepts it).
 
-- **User-facing UI copy:** Polish (screen titles, buttons, labels, empty/error states, notifications).
-- **Code, comments, docs, and commit messages:** English.
-- **TypeScript & paths:** `strict: true` is enabled in `tsconfig.json`. Use `@/*` for `./src/*` and `@/assets/*` for `./assets/*`.
-- **Theming & responsive UI:** Use tokens from `src/constants/theme.ts` (`Colors`, `Spacing`, `Fonts`) and support both light and dark modes (`userInterfaceStyle: "automatic"`). Design for mobile first while keeping desktop/web usable; use platform-specific extensions (e.g., `*.web.tsx`) when web behavior differs.
-- **React Compiler & Typed Routes:** `typedRoutes: true` and `reactCompiler: true` are enabled in `app.json`. Write React Compiler–compatible code (e.g., avoid calling `setState` synchronously inside `useEffect`).
+## Sources of truth and their priority
 
-## Expo has changed — do not trust your training data
+The team plans in Jira and records decisions in Confluence. Read them before the repository docs.
 
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
+| Priority | Source | What it decides |
+|---|---|---|
+| 1 | Jira ticket in project `SCRUM` (https://projektbiznesowy.atlassian.net/jira/software/projects/SCRUM/boards/1) | scope, acceptance criteria, timebox, dependencies of the current work |
+| 2 | Its parent epic in Jira | what is in and out of scope for the whole area |
+| 3 | Confluence space `PB`, folder Docs (https://projektbiznesowy.atlassian.net/wiki/spaces/PB/folder/12353537) and meeting notes | team decisions: quality attributes, data model (ERD), PK timetable sources, prototype |
+| 4 | `ROADMAP.md` | MVP scope and ownership |
+| 5 | `docs/architecture.md` and `docs/sections/<section>/architecture.md` | how the code is structured to satisfy the above |
+| 6 | `docs/sections/<section>/<section>_todo.md` | the step plan and handoff notes for one section |
 
-1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+- When two sources conflict, the newer decision wins: the ROADMAP (MVP scope) supersedes the October Confluence pages on architecture, technologies and requirements, which still contain maps, make-up classes and a Next.js stack. Report every conflict you find to the user; never resolve it silently.
+- Read Jira and Confluence through the Atlassian MCP tools when they are connected. Without them, ask the user to paste the ticket. Never guess acceptance criteria.
+- Do not change Jira (status, fields, comments) or Confluence pages unless the user asks in this conversation. When work produces text that belongs there (spike findings, a decision), draft it and hand it to the user.
+
+## Exists vs planned
+
+Exists (frontend only, all on mock data):
+
+- Expo app with role-based routing: `src/app/` has a folder per role, `student/`, `lecturer/`, `starosta/` and `admin/`, plus `sign-up.tsx` and `group-choice.tsx`,, guarded by `<Stack.Protected>` with the access matrix in `src/state/home-route.ts` (SCRUM-44).
+- Login, sign-up, password reset and one-time group choice screens (SCRUM-43).
+- Persistent session in secure storage (`expo-secure-store`, `localStorage` on web) that restores offline (SCRUM-44).
+- Auth client contract `src/services/auth-types.ts`, the only entry point `src/services/auth.ts`, its mock `src/services/auth-mock.ts`.
+- Shared theme `src/constants/theme.ts` and UI primitives `src/components/ui/` taken from the Figma prototype (SCRUM-37).
+- PoC screens on mock data: student plan and week grid, lecturer change notice form, admin panel and XLSX import screen that only checks the file type (SCRUM-38).
+- Jest unit tests (`jest-expo`) next to the code in `__tests__/` folders.
+
+Planned, does not exist yet: the backend and its directory, the database, the Phase 0 API contract and mock API, plan parsing, offline storage of the plan, sync, push notifications, change notices on a server, export. Do not search for them, import them or describe them as existing. Their status is in Jira and in the section todo files.
+
+## Repository map
+
+```
+src/
+  app/          Expo Router routes only; every file is a screen, _layout.tsx defines navigators
+  components/   shared components; ui/ holds the primitives from the Figma "Elementy UI" board
+  constants/    theme.ts: Colors, Spacing, Radius, Fonts/Type tokens
+  data/         pure domain logic and mock data (validation rules, groups, schedule changes)
+  hooks/        React hooks (theme, color scheme, request state)
+  services/     the API client layer: contracts (*-types.ts), entry points, mocks, device storage
+  state/        React context providers and pure state logic (session, schedule, theme preference)
+assets/         images, icons, fonts
+docs/
+  architecture.md        system overview across sections
+  sections/<section>/    AGENTS.md (section workflow), architecture.md, <section>_todo.md
+ROADMAP.md      MVP scope and ownership
+SETUP.md        setup guide in Polish
+```
+
+The backend will live in its own top-level directory; its name is fixed by the first backend ticket and then added to this map. Frontend and backend never import from each other.
 
 ## Commands
 
-This project uses **npm** (`package-lock.json`).
+This project uses npm (`package-lock.json`).
 
-```bash
-npx expo install <package>  # ALWAYS use instead of npm install <package> — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
+| Goal | Command |
+|---|---|
+| install | `npm install` (after a `package-lock.json` change) |
+| add a package | `npx expo install <package>`, never `npm install <package>`: it resolves SDK-compatible versions |
+| dev server | `npx expo start` (`--tunnel` when campus Wi-Fi blocks local traffic) |
+| lint | `npx expo lint` |
+| typecheck | `npx tsc --noEmit` |
+| unit tests | `npm test` |
+| diagnose dependencies | `npx expo-doctor`, `npx expo install --fix` |
+
+## Definition of done
+
+A frontend change is done when all three pass:
+
+```
+npx expo lint
+npx tsc --noEmit
+npm test
 ```
 
-Run `npx expo lint` and `npx tsc --noEmit` before declaring any frontend task done.
+A section can add checks (backend tests, a spike's results table); its `AGENTS.md` lists them. Report the output; if a check was skipped, say which and why.
 
-## Navigation & Routing
+## Session workflow
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils, API client, storage) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
+One conversation implements one step of one section todo file, and one step belongs to one Jira ticket. A new feature starts a new conversation.
 
-## Building with EAS
+1. **Locate the work.** Get the Jira key (SCRUM-N) from the user or from the todo file. Read the ticket and its epic. Map it to a section with the table under "Sections". If no section fits, say so and propose a new one before doing anything else.
+2. **Load context.** Read `docs/sections/<section>/AGENTS.md`, its `architecture.md` and `<section>_todo.md`.
+3. **Bootstrap when the todo file is missing.** The first conversation of a section creates `<section>_todo.md` in the format below, from the Jira epic, its tickets, the relevant Confluence pages and the section architecture. It writes no production code. It ends with a commit proposal for the todo file.
+4. **Pick the step.** Take the step the user names, or the first unchecked step whose dependencies are done. If it depends on an unchecked step or an open question, stop and say which.
+5. **Branch.** Work on `<type>/SCRUM-N-short-name` (`feat`, `bugfix`, `chore`, `spike`), created from an up-to-date `main`. Never work on `main` directly.
+6. **Implement only the step.** Touch only the files the step lists. Write tests together with the code. If the step turns out larger than planned, stop and propose splitting it in the todo file.
+7. **Verify.** Run the definition of done and the section's own checks.
+8. **Hand off.** Tick the step in the todo file, add a handoff entry (what was done, what the next conversation must know, what is fragile) and update "Current state". Then propose the commit.
+9. **Close the ticket.** When every step of a ticket is ticked, propose the pull request (see "Git"). Draft the Jira comment or spike findings if the ticket asks for them.
 
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `npx eas-cli@latest <command>`; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
+## Todo file format (`docs/sections/<section>/<section>_todo.md`)
 
-## Rules
+```markdown
+# <section> todo
 
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+Epic: SCRUM-N <title> · Created YYYY-MM-DD by the bootstrap conversation.
+Sources: <Jira keys>, <Confluence page titles>.
+
+## Current state
+Ticket in progress: SCRUM-N · Branch: feat/SCRUM-N-... · Next step: SCRUM-N.2
+
+## Steps
+### SCRUM-N <ticket title>
+- [ ] SCRUM-N.1 <one deliverable>
+  - Files: <paths it creates or changes>
+  - Done when: <a check that can be verified in a minute: a test, a screen state, a command output>
+  - Depends on: <step ids or "none">
+
+## Open questions
+- [ ] <question> (who decides, where it is tracked: Jira key or Confluence page)
+
+## Handoff log
+### YYYY-MM-DD · SCRUM-N.1
+- Done: ...
+- Next conversation needs to know: ...
+- Fragile / not covered: ...
+```
+
+- A step fits one conversation: one deliverable, usually one commit, at most a few files.
+- Steps reference Jira acceptance criteria; they never invent scope the ticket does not contain. Work found along the way goes to "Open questions" as a proposed new ticket.
+- Never delete a ticked step or a handoff entry. Strike outdated content through (`~~...~~`) with the date and the reason.
+
+## Non-negotiable rules
+
+1. **One API client layer.** Screens and state never call `fetch` or a mock directly. Each domain has a contract (`src/services/<domain>-types.ts`), one entry point (`src/services/<domain>.ts`) and a mock behind it, so the backend replaces the mock in one line, as `auth.ts` does.
+2. **The contract is shared.** Once the Phase 0 contract exists, an endpoint or payload changes only together with the contract and a note to the team. The frontend contract types follow it.
+3. **Offline-first.** Anything the plan screen or reminders need must be readable from device storage without a network. A network failure shows the stored data with a stale notice, never an empty screen.
+4. **The server decides permissions.** Frontend guards (`src/state/home-route.ts`) are navigation only. Every protected backend action checks role and ownership with default deny.
+5. **Secrets stay out of the repo.** Tokens go to `expo-secure-store`; `.env` is never read, printed or committed. Test accounts live only in mock data.
+6. **Polish UI, English code.** All user-facing copy (titles, buttons, labels, empty, error and notification texts) is Polish. Everything else is English: file and folder names, route segments, identifiers, string-literal ids (`'room'`, `'occurrence'`, `'lecture'`), comments, docs and commits. When an id is shown to the user, map it to its Polish label in one place (as `ClassKindLabels` in `theme.ts` does), never use the Polish word as the id. Route folders are plain names (`student/`); parentheses are only for structural layout groups such as `lecturer/(tabs)/`.
+7. **Theme tokens only.** Colors, spacing, radius and typography come from `src/constants/theme.ts`; light and dark mode both work. Mobile first, web usable; use `*.web.tsx` when web behavior differs.
+8. **React Compiler and typed routes are on** (`app.json`). Write compiler-compatible code: derive state during render, never call `setState` synchronously in `useEffect`, never mutate props or state.
+9. **Routes only in `src/app/`.** Components, hooks, services, state and data live outside it.
+10. **Continuous Native Generation.** Never create or edit `ios/` or `android/`; configure native behavior in `app.json` and config plugins. A library with native code needs a development build, not Expo Go.
+11. **Prefer Expo modules** over third-party libraries; add any dependency with `npx expo install`.
+12. **Knowledge that code cannot show** (why a choice was made, measurements, rejected alternatives) goes to the section architecture doc or a Confluence decision page, not into code comments.
+
+## Expo has changed: do not trust your training data
+
+Before writing code that touches an Expo, EAS or React Native API:
+
+1. Read the major version of `expo` in `package.json`.
+2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`.
+3. For anything else start from https://docs.expo.dev/llms.txt and follow its links. Never answer from memory.
+
+Routing uses Expo Router (`Link`, `router`, `useLocalSearchParams` from `expo-router`; docs: https://docs.expo.dev/router/introduction.md). Builds and updates use EAS, run as `npx eas-cli@latest <command>` (docs: https://docs.expo.dev/eas/index.md).
+
+## Tests
+
+- Jest with `jest-expo`; tests live in `__tests__/` next to the code they test, named `<module>.test.ts(x)`.
+- No comments and no docstrings in tests. The test name is a sentence describing behavior.
+- Put logic in pure functions (`src/data/`, `src/state/*.ts`) so it can be tested without rendering.
+
+## Git
+
+Agents never commit, push, merge or open a pull request on their own. They propose the exact commands and the user runs them. An explicit request in the current conversation is the only exception, and it covers only what was asked.
+
+- **Commit format:** `SCRUM-N <type>: <description>`, as in the history (`SCRUM-44 feat: wire persistent session, role guards, and starosta routes`). Types: `feat`, `fix`, `refactor`, `test`, `chore`, `docs`. The description is English, lowercase, imperative and factual. A change with no ticket drops the key (`docs: ...`).
+- **Proposal shape:** `git add <specific files>` and `git commit -m "..."`, plus one sentence on why that type was chosen. Never `git add -A` or `git add .`.
+- **Branches:** `<type>/SCRUM-N-short-name` from `main`; one branch per ticket.
+- **Pull request:** proposed when every step of a ticket is done and the definition of done is green. Title: `SCRUM-N <type>: <ticket summary>`. Base: `main`. Body:
+
+  ```markdown
+  ## Summary
+  <what changes for the user, 1–3 sentences>
+
+  Jira: https://projektbiznesowy.atlassian.net/browse/SCRUM-N
+
+  ## Changes
+  - <one line per commit or area>
+
+  ## How to test
+  1. <steps on a phone or in the browser, with the demo account to use>
+
+  ## Checklist
+  - [ ] `npx expo lint`, `npx tsc --noEmit`, `npm test` pass
+  - [ ] acceptance criteria from the ticket checked
+  - [ ] light and dark mode checked
+  - [ ] section todo file updated
+  ```
+
+- Never `git push --force` to `main`. Never rewrite pushed history.
+
+## Sections
+
+| Section | Jira | ROADMAP items | Folder |
+|---|---|---|---|
+| App shell and UI system | SCRUM-34 (done: SCRUM-37, SCRUM-38) | F1–F4, J1 | `docs/sections/app-shell/` |
+| Accounts and roles | SCRUM-36 (SCRUM-41, SCRUM-42; done: SCRUM-43, SCRUM-44) | K1, K2, C2, J2, J5 (starosta assignment) | `docs/sections/accounts/` |
+| Plan import | SCRUM-35 (SCRUM-39, SCRUM-40 OCR spike) | P1–P3, J5 (import) | `docs/sections/plan-import/` |
+| Schedule: groups, main plan, offline | no epic yet | P4–P7, F5, C3, C4, J4 (groups) | `docs/sections/schedule/` |
+| Changes and notifications | no epic yet | K3–K6, C5, J3, J4 (room proposals), J6 | `docs/sections/changes-notifications/` |
+| Contract and integration | no epic yet | Phase 0, C1, C6, integration and release | `docs/sections/contract-integration/` |
+
+A section without an epic starts by proposing one to the user; the bootstrap conversation runs after the epic exists.
