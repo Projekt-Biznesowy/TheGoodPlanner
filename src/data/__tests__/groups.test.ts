@@ -30,11 +30,11 @@ describe('group codes', () => {
 
 describe('selectDeanGroup', () => {
   test('the prototype starts at GL1, L3, C2', () => {
-    expect(INITIAL_CHOICE).toEqual({ field: FIELDS[0], gl: 'GL1', lab: 'L3', cw: 'C2' });
+    expect(INITIAL_CHOICE).toEqual({ field: FIELDS[0], deanGroup: 'GL1', lab: 'L3', exercise: 'C2' });
   });
 
   test('switching the dean group moves lab and exercises to its first codes', () => {
-    expect(selectDeanGroup(INITIAL_CHOICE, 'GL2')).toEqual({ ...INITIAL_CHOICE, gl: 'GL2', lab: 'L5', cw: 'C3' });
+    expect(selectDeanGroup(INITIAL_CHOICE, 'GL2')).toEqual({ ...INITIAL_CHOICE, deanGroup: 'GL2', lab: 'L5', exercise: 'C3' });
   });
 
   test('picking the same dean group keeps lab and exercises', () => {

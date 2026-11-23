@@ -6,9 +6,9 @@
 export interface GroupChoice {
   /** Field of study and year, e.g. "Informatyka, I st., rok 2". */
   field: string;
-  gl: string;
+  deanGroup: string;
   lab: string;
-  cw: string;
+  exercise: string;
 }
 
 export const DEAN_GROUPS = ['GL1', 'GL2', 'GL3', 'GL4', 'GL5', 'GL6'];
@@ -19,32 +19,32 @@ export const DEAN_GROUPS = ['GL1', 'GL2', 'GL3', 'GL4', 'GL5', 'GL6'];
  */
 export const FIELDS = ['Informatyka, I st., rok 2', 'Informatyka, I st., rok 1', 'Teleinformatyka, I st., rok 2'];
 
-function groupNumber(gl: string): number {
-  return Number(gl.slice(2));
+function groupNumber(deanGroup: string): number {
+  return Number(deanGroup.slice(2));
 }
 
-export function labCodes(gl: string): string[] {
-  const n = groupNumber(gl);
+export function labCodes(deanGroup: string): string[] {
+  const n = groupNumber(deanGroup);
   return [1, 2, 3, 4].map((i) => `L${(n - 1) * 4 + i}`);
 }
 
-export function exerciseCodes(gl: string): string[] {
-  const n = groupNumber(gl);
+export function exerciseCodes(deanGroup: string): string[] {
+  const n = groupNumber(deanGroup);
   return [`C${n * 2 - 1}`, `C${n * 2}`];
 }
 
 /** Starting selection, as in the prototype. */
-export const INITIAL_CHOICE: GroupChoice = { field: FIELDS[0], gl: 'GL1', lab: 'L3', cw: 'C2' };
+export const INITIAL_CHOICE: GroupChoice = { field: FIELDS[0], deanGroup: 'GL1', lab: 'L3', exercise: 'C2' };
 
 /** Picks a dean group; lab and exercises fall back to the group's first codes when they do not belong to it. */
-export function selectDeanGroup(choice: GroupChoice, gl: string): GroupChoice {
-  const labs = labCodes(gl);
-  const exercises = exerciseCodes(gl);
+export function selectDeanGroup(choice: GroupChoice, deanGroup: string): GroupChoice {
+  const labs = labCodes(deanGroup);
+  const exercises = exerciseCodes(deanGroup);
   return {
     ...choice,
-    gl,
+    deanGroup,
     lab: labs.includes(choice.lab) ? choice.lab : labs[0],
-    cw: exercises.includes(choice.cw) ? choice.cw : exercises[0],
+    exercise: exercises.includes(choice.exercise) ? choice.exercise : exercises[0],
   };
 }
 
@@ -53,9 +53,9 @@ export function initialGroupField(userField: string | null | undefined): string 
 }
 
 export function choiceSummary(choice: GroupChoice): string {
-  return `${choice.gl}, ${choice.lab}, ${choice.cw}`;
+  return `${choice.deanGroup}, ${choice.lab}, ${choice.exercise}`;
 }
 
 export function groupsHeader(choice: GroupChoice): string {
-  return `Z Twoich grup: ${choice.gl} · lab ${choice.lab}`;
+  return `Z Twoich grup: ${choice.deanGroup} · lab ${choice.lab}`;
 }

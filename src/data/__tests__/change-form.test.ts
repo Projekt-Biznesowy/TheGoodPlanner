@@ -9,35 +9,35 @@ const thursday = DATE_OPTIONS.find((d) => d.dayId === 'thu-12')!;
 
 describe('describeChange', () => {
   test('room change for one date uses the prototype copy', () => {
-    expect(describeChange(gl1, { kind: 'sala', scope: 'termin', room: '3.12', date: thursday, time: '12:15' })).toBe(
+    expect(describeChange(gl1, { kind: 'room', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15' })).toBe(
       'Bazy danych LAB, GL1 L3: sala 2.14 → 3.12 w poniedziałek 9.11.',
     );
   });
 
   test('room change for the whole series', () => {
-    expect(describeChange(gl1, { kind: 'sala', scope: 'seria', room: '3.12', date: thursday, time: '12:15' })).toBe(
+    expect(describeChange(gl1, { kind: 'room', scope: 'series', room: '3.12', date: thursday, time: '12:15' })).toBe(
       'Bazy danych LAB, GL1 L3: sala 2.14 → 3.12 na całą serię.',
     );
   });
 
   test('new date names the weekday, date and time', () => {
-    expect(describeChange(gl1, { kind: 'termin', scope: 'termin', room: '3.12', date: thursday, time: '12:15' })).toBe(
+    expect(describeChange(gl1, { kind: 'time', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15' })).toBe(
       'Bazy danych LAB, GL1 L3: nowy termin czwartek 12.11, 12:15.',
     );
   });
 
   test('cancellation for one date and for the series', () => {
     const base = { room: '3.12', date: thursday, time: '12:15' };
-    expect(describeChange(gl1, { ...base, kind: 'odwolanie', scope: 'termin' })).toBe(
+    expect(describeChange(gl1, { ...base, kind: 'cancellation', scope: 'occurrence' })).toBe(
       'Bazy danych LAB, GL1 L3: zajęcia 9.11 odwołane.',
     );
-    expect(describeChange(gl1, { ...base, kind: 'odwolanie', scope: 'seria' })).toBe(
+    expect(describeChange(gl1, { ...base, kind: 'cancellation', scope: 'series' })).toBe(
       'Bazy danych LAB, GL1 L3: cała seria odwołana.',
     );
   });
 
   test('extra class names the date, time and room', () => {
-    expect(describeChange(gl1, { kind: 'dodatkowe', scope: 'termin', room: '3.12', date: thursday, time: '12:15' })).toBe(
+    expect(describeChange(gl1, { kind: 'extra', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15' })).toBe(
       'Bazy danych LAB, GL1 L3: zajęcia dodatkowe w czwartek 12.11, 12:15, s. 3.12.',
     );
   });
@@ -56,10 +56,10 @@ describe('pushNote', () => {
 
 describe('toNotice', () => {
   test('maps the form to a notice for the student plan', () => {
-    expect(toNotice(gl1, { kind: 'termin', scope: 'termin', room: '3.12', date: thursday, time: '12:15' })).toEqual({
+    expect(toNotice(gl1, { kind: 'time', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15' })).toEqual({
       classId: 'mon-2',
-      kind: 'termin',
-      scope: 'termin',
+      kind: 'time',
+      scope: 'occurrence',
       room: '3.12',
       dayId: 'thu-12',
       startTime: '12:15',
@@ -67,6 +67,6 @@ describe('toNotice', () => {
   });
 
   test('returns null for a group the demo student is not in', () => {
-    expect(toNotice(gl7, { kind: 'sala', scope: 'termin', room: '3.12', date: thursday, time: '12:15' })).toBeNull();
+    expect(toNotice(gl7, { kind: 'room', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15' })).toBeNull();
   });
 });

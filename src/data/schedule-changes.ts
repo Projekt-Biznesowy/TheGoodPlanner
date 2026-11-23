@@ -8,7 +8,7 @@ export interface ChangeNotice {
   classId: string;
   kind: ChangeKind;
   /** "Tylko 9.11" or "Cała seria od 9.11"; the mock plan has one week, so both act the same. */
-  scope: 'termin' | 'seria';
+  scope: 'occurrence' | 'series';
   room?: string;
   dayId?: string;
   startTime?: string;
@@ -73,22 +73,22 @@ export function applyChange(days: ScheduleDay[], notice: ChangeNotice): Schedule
     );
 
   switch (notice.kind) {
-    case 'sala': {
+    case 'room': {
       const room = notice.room ? toPlanRoom(notice.room) : item.room;
       return updateItem({
         room,
-        changeKind: 'sala',
+        changeKind: 'room',
         changeNotice: `Sala zmieniona: ${bareRoom(item.room)} → ${bareRoom(room)}`,
       });
     }
-    case 'odwolanie':
-      return updateItem({ cancelled: true, changeKind: 'odwolanie', changeNotice: 'Odwołane przez prowadzącego' });
-    case 'termin': {
+    case 'cancellation':
+      return updateItem({ cancelled: true, changeKind: 'cancellation', changeNotice: 'Odwołane przez prowadzącego' });
+    case 'time': {
       const targetDayId = notice.dayId ?? sourceDay.id;
       const moved: ScheduleClassItem = {
         ...item,
         ...shiftedTimes(item, notice.startTime ?? item.startTime),
-        changeKind: 'termin',
+        changeKind: 'time',
         changeNotice: `Przeniesione z ${item.startTime}`,
       };
       return days.map((d) => {
@@ -99,14 +99,14 @@ export function applyChange(days: ScheduleDay[], notice: ChangeNotice): Schedule
         return classes === d.classes ? d : { ...d, classes };
       });
     }
-    case 'dodatkowe': {
+    case 'extra': {
       const targetDayId = notice.dayId ?? sourceDay.id;
       const extra: ScheduleClassItem = {
         ...item,
         id: `${item.id}-extra-${targetDayId}-${notice.startTime ?? item.startTime}`,
         ...shiftedTimes(item, notice.startTime ?? item.startTime),
         room: notice.room ? toPlanRoom(notice.room) : item.room,
-        changeKind: 'dodatkowe',
+        changeKind: 'extra',
         changeNotice: 'Zajęcia dodatkowe',
         cancelled: false,
       };

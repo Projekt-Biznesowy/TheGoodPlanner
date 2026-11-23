@@ -46,7 +46,7 @@ export default function PlanScreen() {
     days.find((day) => day.id === selectedDayId) ?? days[0];
 
   const filterClasses = (classes: ScheduleClassItem[]) =>
-    activeTab === 'labs' ? classes.filter((item) => item.kind === 'LAB') : classes;
+    activeTab === 'labs' ? classes.filter((item) => item.kind === 'lab') : classes;
 
   const visibleClasses = filterClasses(selectedDay.classes);
   const currentClass = selectedDay.classes.find((c) => c.id === CURRENT_CLASS_BANNER.classId);

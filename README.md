@@ -34,5 +34,5 @@ npx expo-doctor             # Diagnose Expo config and dependency versions
   - `ClassCard`, `TypeBadge`, `StatusBadge` (`changeKindToTone`)
   - `ScreenHeader`, `BackHeader`, `AppearanceSection`, `SignOutRow`
 - **`src/components/`** — Shared shell & feature components (`PrototypeTabBar`, `AppTabs`, `Icon`, `WeekGrid`, `ExportSheet`, `PocPlaceholderScreen`).
-- **`src/app/`** — Expo Router file-based navigation grouped by role (`(student)/`, `prowadzacy/`, `admin/`).
+- **`src/app/`** — Expo Router file-based navigation grouped by role (`student/`, `lecturer/`, `starosta/`, `admin/`).
 - **`src/state/` & `src/data/`** — Appearance preference (`ThemePreferenceProvider`), temporary PoC state (`DemoRoleProvider`, `ScheduleProvider`), and mock schedule/change logic prior to SCRUM-44 and backend integration.

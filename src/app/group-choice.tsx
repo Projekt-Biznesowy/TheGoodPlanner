@@ -69,22 +69,22 @@ export default function GroupChoiceScreen() {
           title="Grupa dziekańska"
           codes={DEAN_GROUPS}
           columns={3}
-          value={choice.gl}
-          onPick={(gl) => setChoice((current) => selectDeanGroup(current, gl))}
+          value={choice.deanGroup}
+          onPick={(deanGroup) => setChoice((current) => selectDeanGroup(current, deanGroup))}
         />
         <ChoiceSection
-          title={`Podgrupa laboratoryjna w ${choice.gl}`}
-          codes={labCodes(choice.gl)}
+          title={`Podgrupa laboratoryjna w ${choice.deanGroup}`}
+          codes={labCodes(choice.deanGroup)}
           columns={4}
           value={choice.lab}
           onPick={(lab) => setChoice((current) => ({ ...current, lab }))}
         />
         <ChoiceSection
           title="Ćwiczenia"
-          codes={exerciseCodes(choice.gl)}
+          codes={exerciseCodes(choice.deanGroup)}
           columns={2}
-          value={choice.cw}
-          onPick={(cw) => setChoice((current) => ({ ...current, cw }))}
+          value={choice.exercise}
+          onPick={(exercise) => setChoice((current) => ({ ...current, exercise }))}
         />
 
         <View style={[styles.note, { backgroundColor: theme.warningSoft }]}>

@@ -29,8 +29,8 @@ export default function ChangeNoticeScreen() {
   const theme = useTheme();
   const { applyChange } = useSchedule();
   const [classId, setClassId] = useState(LECTURER_CLASSES[0].id);
-  const [kind, setKind] = useState<ChangeKind>('sala');
-  const [scope, setScope] = useState<'termin' | 'seria'>('termin');
+  const [kind, setKind] = useState<ChangeKind>('room');
+  const [scope, setScope] = useState<'occurrence' | 'series'>('occurrence');
   const [room, setRoom] = useState('3.12');
   const [dayId, setDayId] = useState('thu-12');
   const [time, setTime] = useState('12:15');
@@ -48,9 +48,9 @@ export default function ChangeNoticeScreen() {
   const cls = LECTURER_CLASSES.find((c) => c.id === classId) ?? LECTURER_CLASSES[0];
   const date = DATE_OPTIONS.find((d) => d.dayId === dayId) ?? DATE_OPTIONS[3];
   const form: ChangeFormValues = { kind, scope, room, date, time };
-  const showRoom = kind === 'sala' || kind === 'dodatkowe';
-  const showDate = kind === 'termin' || kind === 'dodatkowe';
-  const cancelling = kind === 'odwolanie';
+  const showRoom = kind === 'room' || kind === 'extra';
+  const showDate = kind === 'time' || kind === 'extra';
+  const cancelling = kind === 'cancellation';
 
   const save = () => {
     if (saving) {
@@ -67,7 +67,7 @@ export default function ChangeNoticeScreen() {
     }, SAVE_DELAY_MS);
   };
 
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/prowadzacy'));
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/lecturer'));
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
@@ -129,8 +129,8 @@ export default function ChangeNoticeScreen() {
             <SegmentedControl
               label="Zakres"
               options={[
-                { value: 'termin', label: `Tylko ${ORIGINAL_DATE}` },
-                { value: 'seria', label: `Cała seria od ${ORIGINAL_DATE}` },
+                { value: 'occurrence', label: `Tylko ${ORIGINAL_DATE}` },
+                { value: 'series', label: `Cała seria od ${ORIGINAL_DATE}` },
               ]}
               value={scope}
               onChange={setScope}
@@ -141,7 +141,7 @@ export default function ChangeNoticeScreen() {
             {showDate ? (
               <View style={styles.dateRow}>
                 <SelectField
-                  label={kind === 'dodatkowe' ? 'Data zajęć dodatkowych' : 'Nowa data'}
+                  label={kind === 'extra' ? 'Data zajęć dodatkowych' : 'Nowa data'}
                   value={dayId}
                   options={DATE_OPTIONS.map((d) => ({ value: d.dayId, label: d.label }))}
                   onChange={setDayId}

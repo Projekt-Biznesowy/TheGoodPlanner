@@ -75,7 +75,7 @@ describe('theme tokens', () => {
   });
 
   test('every class kind resolves to valid light and dark theme tokens', () => {
-    const kinds: ClassKindAll[] = ['WYK', 'ĆW', 'LAB', 'PROJ', 'LEK'];
+    const kinds: ClassKindAll[] = ['lecture', 'exercise', 'lab', 'project', 'language'];
     for (const kind of kinds) {
       const pair = ClassKindColors[kind];
       expect(Colors.light[pair.bg]).toBeTruthy();

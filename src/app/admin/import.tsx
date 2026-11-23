@@ -20,7 +20,7 @@ import { parsePlanToStructuredJson, StructuredPlan } from '@/data/plan-parser';
 import { useTheme } from '@/hooks/use-theme';
 import { checkPlanPersistence, planStorageService } from '@/services/plan-storage';
 
-type Step = 'wybor' | 'sprawdzanie' | 'wynik';
+type Step = 'pick' | 'checking' | 'result';
 
 interface PickedFile {
   name: string;
@@ -35,7 +35,7 @@ const CHECK_DELAY_MS = 1200;
 /** Semester plan import from AdminImport.dc.html (Figma "Administrator · Import XLSX/XLS"). */
 export default function PlanImportScreen() {
   const theme = useTheme();
-  const [step, setStep] = useState<Step>('wybor');
+  const [step, setStep] = useState<Step>('pick');
   const [file, setFile] = useState<PickedFile | null>(null);
   const [storedRecord, setStoredRecord] = useState<StoredPlanRecord | null>(null);
   const [structuredPlan, setStructuredPlan] = useState<StructuredPlan | null>(null);
@@ -51,7 +51,7 @@ export default function PlanImportScreen() {
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/admin'));
 
-  /** A pending "sprawdzanie" timer must not jump back to the result of a file the admin already changed. */
+  /** A pending "checking" timer must not jump back to the result of a file the admin already changed. */
   const stopCheck = () => {
     if (timer.current) {
       clearTimeout(timer.current);
@@ -61,7 +61,7 @@ export default function PlanImportScreen() {
 
   const changeFile = () => {
     stopCheck();
-    setStep('wybor');
+    setStep('pick');
     setStoredRecord(null);
     setStructuredPlan(null);
     setConversionNote(null);
@@ -107,11 +107,11 @@ export default function PlanImportScreen() {
     setConversionNote(null);
     setStoredRecord(null);
     setStructuredPlan(null);
-    setStep('sprawdzanie');
+    setStep('checking');
 
     timer.current = setTimeout(async () => {
       if (!validation.valid) {
-        setStep('wynik');
+        setStep('result');
         return;
       }
 
@@ -177,7 +177,7 @@ export default function PlanImportScreen() {
         console.warn('[TheGoodPlanner] Błąd podczas wczytywania/parsowania pliku:', err);
       }
 
-      setStep('wynik');
+      setStep('result');
     }, CHECK_DELAY_MS);
   };
 
@@ -196,7 +196,7 @@ export default function PlanImportScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.main}>
-        {step === 'wybor' ? (
+        {step === 'pick' ? (
           <View style={styles.gap12}>
             <Pressable
               accessibilityRole="button"
@@ -219,7 +219,7 @@ export default function PlanImportScreen() {
           </View>
         ) : null}
 
-        {step !== 'wybor' && file ? (
+        {step !== 'pick' && file ? (
           <View style={[styles.fileCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <Text
               style={[
@@ -249,7 +249,7 @@ export default function PlanImportScreen() {
           </View>
         ) : null}
 
-        {step === 'sprawdzanie' ? (
+        {step === 'checking' ? (
           <View style={styles.gap10}>
             <View
               accessibilityLiveRegion="polite"
@@ -272,7 +272,7 @@ export default function PlanImportScreen() {
           </View>
         ) : null}
 
-        {step === 'wynik' && !hasError ? (
+        {step === 'result' && !hasError ? (
           <>
             <View style={styles.tiles}>
               {[
@@ -340,7 +340,7 @@ export default function PlanImportScreen() {
           </>
         ) : null}
 
-        {step === 'wynik' && hasError ? (
+        {step === 'result' && hasError ? (
           <View style={[styles.box, { backgroundColor: theme.dangerSoft }]}>
             <Text style={[styles.boxTitle, { color: theme.danger }]}>Błąd weryfikacji pliku</Text>
             <Text style={[styles.boxText, { color: theme.text }]}>
@@ -353,15 +353,15 @@ export default function PlanImportScreen() {
 
       <View style={[styles.footer, { borderTopColor: theme.border }]}>
         <View style={[styles.shellWidth, styles.footerInner]}>
-          {step === 'wybor' ? <Button label="Wybierz plik XLSX / XLS" onPress={pick} /> : null}
-          {step === 'sprawdzanie' ? <Button label="Sprawdzanie pliku…" disabled /> : null}
-          {step === 'wynik' && !hasError && !replaced ? (
+          {step === 'pick' ? <Button label="Wybierz plik XLSX / XLS" onPress={pick} /> : null}
+          {step === 'checking' ? <Button label="Sprawdzanie pliku…" disabled /> : null}
+          {step === 'result' && !hasError && !replaced ? (
             <Button label="Zastąp plan semestru" onPress={handleReplacePlan} />
           ) : null}
-          {step === 'wynik' && !hasError && replaced ? (
+          {step === 'result' && !hasError && replaced ? (
             <Button label="Wróć do panelu" variant="secondary" onPress={back} />
           ) : null}
-          {step === 'wynik' && hasError ? <Button label="Wybierz inny plik" onPress={pick} /> : null}
+          {step === 'result' && hasError ? <Button label="Wybierz inny plik" onPress={pick} /> : null}
         </View>
       </View>
     </SafeAreaView>
