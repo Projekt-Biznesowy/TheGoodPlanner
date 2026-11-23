@@ -1,4 +1,3 @@
-import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,15 +19,15 @@ import {
 } from '@/data/groups';
 import { useRequest } from '@/hooks/use-request';
 import { useTheme } from '@/hooks/use-theme';
-import { authService } from '@/services/auth-mock';
-import { useDemoRole } from '@/state/demo-role';
+import { authService } from '@/services/auth';
+import { useSession } from '@/state/session';
 
 const FIELD_OPTIONS = FIELDS.map((field) => ({ value: field, label: field }));
 
 /** Group choice, step 2 of 2 (WyborGrupy.dc.html). Shown once, to a student without groups. */
 export default function GroupChoiceScreen() {
   const theme = useTheme();
-  const { user, updateUser, signOut } = useDemoRole();
+  const { user, updateUser, signOut } = useSession();
   const [choice, setChoice] = useState<GroupChoice>(() => ({
     ...INITIAL_CHOICE,
     field: initialGroupField(user?.field),
@@ -36,20 +35,19 @@ export default function GroupChoiceScreen() {
   const request = useRequest();
 
   if (!user) {
-    return <Redirect href="/" />;
+    return null;
   }
 
   const save = () =>
     request.run(async () => {
       const updated = await authService.saveGroupChoice(user.id, choice);
-      updateUser(updated);
-      router.replace('/plan');
+      await updateUser(updated);
     });
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
       <View style={styles.shellWidth}>
-        <StepHeader step="Krok 2 z 2" backLabel="Wróć do logowania" onBack={signOut} />
+        <StepHeader step="Krok 2 z 2" backLabel="Wróć do logowania" onBack={() => void signOut()} />
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.main}>

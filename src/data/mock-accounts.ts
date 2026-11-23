@@ -1,10 +1,11 @@
+import { INITIAL_CHOICE } from '@/data/groups';
 import type { AuthUser } from '@/services/auth-types';
 
 export type MockAccount = AuthUser & { password: string };
 
 /**
  * Test accounts for the mock sign-in, one per role. Test values only, never real passwords.
- * The student has no groups yet, so signing in leads to the group choice.
+ * The student has no groups yet, so signing in with e-mail and password leads to the group choice.
  */
 export const MOCK_ACCOUNTS: MockAccount[] = [
   {
@@ -33,5 +34,14 @@ export const MOCK_ACCOUNTS: MockAccount[] = [
     password: 'demo-admin-1',
     field: null,
     groups: null,
+  },
+  {
+    id: 'u-4',
+    role: 'starosta',
+    name: 'Marek Zieliński',
+    email: 'marek.z@student.pk.edu.pl',
+    password: 'demo-starosta-1',
+    field: INITIAL_CHOICE.field,
+    groups: { ...INITIAL_CHOICE },
   },
 ];

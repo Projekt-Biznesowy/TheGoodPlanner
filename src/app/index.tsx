@@ -9,11 +9,12 @@ import { REQUEST_FAILED } from '@/data/auth-messages';
 import { normalizeEmail, validateLogin, validateResetEmail } from '@/data/auth-rules';
 import { useRequest } from '@/hooks/use-request';
 import { useTheme } from '@/hooks/use-theme';
-import { authService } from '@/services/auth-mock';
-import { type DemoRole, useDemoRole } from '@/state/demo-role';
+import { authService, type UserRole } from '@/services/auth';
+import { useSession } from '@/state/session';
 
-const DEMO_ACCOUNTS: { role: DemoRole; label: string }[] = [
+const DEMO_ACCOUNTS: { role: UserRole; label: string }[] = [
   { role: 'student', label: 'Student' },
+  { role: 'starosta', label: 'Starosta' },
   { role: 'prowadzacy', label: 'Prowadząca' },
   { role: 'admin', label: 'Admin' },
 ];
@@ -28,7 +29,7 @@ type LoginView = 'login' | 'reset' | 'sent';
  */
 export default function LoginScreen() {
   const theme = useTheme();
-  const { signIn, signInAs } = useDemoRole();
+  const { signInWithSession, signInDemo } = useSession();
 
   const [view, setView] = useState<LoginView>('login');
   const [email, setEmail] = useState('');
@@ -53,7 +54,7 @@ export default function LoginScreen() {
     loginRequest.run(async () => {
       const result = await authService.signIn(email, password);
       if (result.ok) {
-        signInAs(result.user);
+        await signInWithSession(result.session);
         return;
       }
       if (result.error === 'invalid-credentials') {
@@ -185,7 +186,8 @@ export default function LoginScreen() {
                 <Pressable
                   key={account.role}
                   accessibilityRole="button"
-                  onPress={() => signIn(account.role)}
+                  disabled={loginRequest.busy}
+                  onPress={() => loginRequest.run(() => signInDemo(account.role))}
                   style={({ pressed }) => [
                     styles.demoButton,
                     { backgroundColor: theme.backgroundElement },
@@ -384,10 +386,12 @@ const styles = StyleSheet.create({
   },
   demoRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 6,
   },
   demoButton: {
     flex: 1,
+    minWidth: '45%',
     height: 34,
     borderRadius: 10,
     alignItems: 'center',

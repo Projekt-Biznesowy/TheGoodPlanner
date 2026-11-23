@@ -2,16 +2,16 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { font } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { useDemoRole } from '@/state/demo-role';
+import { useSession } from '@/state/session';
 
 /** "Wyloguj się" row from the prototype account card (StudentKonto). */
 export function SignOutRow() {
   const theme = useTheme();
-  const { signOut } = useDemoRole();
+  const { signOut } = useSession();
 
   return (
     <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-      <Pressable accessibilityRole="button" onPress={signOut} style={styles.row}>
+      <Pressable accessibilityRole="button" onPress={() => void signOut()} style={styles.row}>
         <Text style={[styles.label, { color: theme.text }]}>Wyloguj się</Text>
       </Pressable>
     </View>
