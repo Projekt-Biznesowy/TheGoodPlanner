@@ -13,11 +13,11 @@ export interface GroupChoice {
 
 export const DEAN_GROUPS = ['GL1', 'GL2', 'GL3', 'GL4', 'GL5', 'GL6'];
 
-/** "Kierunek i rocznik" options on the sign-up screen (Rejestracja). */
-export const REGISTER_FIELDS = ['Informatyka, I st., rok 2', 'Informatyka, I st., rok 1', 'Inny kierunek'];
-
-/** "Kierunek i rocznik" options on the group choice screen (WyborGrupy). */
-export const GROUP_FIELDS = ['Informatyka, I st., rok 2', 'Informatyka, I st., rok 1', 'Teleinformatyka, I st., rok 2'];
+/**
+ * "Kierunek i rocznik" options, shared by sign-up (Rejestracja) and the group choice (WyborGrupy),
+ * so the field picked at sign-up is still selected in step 2.
+ */
+export const FIELDS = ['Informatyka, I st., rok 2', 'Informatyka, I st., rok 1', 'Teleinformatyka, I st., rok 2'];
 
 function groupNumber(gl: string): number {
   return Number(gl.slice(2));
@@ -34,7 +34,7 @@ export function exerciseCodes(gl: string): string[] {
 }
 
 /** Starting selection, as in the prototype. */
-export const INITIAL_CHOICE: GroupChoice = { field: GROUP_FIELDS[0], gl: 'GL1', lab: 'L3', cw: 'C2' };
+export const INITIAL_CHOICE: GroupChoice = { field: FIELDS[0], gl: 'GL1', lab: 'L3', cw: 'C2' };
 
 /** Picks a dean group; lab and exercises fall back to the group's first codes when they do not belong to it. */
 export function selectDeanGroup(choice: GroupChoice, gl: string): GroupChoice {
@@ -49,7 +49,7 @@ export function selectDeanGroup(choice: GroupChoice, gl: string): GroupChoice {
 }
 
 export function initialGroupField(userField: string | null | undefined): string {
-  return userField && GROUP_FIELDS.includes(userField) ? userField : GROUP_FIELDS[0];
+  return userField && FIELDS.includes(userField) ? userField : FIELDS[0];
 }
 
 export function choiceSummary(choice: GroupChoice): string {

@@ -7,7 +7,7 @@ import { Icon, type IconName } from '@/components/icon';
 import { Button, SelectField, StepHeader, TextField } from '@/components/ui';
 import { font, MaxContentWidth, Radius } from '@/constants/theme';
 import { normalizeEmail, type SignUpRole, validateSignUp } from '@/data/auth-rules';
-import { REGISTER_FIELDS } from '@/data/groups';
+import { FIELDS } from '@/data/groups';
 import { useTheme } from '@/hooks/use-theme';
 import { authService } from '@/services/auth-mock';
 import { useDemoRole } from '@/state/demo-role';
@@ -17,7 +17,7 @@ const ROLE_CARDS: { role: SignUpRole; title: string; description: string; icon: 
   { role: 'prowadzacy', title: 'Prowadzący', description: 'Zgłoszenia zmian, komunikaty', icon: 'monitor' },
 ];
 
-const FIELD_OPTIONS = REGISTER_FIELDS.map((field) => ({ value: field, label: field }));
+const FIELD_OPTIONS = FIELDS.map((field) => ({ value: field, label: field }));
 
 const EMAIL_TAKEN = 'Konto z tym adresem już istnieje';
 
@@ -30,7 +30,7 @@ export default function SignUpScreen() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [field, setField] = useState(REGISTER_FIELDS[0]);
+  const [field, setField] = useState(FIELDS[0]);
   const [submitted, setSubmitted] = useState(false);
   const [takenEmail, setTakenEmail] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

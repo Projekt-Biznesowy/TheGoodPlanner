@@ -4,7 +4,7 @@ import {
   choiceSummary,
   DEAN_GROUPS,
   exerciseCodes,
-  GROUP_FIELDS,
+  FIELDS,
   groupsHeader,
   INITIAL_CHOICE,
   initialGroupField,
@@ -30,7 +30,7 @@ describe('group codes', () => {
 
 describe('selectDeanGroup', () => {
   test('the prototype starts at GL1, L3, C2', () => {
-    expect(INITIAL_CHOICE).toEqual({ field: GROUP_FIELDS[0], gl: 'GL1', lab: 'L3', cw: 'C2' });
+    expect(INITIAL_CHOICE).toEqual({ field: FIELDS[0], gl: 'GL1', lab: 'L3', cw: 'C2' });
   });
 
   test('switching the dean group moves lab and exercises to its first codes', () => {
@@ -52,13 +52,19 @@ describe('labels', () => {
   });
 });
 
-describe('initialGroupField', () => {
-  test('keeps the field chosen at sign-up when the list has it', () => {
-    expect(initialGroupField('Informatyka, I st., rok 1')).toBe('Informatyka, I st., rok 1');
+describe('fields of study', () => {
+  test('sign-up and group choice offer the same list', () => {
+    expect(FIELDS).toEqual(['Informatyka, I st., rok 2', 'Informatyka, I st., rok 1', 'Teleinformatyka, I st., rok 2']);
   });
 
-  test('falls back to the first field otherwise', () => {
-    expect(initialGroupField('Inny kierunek')).toBe(GROUP_FIELDS[0]);
-    expect(initialGroupField(null)).toBe(GROUP_FIELDS[0]);
+  test('every field picked at sign-up carries over to the group choice', () => {
+    for (const field of FIELDS) {
+      expect(initialGroupField(field)).toBe(field);
+    }
+  });
+
+  test('falls back to the first field when there is none', () => {
+    expect(initialGroupField(null)).toBe(FIELDS[0]);
+    expect(initialGroupField('Inny kierunek')).toBe(FIELDS[0]);
   });
 });

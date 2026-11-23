@@ -10,7 +10,7 @@ import {
   choiceSummary,
   DEAN_GROUPS,
   exerciseCodes,
-  GROUP_FIELDS,
+  FIELDS,
   type GroupChoice,
   INITIAL_CHOICE,
   initialGroupField,
@@ -21,7 +21,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { authService } from '@/services/auth-mock';
 import { useDemoRole } from '@/state/demo-role';
 
-const FIELD_OPTIONS = GROUP_FIELDS.map((field) => ({ value: field, label: field }));
+const FIELD_OPTIONS = FIELDS.map((field) => ({ value: field, label: field }));
 
 /** Group choice, step 2 of 2 (WyborGrupy.dc.html). Shown once, to a student without groups. */
 export default function GroupChoiceScreen() {
