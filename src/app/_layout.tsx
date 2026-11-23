@@ -12,14 +12,28 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { Colors } from '@/constants/theme';
-import { DemoRoleProvider } from '@/state/demo-role';
+import { redirectTargetFor, routeAccessFor } from '@/state/home-route';
 import { ScheduleProvider } from '@/state/schedule-store';
+import { SessionProvider, useSession } from '@/state/session';
 import { ThemePreferenceProvider, useThemePreference } from '@/state/theme-preference';
 
 SplashScreen.preventAutoHideAsync();
 
-function RootNavigator() {
+function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const { resolvedScheme } = useThemePreference();
+  const { user, isLoading } = useSession();
+  const ready = fontsReady && !isLoading;
+
+  useEffect(() => {
+    if (ready) {
+      SplashScreen.hideAsync();
+    }
+  }, [ready]);
+
+  if (!ready) {
+    return null;
+  }
+
   const baseTheme = resolvedScheme === 'dark' ? DarkTheme : DefaultTheme;
   const palette = Colors[resolvedScheme];
 
@@ -36,19 +50,37 @@ function RootNavigator() {
     },
   };
 
+  const access = routeAccessFor(user);
+  const fallbackHref = redirectTargetFor(user);
+
   return (
     <ThemeProvider value={navTheme}>
       <StatusBar style={resolvedScheme === 'dark' ? 'light' : 'dark'} />
-      <ScheduleProvider>
-        <DemoRoleProvider>
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: palette.background },
-            }}
-          />
-        </DemoRoleProvider>
-      </ScheduleProvider>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: palette.background },
+        }}>
+        <Stack.Protected guard={access.auth} redirectTo={fallbackHref}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="rejestracja" />
+        </Stack.Protected>
+        <Stack.Protected guard={access.groupChoice} redirectTo={fallbackHref}>
+          <Stack.Screen name="wybor-grupy" />
+        </Stack.Protected>
+        <Stack.Protected guard={access.student} redirectTo={fallbackHref}>
+          <Stack.Screen name="(student)" />
+        </Stack.Protected>
+        <Stack.Protected guard={access.starosta} redirectTo={fallbackHref}>
+          <Stack.Screen name="starosta" />
+        </Stack.Protected>
+        <Stack.Protected guard={access.lecturer} redirectTo={fallbackHref}>
+          <Stack.Screen name="prowadzacy" />
+        </Stack.Protected>
+        <Stack.Protected guard={access.admin} redirectTo={fallbackHref}>
+          <Stack.Screen name="admin" />
+        </Stack.Protected>
+      </Stack>
     </ThemeProvider>
   );
 }
@@ -61,21 +93,15 @@ export default function RootLayout() {
     Inter_700Bold,
     Inter_800ExtraBold,
   });
-  const ready = fontsLoaded || fontError !== null;
-
-  useEffect(() => {
-    if (ready) {
-      SplashScreen.hideAsync();
-    }
-  }, [ready]);
-
-  if (!ready) {
-    return null;
-  }
+  const fontsReady = fontsLoaded || fontError !== null;
 
   return (
     <ThemePreferenceProvider>
-      <RootNavigator />
+      <ScheduleProvider>
+        <SessionProvider>
+          <RootNavigator fontsReady={fontsReady} />
+        </SessionProvider>
+      </ScheduleProvider>
     </ThemePreferenceProvider>
   );
 }

@@ -25,7 +25,7 @@ import {
 } from '@/data/mock-schedule';
 import { groupsHeader } from '@/data/groups';
 import { useTheme } from '@/hooks/use-theme';
-import { useDemoRole } from '@/state/demo-role';
+import { useSession } from '@/state/session';
 import { useSchedule } from '@/state/schedule-store';
 
 type ViewMode = 'day' | 'week';
@@ -33,7 +33,7 @@ type ViewMode = 'day' | 'week';
 export default function PlanScreen() {
   const theme = useTheme();
   const { days } = useSchedule();
-  const { user } = useDemoRole();
+  const { user } = useSession();
   // Groups chosen at onboarding; the "KONTA DEMO" student keeps the default label.
   const groupsLabel = user?.groups ? groupsHeader(user.groups) : USER_GROUPS_LABEL;
   const [activeTab, setActiveTab] = useState<PlanTabId>('main');
