@@ -38,7 +38,7 @@ export type AccountRouteDeps = Pick<AppDeps, 'accounts' | 'sessionStore' | 'veri
 export function accountRoutes(app: FastifyInstance, { accounts, sessionStore, verifyPassword = defaultVerifyPassword }: AccountRouteDeps): void {
   app.post<{ Body: { email: string; password: string } }>(
     '/auth/sign-in',
-    { schema: signInSchema },
+    { schema: signInSchema, config: { access: 'public' } },
     async (request, reply) => {
       const email = normalizeEmail(request.body.email);
       const account = roleForEmail(email) ? await accounts.findByEmail(email) : undefined;
@@ -56,7 +56,7 @@ export function accountRoutes(app: FastifyInstance, { accounts, sessionStore, ve
 
   app.post<{ Body: { email: string; password: string } }>(
     '/auth/sign-up',
-    { schema: signUpSchema },
+    { schema: signUpSchema, config: { access: 'public' } },
     async (request, reply) => {
       const email = normalizeEmail(request.body.email);
       const baseRole = roleForEmail(email);
@@ -67,4 +67,11 @@ export function accountRoutes(app: FastifyInstance, { accounts, sessionStore, ve
       return reply.code(201).send({ id: result.id, email, role: baseRole, verified: false });
     },
   );
+
+  app.get('/auth/me', { config: { access: ['student', 'starosta', 'lecturer', 'admin'] } }, async (request) => {
+    const principal = request.principal;
+    if (!principal) throw Object.assign(new Error('unauthorized'), { statusCode: 401 });
+    const { id, email, role } = principal;
+    return { id, email, role };
+  });
 }

@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { AccountsRepo } from './accounts/accounts-repo.ts';
 import type { PasswordVerifier } from './accounts/password.ts';
 import { accountRoutes } from './accounts/routes.ts';
+import { registerGuard } from './auth/guard.ts';
 import type { SessionStore } from './session/session-store.ts';
 
 export interface AppDeps {
@@ -36,13 +37,17 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const status = (error as { statusCode?: number }).statusCode;
     if (status !== undefined && status < 500) {
       request.log.warn({ code: (error as { code?: string }).code }, 'client error');
+      if (status === 401) return reply.code(401).send({ error: 'unauthorized' });
+      if (status === 403) return reply.code(403).send({ error: 'forbidden' });
       return reply.code(status === 413 ? 413 : 400).send({ error: 'invalid-input' });
     }
     request.log.error({ err: error }, 'unhandled error');
     return reply.code(500).send({ error: 'internal' });
   });
 
-  app.get('/health', async () => ({ status: 'ok' }));
+  registerGuard(app, deps);
+
+  app.get('/health', { config: { access: 'public' } }, async () => ({ status: 'ok' }));
   accountRoutes(app, deps);
 
   return app;

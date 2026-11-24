@@ -3,17 +3,21 @@ import type { BaseRole } from './email-domains.ts';
 
 export type CreateAccountResult = { ok: true; id: string } | { ok: false; error: 'email-taken' };
 
-export interface AccountRecord {
+export interface PrincipalRecord {
   id: string;
   email: string;
-  passwordHash: string;
   baseRole: BaseRole;
   verifiedAt: Date | null;
   assignmentRoles: string[];
 }
 
+export interface AccountRecord extends PrincipalRecord {
+  passwordHash: string;
+}
+
 export interface AccountsRepo {
   findByEmail(email: string): Promise<AccountRecord | undefined>;
+  findPrincipalById(id: string): Promise<PrincipalRecord | undefined>;
   createAccount(input: {
     email: string;
     passwordHash: string;
@@ -22,36 +26,55 @@ export interface AccountsRepo {
 }
 
 const UNIQUE_VIOLATION = '23505';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface AccountRow {
+  id: string;
+  email: string;
+  password_hash: string;
+  base_role: BaseRole;
+  verified_at: Date | null;
+  assignment_roles: string[];
+}
+
+const SELECT_ACCOUNT = `SELECT u.id, u.email, u.password_hash, u.base_role, u.verified_at,
+                COALESCE(array_agg(a.role) FILTER (WHERE a.id IS NOT NULL), '{}') AS assignment_roles
+           FROM app_user u
+           LEFT JOIN role_assignment a ON a.user_id = u.id AND a.active`;
+
+function toPrincipal(row: AccountRow): PrincipalRecord {
+  return {
+    id: row.id,
+    email: row.email,
+    baseRole: row.base_role,
+    verifiedAt: row.verified_at,
+    assignmentRoles: row.assignment_roles,
+  };
+}
 
 export function createAccountsRepo(pool: Pool): AccountsRepo {
   return {
     async findByEmail(email) {
-      const { rows } = await pool.query<{
-        id: string;
-        email: string;
-        password_hash: string;
-        base_role: BaseRole;
-        verified_at: Date | null;
-        assignment_roles: string[];
-      }>(
-        `SELECT u.id, u.email, u.password_hash, u.base_role, u.verified_at,
-                COALESCE(array_agg(a.role) FILTER (WHERE a.id IS NOT NULL), '{}') AS assignment_roles
-           FROM app_user u
-           LEFT JOIN role_assignment a ON a.user_id = u.id AND a.active
+      const { rows } = await pool.query<AccountRow>(
+        `${SELECT_ACCOUNT}
           WHERE lower(u.email) = $1
           GROUP BY u.id`,
         [email],
       );
       const row = rows[0];
       if (!row) return undefined;
-      return {
-        id: row.id,
-        email: row.email,
-        passwordHash: row.password_hash,
-        baseRole: row.base_role,
-        verifiedAt: row.verified_at,
-        assignmentRoles: row.assignment_roles,
-      };
+      return { ...toPrincipal(row), passwordHash: row.password_hash };
+    },
+    async findPrincipalById(id) {
+      if (!UUID.test(id)) return undefined;
+      const { rows } = await pool.query<AccountRow>(
+        `${SELECT_ACCOUNT}
+          WHERE u.id = $1
+          GROUP BY u.id`,
+        [id],
+      );
+      const row = rows[0];
+      return row ? toPrincipal(row) : undefined;
     },
     async createAccount({ email, passwordHash, baseRole }) {
       try {
