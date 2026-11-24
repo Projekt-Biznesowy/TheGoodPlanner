@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { AccountsRepo } from './accounts-repo.ts';
 import { normalizeEmail, roleForEmail } from './email-domains.ts';
 import { effectiveRole } from './effective-role.ts';
-import { hashPassword, verifyPassword } from './password.ts';
+import { getDummyHash, hashPassword, verifyPassword as defaultVerifyPassword } from './password.ts';
 import type { AppDeps } from '../app.ts';
 
 const MIN_PASSWORD_LENGTH = 10;
@@ -33,18 +33,17 @@ const signInSchema = {
   },
 } as const;
 
-export type AccountRouteDeps = Pick<AppDeps, 'accounts' | 'sessionStore'>;
+export type AccountRouteDeps = Pick<AppDeps, 'accounts' | 'sessionStore' | 'verifyPassword'>;
 
-export function accountRoutes(app: FastifyInstance, { accounts, sessionStore }: AccountRouteDeps): void {
+export function accountRoutes(app: FastifyInstance, { accounts, sessionStore, verifyPassword = defaultVerifyPassword }: AccountRouteDeps): void {
   app.post<{ Body: { email: string; password: string } }>(
     '/auth/sign-in',
     { schema: signInSchema },
     async (request, reply) => {
       const email = normalizeEmail(request.body.email);
-      const account = await accounts.findByEmail(email);
-      const passwordOk =
-        account !== undefined &&
-        (await verifyPassword({ storedHash: account.passwordHash, password: request.body.password }));
+      const account = roleForEmail(email) ? await accounts.findByEmail(email) : undefined;
+      const storedHash = account ? account.passwordHash : await getDummyHash();
+      const passwordOk = await verifyPassword({ storedHash, password: request.body.password });
       if (!account || !passwordOk) {
         return reply.code(401).send({ error: 'invalid-credentials' });
       }

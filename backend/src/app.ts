@@ -1,12 +1,14 @@
 import type { Writable } from 'node:stream';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { AccountsRepo } from './accounts/accounts-repo.ts';
+import type { PasswordVerifier } from './accounts/password.ts';
 import { accountRoutes } from './accounts/routes.ts';
 import type { SessionStore } from './session/session-store.ts';
 
 export interface AppDeps {
   sessionStore: SessionStore;
   accounts: AccountsRepo;
+  verifyPassword?: PasswordVerifier;
   logger?: false | { stream?: Writable };
 }
 

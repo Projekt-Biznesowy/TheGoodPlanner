@@ -6,7 +6,7 @@ Sources: SCRUM-36, SCRUM-41, SCRUM-42, SCRUM-33, SCRUM-31; Confluence "atrybuty 
 ## Current state
 ~~Ticket in progress: SCRUM-41 (all steps done, findings await team acceptance) · Branch: spike/SCRUM-41-auth-approach (created 2026-11-24 from `chore/agent-workflow-and-english-names`, because the section docs are not on `main` yet) · Next step: the user posts `spikes/SCRUM-41-auth/findings.md` to Jira; SCRUM-42 steps are written after the team accepts it~~ (2026-11-24: superseded, the user started SCRUM-42 locally before the team accepted the findings, to meet the deadline)
 
-Ticket in progress: SCRUM-42 · Branch: feat/SCRUM-42-role-based-sign-in (created 2026-11-24 from `chore/agent-workflow-and-english-names`; local only, nothing is pushed until PR #10 is merged) · Next step: SCRUM-42.7. SCRUM-41 is done but its findings (PR #11, draft) are not accepted yet; steps that need them say so in "Depends on".
+Ticket in progress: SCRUM-42 · Branch: feat/SCRUM-42-role-based-sign-in (created 2026-11-24 from `chore/agent-workflow-and-english-names`; local only, nothing is pushed until PR #10 is merged) · Next step: SCRUM-42.9, then SCRUM-42.8 and SCRUM-42.10 in parallel. SCRUM-41 is done but its findings (PR #11, draft) are not accepted yet; steps that need them say so in "Depends on".
 
 Hard stop moved by the user from 2026-11-20 to 2026-11-24 (same day as this file); the Jira due date still says 2026-11-20 and the user updates it.
 
@@ -83,7 +83,7 @@ Order: steps .1–.10 do not depend on the team's decision on the SCRUM-41 findi
   - Files: `backend/src/accounts/routes.ts`, `backend/src/accounts/effective-role.ts`, `backend/test/sign-in.test.ts`, `backend/test/effective-role.test.ts`
   - Done when: `POST /auth/sign-in` for a verified account with the right password answers 200 with `{ token, user: { id, email, role } }`; the role is the account's base role unless an active `role_assignment` row raises it (`admin` before `starosta` before the base role; an inactive row is ignored), and this rule is a pure function with its own test; an unverified account with the right password gets 403 `unverified` and no token; tests mark accounts as verified directly in the database, because the code step is SCRUM-42.11.
   - Depends on: SCRUM-42.4, SCRUM-42.5
-- [ ] SCRUM-42.7 One general error for a wrong e-mail and a wrong password (AC2, the first part)
+- [x] SCRUM-42.7 One general error for a wrong e-mail and a wrong password (AC2, the first part)
   - Files: `backend/src/accounts/routes.ts`, `backend/test/sign-in-errors.test.ts`
   - Done when: an unknown e-mail, a known e-mail with a wrong password and a malformed e-mail give the same status (401) and a byte-identical body (`invalid-credentials`); for an unknown e-mail the server still runs an argon2 verify against a fixed dummy hash, so the response time does not show whether the account exists, and a test checks that the verify runs on both paths.
   - Depends on: SCRUM-42.6
@@ -142,7 +142,7 @@ No Jira ticket yet.
 - [ ] The app's contract (`auth-types.ts`) has no code step, and `signUp` returns a session at once; the backend from SCRUM-42.4 and SCRUM-42.11 does not. Also: `AuthResult` has no `unverified` error (sign-in answers 403 `unverified`), and `AuthUser` requires `name`, `field` and `groups`, which the backend does not return. The frontend follow-up ticket proposed in the SCRUM-41 findings closes the gap; this ticket does not change `src/` (team, contract-integration section).
 
 - [ ] The schema departs from the Confluence ERD: `przypisanie_roli` scopes a role with `rocznik_id` or `grupa_id` (exactly one, both empty only for admin and lecturer), here `scope` is free text until the schedule tables exist; the ERD has roles STAROSTA_ROKU, STAROSTA_GRUPY, ZASTEPCA_STAROSTY_ROKU and PROWADZACY and `typ_konta` STUDENT/PRACOWNIK, here one `starosta` assignment and `base_role` student/lecturer as in `auth-types.ts` and the ROADMAP (team; Confluence "Model danych (ERD)"). The schedule section must turn `scope` into foreign keys with a CHECK.
-- [ ] Which `base_role` the seeded admin gets, and whether `ADMIN_EMAIL` may be outside the PK domains (team; decided in SCRUM-42.10 if unanswered).
+- [ ] Which `base_role` the seeded admin gets, and whether `ADMIN_EMAIL` may be outside the PK domains (team; decided in SCRUM-42.10 if unanswered). Note: sign-in looks up only addresses accepted by the domain table, so an admin e-mail outside the PK domains can never sign in.
 - [ ] Squatting an address: anyone can sign up an unverified account on someone else's PK e-mail, and the owner then gets 409 `email-taken` until verification codes (SCRUM-42.11) add expiry or replacement of unverified accounts (team; SCRUM-42.11).
 
 ## Handoff log
@@ -190,3 +190,8 @@ No Jira ticket yet.
 - Done: `POST /auth/sign-in` (200 `{ token, user: { id, email, role } }` with the token from `sessionStore.issue`; 401 `invalid-credentials` for an unknown e-mail or a wrong password; 403 `unverified` only after the right password, no session issued); pure `effectiveRole(baseRole, activeAssignmentRoles)`; `AccountsRepo.findByEmail` (one query, LEFT JOIN active assignments, `array_agg` with FILTER); `accountRoutes(app, { accounts, sessionStore })`; body schemas with `additionalProperties: false` (Fastify strips extra fields, it does not reject them); 65 backend tests.
 - Next conversation needs to know: the unknown-e-mail and wrong-password branches share one `if`, so SCRUM-42.7 adds the dummy-hash verify there. `findByEmail` returns the password hash; SCRUM-42.9 needs its own lookup by id without the hash and can reuse `effectiveRole`. `effectiveRole` ignores `scope`.
 - Fragile / not covered: a lecturer with an active `starosta` row becomes `starosta` (pinned by a test; the spike's permission matrix says only students become starosta, K2 decides). No log-redaction test for sign-in yet.
+
+### 2026-11-24 · SCRUM-42.7
+- Done: unknown e-mail, wrong password and any string that is not a PK address give 401 with a byte-identical body, content-type and content-length; an unknown or non-PK address is verified against a dummy argon2id hash (random password, same `ARGON2_PARAMS`, made once and warmed in `server.ts` before `listen`; a failed hash is not cached); non-PK addresses skip the database lookup, so a NUL byte never reaches Postgres; a counting verifier proves which hash is used on each path; sign-in log redaction probe; 74 backend tests. Outside the step's file list, with reason: `password.ts` (`createDummyHashProvider`, `getDummyHash`, `PasswordVerifier`), `app.ts` (optional `verifyPassword` in `AppDeps`, a test seam that production does not set), `server.ts` (warm-up only).
+- Next conversation needs to know: count failures for SCRUM-42.8 in the shared `if (!account || !passwordOk)` branch, keyed by `normalizeEmail` also for non-PK addresses. Schema violations (wrong type, e-mail over 254, password over 256) still give 400 `invalid-input`.
+- Fragile / not covered: constant time is not measured, only the call pattern. Accounts hashed with older parameters would verify at a different speed if `ARGON2_PARAMS` is raised without rehashing.

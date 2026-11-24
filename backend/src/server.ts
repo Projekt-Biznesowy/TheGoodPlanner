@@ -1,4 +1,5 @@
 import { createAccountsRepo } from './accounts/accounts-repo.ts';
+import { getDummyHash } from './accounts/password.ts';
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { createPool } from './db.ts';
@@ -44,4 +45,5 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   });
 }
 
+await getDummyHash();
 await app.listen({ port: config.port, host: '0.0.0.0' });

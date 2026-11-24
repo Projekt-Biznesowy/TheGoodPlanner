@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import argon2 from 'argon2';
 
 export const ARGON2_PARAMS = {
@@ -20,3 +21,23 @@ export async function verifyPassword(input: {
     return false;
   }
 }
+
+export type PasswordVerifier = typeof verifyPassword;
+
+export function createDummyHashProvider(
+  hasher: (password: string) => Promise<string> = hashPassword,
+): () => Promise<string> {
+  let cached: Promise<string> | undefined;
+  return () => {
+    if (!cached) {
+      const attempt = hasher(randomBytes(32).toString('base64url'));
+      cached = attempt;
+      attempt.catch(() => {
+        if (cached === attempt) cached = undefined;
+      });
+    }
+    return cached;
+  };
+}
+
+export const getDummyHash = createDummyHashProvider();
