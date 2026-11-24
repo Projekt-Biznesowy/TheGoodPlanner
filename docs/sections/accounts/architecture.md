@@ -56,6 +56,17 @@ Passwords are hashed with argon2id (`backend/src/accounts/password.ts`, constant
 - A protected request reads the session store, then the principal with its active assignments (one database query), then applies `effectiveRole`; with the Postgres session store it is two queries. The role is never cached, so revoking an assignment applies on the next request.
 - 401 `unauthorized` covers a missing, malformed or unknown token, a deleted account and an unverified account; 403 `forbidden` means a valid account with the wrong role.
 
+## Sign-in attempt limit
+
+`createAttemptLimiter` (`backend/src/accounts/attempt-limiter.ts`) is a pure module with an injected clock. `POST /auth/sign-in` calls it after the schema check and before any database or argon2 work.
+
+- Per e-mail: 5 failed attempts in a sliding 15 minutes, keyed by `normalizeEmail` (trim, lower case), also for strings that are not PK addresses and for accounts that do not exist. Five tolerates typos; the window keeps a guessing attacker to about 480 guesses per day per e-mail.
+- Per IP (`request.ip`): 50 failed attempts in the same window. It is higher because a campus NAT or eduroam address is shared by many students; it still stops one machine from spraying many e-mails (about 200 tries an hour).
+- Over the limit the answer is 429 `{"error":"too-many-attempts"}` with `Retry-After` (seconds until the oldest counted failure leaves the window), even with the right password. The body is the same for known and unknown e-mails, and no argon2 verify runs, so rejection is cheap. Blocked attempts are not counted, so hammering does not extend the block.
+- An attempt is reserved before the password is checked, so parallel requests cannot all slip under the limit. A 200 clears the e-mail counter and gives back its IP slot; a 403 `unverified` (right password, nothing was guessed) and a 5xx give back both slots. The IP counter is not cleared by a success, otherwise an attacker with one valid account could reset it. A 400 `invalid-input` never reaches the limiter.
+- Accepted MVP risks: anyone can lock out a known e-mail on purpose with 5 bad passwords, and renew it every 15 minutes. A softer measure (CAPTCHA or an e-mail code instead of a hard block) is for later. The IP limit does not stop distributed spraying (botnet, IPv6 /64 pools; later: key IPv6 by /64); only the e-mail limit does.
+- Store: two maps in server memory; expired keys are swept lazily, at most once a minute, on the next attempt, and a key holds at most its limit in timestamps. The number of keys has no hard cap; it is bounded only by the failures inside one window. The counters are lost on restart and are per instance, so with several instances the real limits multiply by the instance count; the MVP runs one. Moving to Postgres or Redis means a new implementation of the same interface. `request.ip` is the socket address; behind a reverse proxy it needs `trustProxy`, otherwise all users share one IP counter.
+
 ## Data (Confluence ERD)
 
 - `uzytkownik`: e-mail (PK domain), account type, theme preference; no phone number (meeting 28.10).

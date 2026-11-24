@@ -3,6 +3,7 @@ import type { AccountsRepo } from './accounts-repo.ts';
 import { normalizeEmail, roleForEmail } from './email-domains.ts';
 import { effectiveRole } from './effective-role.ts';
 import { getDummyHash, hashPassword, verifyPassword as defaultVerifyPassword } from './password.ts';
+import { createAttemptLimiter } from './attempt-limiter.ts';
 import type { AppDeps } from '../app.ts';
 
 const MIN_PASSWORD_LENGTH = 10;
@@ -33,24 +34,45 @@ const signInSchema = {
   },
 } as const;
 
-export type AccountRouteDeps = Pick<AppDeps, 'accounts' | 'sessionStore' | 'verifyPassword'>;
+export type AccountRouteDeps = Pick<AppDeps, 'accounts' | 'sessionStore' | 'verifyPassword' | 'attemptLimiter'>;
 
-export function accountRoutes(app: FastifyInstance, { accounts, sessionStore, verifyPassword = defaultVerifyPassword }: AccountRouteDeps): void {
+export function accountRoutes(
+  app: FastifyInstance,
+  { accounts, sessionStore, verifyPassword = defaultVerifyPassword, attemptLimiter = createAttemptLimiter() }: AccountRouteDeps,
+): void {
   app.post<{ Body: { email: string; password: string } }>(
     '/auth/sign-in',
     { schema: signInSchema, config: { access: 'public' } },
     async (request, reply) => {
       const email = normalizeEmail(request.body.email);
-      const account = roleForEmail(email) ? await accounts.findByEmail(email) : undefined;
-      const storedHash = account ? account.passwordHash : await getDummyHash();
-      const passwordOk = await verifyPassword({ storedHash, password: request.body.password });
-      if (!account || !passwordOk) {
-        return reply.code(401).send({ error: 'invalid-credentials' });
+      const ip = request.ip;
+      const decision = attemptLimiter.attempt(email, ip);
+      if (!decision.allowed) {
+        return reply
+          .code(429)
+          .header('retry-after', String(decision.retryAfterSeconds))
+          .send({ error: 'too-many-attempts' });
       }
-      if (!account.verifiedAt) return reply.code(403).send({ error: 'unverified' });
-      const token = await sessionStore.issue(account.id);
-      const role = effectiveRole(account.baseRole, account.assignmentRoles);
-      return reply.code(200).send({ token, user: { id: account.id, email: account.email, role } });
+      try {
+        const account = roleForEmail(email) ? await accounts.findByEmail(email) : undefined;
+        const storedHash = account ? account.passwordHash : await getDummyHash();
+        const passwordOk = await verifyPassword({ storedHash, password: request.body.password });
+        if (!account || !passwordOk) {
+          return reply.code(401).send({ error: 'invalid-credentials' });
+        }
+        if (!account.verifiedAt) {
+          attemptLimiter.release(email, ip);
+          return reply.code(403).send({ error: 'unverified' });
+        }
+        const token = await sessionStore.issue(account.id);
+        const role = effectiveRole(account.baseRole, account.assignmentRoles);
+        attemptLimiter.reset(email);
+        attemptLimiter.releaseIp(ip);
+        return reply.code(200).send({ token, user: { id: account.id, email: account.email, role } });
+      } catch (error) {
+        attemptLimiter.release(email, ip);
+        throw error;
+      }
     },
   );
 

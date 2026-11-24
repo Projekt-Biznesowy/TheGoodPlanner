@@ -1,6 +1,7 @@
 import type { Writable } from 'node:stream';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { AccountsRepo } from './accounts/accounts-repo.ts';
+import type { AttemptLimiter } from './accounts/attempt-limiter.ts';
 import type { PasswordVerifier } from './accounts/password.ts';
 import { accountRoutes } from './accounts/routes.ts';
 import { registerGuard } from './auth/guard.ts';
@@ -10,6 +11,7 @@ export interface AppDeps {
   sessionStore: SessionStore;
   accounts: AccountsRepo;
   verifyPassword?: PasswordVerifier;
+  attemptLimiter?: AttemptLimiter;
   logger?: false | { stream?: Writable };
 }
 
@@ -39,6 +41,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       request.log.warn({ code: (error as { code?: string }).code }, 'client error');
       if (status === 401) return reply.code(401).send({ error: 'unauthorized' });
       if (status === 403) return reply.code(403).send({ error: 'forbidden' });
+      if (status === 429) return reply.code(429).send({ error: 'too-many-attempts' });
       return reply.code(status === 413 ? 413 : 400).send({ error: 'invalid-input' });
     }
     request.log.error({ err: error }, 'unhandled error');
