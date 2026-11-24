@@ -53,6 +53,7 @@ src/
   hooks/        React hooks (theme, color scheme, request state)
   services/     the API client layer: contracts (*-types.ts), entry points, mocks, device storage
   state/        React context providers and pure state logic (session, schedule, theme preference)
+backend/        Node server (Fastify, PostgreSQL): own package.json, README.md, docker-compose.yml, src/, test/
 assets/         images, icons, fonts
 docs/
   architecture.md        system overview across sections
@@ -61,7 +62,7 @@ ROADMAP.md      MVP scope and ownership
 SETUP.md        setup guide in Polish
 ```
 
-The backend will live in its own top-level directory; its name is fixed by the first backend ticket and then added to this map. Frontend and backend never import from each other.
+The backend lives in `backend/` (fixed by SCRUM-42.1). Frontend and backend never import from each other.
 
 ## Commands
 
@@ -76,6 +77,8 @@ This project uses npm (`package-lock.json`).
 | typecheck | `npx tsc --noEmit` |
 | unit tests | `npm test` |
 | diagnose dependencies | `npx expo-doctor`, `npx expo install --fix` |
+| backend install / tests / typecheck | in `backend/`: `npm install`, `npm test`, `npm run typecheck` (plain `npm install <package>`, not `npx expo install`) |
+| backend database | in `backend/`: `docker compose up -d` (Postgres 17 on port 54330) |
 
 ## Definition of done
 

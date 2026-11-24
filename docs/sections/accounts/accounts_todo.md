@@ -6,7 +6,7 @@ Sources: SCRUM-36, SCRUM-41, SCRUM-42, SCRUM-33, SCRUM-31; Confluence "atrybuty 
 ## Current state
 ~~Ticket in progress: SCRUM-41 (all steps done, findings await team acceptance) · Branch: spike/SCRUM-41-auth-approach (created 2026-11-24 from `chore/agent-workflow-and-english-names`, because the section docs are not on `main` yet) · Next step: the user posts `spikes/SCRUM-41-auth/findings.md` to Jira; SCRUM-42 steps are written after the team accepts it~~ (2026-11-24: superseded, the user started SCRUM-42 locally before the team accepted the findings, to meet the deadline)
 
-Ticket in progress: SCRUM-42 · Branch: feat/SCRUM-42-role-based-sign-in (created 2026-11-24 from `chore/agent-workflow-and-english-names`; local only, nothing is pushed until PR #10 is merged) · Next step: SCRUM-42.1. SCRUM-41 is done but its findings (PR #11, draft) are not accepted yet; steps that need them say so in "Depends on".
+Ticket in progress: SCRUM-42 · Branch: feat/SCRUM-42-role-based-sign-in (created 2026-11-24 from `chore/agent-workflow-and-english-names`; local only, nothing is pushed until PR #10 is merged) · Next step: SCRUM-42.2, SCRUM-42.3, SCRUM-42.5 (independent, run in parallel). SCRUM-41 is done but its findings (PR #11, draft) are not accepted yet; steps that need them say so in "Depends on".
 
 Hard stop moved by the user from 2026-11-20 to 2026-11-24 (same day as this file); the Jira due date still says 2026-11-20 and the user updates it.
 
@@ -59,7 +59,7 @@ Backend stack (proposed by the user 2026-11-24, team asked, see Open questions):
 
 Order: steps .1–.10 do not depend on the team's decision on the SCRUM-41 findings. The session sits behind the `SessionStore` interface from .5, so login and the role guard are tested with an in-memory store, and .12 adds the real implementation. If the team picks JWT instead of the server session, only .12 changes. The guard reads the role from the database on every request and never from the token, so revoking a role works with either session type.
 
-- [ ] SCRUM-42.1 Backend directory and skeleton
+- [x] SCRUM-42.1 Backend directory and skeleton
   - Files: `backend/package.json`, `backend/package-lock.json`, `backend/tsconfig.json`, `backend/docker-compose.yml`, `backend/.gitignore`, `backend/README.md`, `backend/src/app.ts`, `backend/src/server.ts`, `backend/src/config.ts`, `backend/test/health.test.ts`; root `AGENTS.md` (repository map and commands), root `eslint.config.js`, `tsconfig.json`, `package.json` (only to exclude `backend/` from root lint, typecheck and Jest)
   - Done when: `buildApp(deps)` returns a Fastify instance without opening a port; `npm test` in `backend/` passes a `GET /health` → 200 test through `app.inject()`; `docker compose up -d` in `backend/` starts Postgres on a port that does not clash with the spike's 54329; `config.ts` reads the connection settings only from environment variables and fails on start when one is missing; the README lists the commands and the variable names (no `.env` file in the repo); root `npx expo lint`, `npx tsc --noEmit` and `npm test` stay green and do not pick up `backend/`.
   - Depends on: none (directory name: see Open questions)
@@ -132,7 +132,9 @@ No Jira ticket yet.
   - Decided 2026-11-24: public research only; anything unconfirmed is listed as a risk in the findings.
 - [ ] The team accepts or changes the SCRUM-41 findings: server session instead of JWT, code verification, domain table, admin from env (team, SCRUM-41, PR #11). Blocks SCRUM-42.11 and SCRUM-42.12.
 - [ ] Backend stack: Node + TypeScript, Fastify, PostgreSQL in Docker Compose, argon2id, `node:test` (team; the user asked 2026-11-24, no answer yet). An objection changes SCRUM-42.1 and everything after it.
-- [ ] Backend directory name: proposed `backend/` (team; the root `AGENTS.md` says the first backend ticket fixes it). Decided in SCRUM-42.1.
+- [x] Backend directory name: proposed `backend/` (team; the root `AGENTS.md` says the first backend ticket fixes it). Decided in SCRUM-42.1.
+  - Decided 2026-11-24: `backend/`, added to the root `AGENTS.md` map and commands.
+- [ ] The backend has no lint: root ESLint ignores `backend/` and the backend has no config of its own (team; proposed follow-up ticket).
 - [ ] Does `doktorant.pk.edu.pl` give `student`? (team; SCRUM-41 findings). Until then it is not in the domain table of SCRUM-42.4.
 - [ ] Mail provider for verification codes and its cost; the MVP may ship with codes in the server log only for development (team; SCRUM-41 findings, risks). Blocks SCRUM-42.11 for production, not for development.
 - [ ] Where the attempt counter lives: server memory (lost on restart, wrong with several server instances) or a Postgres table (team, SCRUM-42.8). Proposed: memory behind an interface, because the MVP runs one instance.
@@ -154,3 +156,8 @@ No Jira ticket yet.
 - Done: wrote steps SCRUM-42.1–SCRUM-42.13 from the ticket's acceptance criteria, the section workflow and the SCRUM-41 findings and permission matrix; added the open questions. Branch `feat/SCRUM-42-role-based-sign-in` created from `chore/agent-workflow-and-english-names`. No production code.
 - Next conversation needs to know: the work runs before the team accepts the SCRUM-41 findings. Steps .1–.10 hold under either session type; .11 (code verification) and .12 (server session) wait for acceptance. Login and the guard use only the `SessionStore` interface and read the role from the database on every request, so a switch to JWT touches `pg-session-store.ts` and `server.ts` only. `src/` and `auth-types.ts` are not changed in this ticket.
 - Fragile / not covered: this file came from `origin/spike/SCRUM-41-auth-approach`, which still sits on the pre-rebase `chore/agent-workflow-and-english-names` (without SCRUM-39). When PR #11 is merged after this branch, or the other way round, `accounts_todo.md` conflicts; the version on this branch contains the whole spike version, so keep this one. `findings.md`, `permissions.md` and the spike's update to `architecture.md` are not on this branch; read them with `git show origin/spike/SCRUM-41-auth-approach:<path>`. The spike's leftover untracked files under `spikes/` show in `git status`; do not add them.
+
+### 2026-11-24 · SCRUM-42.1
+- Done: `backend/` with Fastify `buildApp(deps)` (empty `AppDeps`), `GET /health`, `loadConfig` (PG* variables and `PORT`, fails on a missing or invalid value), Postgres 17 in Compose on `127.0.0.1:54330` (password overridable with `POSTGRES_PASSWORD`), 7 `node:test` cases run sequentially. All stack dependencies (fastify, pg, argon2, tsx, typescript ~6.0, @types/node ^24, @types/pg) are installed now so later steps do not touch the lockfile. Root lint, typecheck and Jest ignore `backend/`.
+- Next conversation needs to know: extend `AppDeps` instead of reading globals; tests close the app with `t.after`. Run `docker compose up -d` in `backend/` before database tests.
+- Fragile / not covered: npm blocks install scripts of `argon2` and `esbuild`; the prebuilt argon2 binary works on this machine, another OS may need `npm install-scripts approve argon2`. Root `npx expo lint` reports 4 `import/no-unresolved` errors for `xlsx` in `src/data/import-file.ts` and `plan-parser.ts`; they exist without this change (SCRUM-39 area).

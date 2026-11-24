@@ -1,0 +1,13 @@
+services:
+  db:
+    image: postgres:17
+    ports:
+      - "127.0.0.1:54330:5432"
+    environment:
+      POSTGRES_USER: planner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-planner-dev-only}
+      POSTGRES_DB: planner
+    volumes:
+      - planner-db:/var/lib/postgresql/data
+volumes:
+  planner-db:
