@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "tsx src/server.ts",
+    "migrate": "tsx scripts/migrate.ts",
     "test": "node --import tsx --test --test-concurrency=1 \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },

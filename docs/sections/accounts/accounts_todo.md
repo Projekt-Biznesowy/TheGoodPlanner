@@ -6,7 +6,7 @@ Sources: SCRUM-36, SCRUM-41, SCRUM-42, SCRUM-33, SCRUM-31; Confluence "atrybuty 
 ## Current state
 ~~Ticket in progress: SCRUM-41 (all steps done, findings await team acceptance) · Branch: spike/SCRUM-41-auth-approach (created 2026-11-24 from `chore/agent-workflow-and-english-names`, because the section docs are not on `main` yet) · Next step: the user posts `spikes/SCRUM-41-auth/findings.md` to Jira; SCRUM-42 steps are written after the team accepts it~~ (2026-11-24: superseded, the user started SCRUM-42 locally before the team accepted the findings, to meet the deadline)
 
-Ticket in progress: SCRUM-42 · Branch: feat/SCRUM-42-role-based-sign-in (created 2026-11-24 from `chore/agent-workflow-and-english-names`; local only, nothing is pushed until PR #10 is merged) · Next step: SCRUM-42.2, SCRUM-42.3, SCRUM-42.5 (independent, run in parallel). SCRUM-41 is done but its findings (PR #11, draft) are not accepted yet; steps that need them say so in "Depends on".
+Ticket in progress: SCRUM-42 · Branch: feat/SCRUM-42-role-based-sign-in (created 2026-11-24 from `chore/agent-workflow-and-english-names`; local only, nothing is pushed until PR #10 is merged) · Next step: SCRUM-42.4. SCRUM-41 is done but its findings (PR #11, draft) are not accepted yet; steps that need them say so in "Depends on".
 
 Hard stop moved by the user from 2026-11-20 to 2026-11-24 (same day as this file); the Jira due date still says 2026-11-20 and the user updates it.
 
@@ -63,7 +63,7 @@ Order: steps .1–.10 do not depend on the team's decision on the SCRUM-41 findi
   - Files: `backend/package.json`, `backend/package-lock.json`, `backend/tsconfig.json`, `backend/docker-compose.yml`, `backend/.gitignore`, `backend/README.md`, `backend/src/app.ts`, `backend/src/server.ts`, `backend/src/config.ts`, `backend/test/health.test.ts`; root `AGENTS.md` (repository map and commands), root `eslint.config.js`, `tsconfig.json`, `package.json` (only to exclude `backend/` from root lint, typecheck and Jest)
   - Done when: `buildApp(deps)` returns a Fastify instance without opening a port; `npm test` in `backend/` passes a `GET /health` → 200 test through `app.inject()`; `docker compose up -d` in `backend/` starts Postgres on a port that does not clash with the spike's 54329; `config.ts` reads the connection settings only from environment variables and fails on start when one is missing; the README lists the commands and the variable names (no `.env` file in the repo); root `npx expo lint`, `npx tsc --noEmit` and `npm test` stay green and do not pick up `backend/`.
   - Depends on: none (directory name: see Open questions)
-- [ ] SCRUM-42.2 Database schema and migrations: accounts and role assignments
+- [x] SCRUM-42.2 Database schema and migrations: accounts and role assignments
   - Files: `backend/migrations/001_accounts.sql`, `backend/src/db.ts`, `backend/scripts/migrate.ts`, `backend/test/migrate.test.ts`
   - Done when: `npm run migrate` on an empty database creates `app_user` (id, e-mail unique after lower-casing, `password_hash`, `base_role` limited to `student` or `lecturer`, `verified_at`, `created_at`) and `role_assignment` (user, role limited to `starosta` or `admin`, scope, `assigned_by`, `active`), as in the Confluence ERD tables `uzytkownik` and `przypisanie_roli`; running it a second time changes nothing; the test runs against the Compose database and checks both tables and the constraints (a duplicate e-mail in another letter case is rejected).
   - Depends on: SCRUM-42.1
@@ -141,6 +141,9 @@ No Jira ticket yet.
 - [ ] The SCRUM-42 Definition of Done says "deployed to staging"; there is no staging environment (team, SCRUM-42; the contract-integration section owns releases).
 - [ ] The app's contract (`auth-types.ts`) has no code step, and `signUp` returns a session at once; the backend from SCRUM-42.4 and SCRUM-42.11 does not. The frontend follow-up ticket proposed in the SCRUM-41 findings closes the gap; this ticket does not change `src/` (team, contract-integration section).
 
+- [ ] The schema departs from the Confluence ERD: `przypisanie_roli` scopes a role with `rocznik_id` or `grupa_id` (exactly one, both empty only for admin and lecturer), here `scope` is free text until the schedule tables exist; the ERD has roles STAROSTA_ROKU, STAROSTA_GRUPY, ZASTEPCA_STAROSTY_ROKU and PROWADZACY and `typ_konta` STUDENT/PRACOWNIK, here one `starosta` assignment and `base_role` student/lecturer as in `auth-types.ts` and the ROADMAP (team; Confluence "Model danych (ERD)"). The schedule section must turn `scope` into foreign keys with a CHECK.
+- [ ] Which `base_role` the seeded admin gets, and whether `ADMIN_EMAIL` may be outside the PK domains (team; decided in SCRUM-42.10 if unanswered).
+
 ## Handoff log
 ### 2026-11-24 · bootstrap
 - Done: created this file with SCRUM-41 steps; SCRUM-42 and K2 have headings only. Branch `spike/SCRUM-41-auth-approach` created from `chore/agent-workflow-and-english-names`.
@@ -171,3 +174,8 @@ No Jira ticket yet.
 - Done: `hashPassword` and `verifyPassword({ storedHash, password })` in `backend/src/accounts/password.ts` with explicit argon2id, m=19456 KiB, t=2, p=1 (OWASP minimum, recorded in `architecture.md` with the reason); verify fails closed (false on a malformed hash); 8 tests.
 - Next conversation needs to know: call `verifyPassword` with the object parameter. SCRUM-42.4 should cap the password length so a huge input cannot burn argon2 CPU; SCRUM-42.7 verifies against a dummy hash for an unknown e-mail.
 - Fragile / not covered: the parameters live in `ARGON2_PARAMS` and in `architecture.md`; change both together. Raising them later needs `argon2.needsRehash` on sign-in (not built).
+
+### 2026-11-24 · SCRUM-42.2
+- Done: `001_accounts.sql` with `app_user` (unique `lower(email)`, CHECK on `base_role`) and `role_assignment` (CHECK on `role`, free-text `scope`, `assigned_by` NULL only for the seed with `ON DELETE RESTRICT`, `created_at`, one active assignment per user, role and scope via a unique partial index with `NULLS NOT DISTINCT`); `runMigrations(pool)` with a `schema_migration` table, a session advisory lock and one transaction per file; `createPool` from `loadConfig`; 9 tests, each on its own throwaway database.
+- Next conversation needs to know: look up accounts by `lower(email) = lower($1)` (or store the e-mail lower-cased) so the unique index is used. Migration files contain no `BEGIN`/`COMMIT` or `CONCURRENTLY`. `npm run migrate` was run on the dev `planner` database.
+- Fragile / not covered: `NULLS NOT DISTINCT` needs Postgres 15+. The pool has no `error` handler; add one when `server.ts` wires the pool. The ERD conflict is in Open questions.
