@@ -40,6 +40,14 @@ Decisions already on Confluence (quality attributes), subject to the SCRUM-41 re
 
 The SCRUM-41 timebox default says JWT; the quality attributes page says server session. This conflict is open until the spike's findings are written; record the outcome here.
 
+## Password hashing
+
+Passwords are hashed with argon2id (`backend/src/accounts/password.ts`, constant `ARGON2_PARAMS`): memory 19456 KiB (19 MiB), 2 iterations, parallelism 1. The salt is random per hash and the encoded string carries the parameters, so they can be raised later and old hashes still verify.
+
+- Source: [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), Argon2id section. It lists equally strong minimums that trade RAM for CPU: m=46 MiB t=1, m=19 MiB t=2, m=12 MiB t=3, m=9 MiB t=4, m=7 MiB t=5 (all p=1).
+- Why m=19 MiB, t=2: it is the single minimum OWASP names in its summary and the common default. It avoids the 46 MiB peak when several sign-ins hash in parallel. The lower-memory settings are equally valid and only trade RAM for CPU; there is no measured reason to deviate.
+- `verifyPassword` fails closed on purpose: a malformed stored hash returns false instead of throwing, so sign-in cannot tell a malformed hash from a wrong password.
+
 ## Data (Confluence ERD)
 
 - `uzytkownik`: e-mail (PK domain), account type, theme preference; no phone number (meeting 28.10).

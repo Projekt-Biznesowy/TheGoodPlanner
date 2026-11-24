@@ -67,7 +67,7 @@ Order: steps .1–.10 do not depend on the team's decision on the SCRUM-41 findi
   - Files: `backend/migrations/001_accounts.sql`, `backend/src/db.ts`, `backend/scripts/migrate.ts`, `backend/test/migrate.test.ts`
   - Done when: `npm run migrate` on an empty database creates `app_user` (id, e-mail unique after lower-casing, `password_hash`, `base_role` limited to `student` or `lecturer`, `verified_at`, `created_at`) and `role_assignment` (user, role limited to `starosta` or `admin`, scope, `assigned_by`, `active`), as in the Confluence ERD tables `uzytkownik` and `przypisanie_roli`; running it a second time changes nothing; the test runs against the Compose database and checks both tables and the constraints (a duplicate e-mail in another letter case is rejected).
   - Depends on: SCRUM-42.1
-- [ ] SCRUM-42.3 Password hashing with argon2id (AC4, the hashing part)
+- [x] SCRUM-42.3 Password hashing with argon2id (AC4, the hashing part)
   - Files: `backend/src/accounts/password.ts`, `backend/test/password.test.ts`; `docs/sections/accounts/architecture.md` (argon2id parameters and why)
   - Done when: `hashPassword` returns a string that starts with `$argon2id$`, never contains the password, and differs for two calls with the same password (a random salt); `verifyPassword` returns true for the right password and false for a wrong one; the parameters (memory, iterations, parallelism) come from the OWASP Password Storage Cheat Sheet and are recorded in `architecture.md`.
   - Depends on: SCRUM-42.1
@@ -166,3 +166,8 @@ No Jira ticket yet.
 - Done: `SessionStore` (`issue`, `resolve` → user id or `undefined`, `revoke`, all async) in `backend/src/session/session-store.ts`; `AppDeps.sessionStore` is required; the memory store with random 32-byte base64url tokens lives only in `backend/test/support/`; 6 tests.
 - Next conversation needs to know: `server.ts` passes a placeholder store whose methods reject with "SessionStore is not configured", so a locally started server answers sign-in with 500 until SCRUM-42.12 wires the Postgres store; test sign-in through `app.inject()` with the memory store. `buildApp` still names the parameter `_deps`; rename it when the first route uses it.
 - Fragile / not covered: no expiry in the interface; SCRUM-42.12 handles it inside `resolve`. Revoking all sessions of a user (`revokeAllFor`) may be needed for K2.
+
+### 2026-11-24 · SCRUM-42.3
+- Done: `hashPassword` and `verifyPassword({ storedHash, password })` in `backend/src/accounts/password.ts` with explicit argon2id, m=19456 KiB, t=2, p=1 (OWASP minimum, recorded in `architecture.md` with the reason); verify fails closed (false on a malformed hash); 8 tests.
+- Next conversation needs to know: call `verifyPassword` with the object parameter. SCRUM-42.4 should cap the password length so a huge input cannot burn argon2 CPU; SCRUM-42.7 verifies against a dummy hash for an unknown e-mail.
+- Fragile / not covered: the parameters live in `ARGON2_PARAMS` and in `architecture.md`; change both together. Raising them later needs `argon2.needsRehash` on sign-in (not built).
