@@ -1,7 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import type { AccountsRepo } from './accounts-repo.ts';
 import { normalizeEmail, roleForEmail } from './email-domains.ts';
-import { hashPassword } from './password.ts';
+import { effectiveRole } from './effective-role.ts';
+import { hashPassword, verifyPassword } from './password.ts';
+import type { AppDeps } from '../app.ts';
 
 const MIN_PASSWORD_LENGTH = 10;
 const MAX_PASSWORD_LENGTH = 256;
@@ -11,6 +13,7 @@ const signUpSchema = {
   body: {
     type: 'object',
     required: ['email', 'password'],
+    additionalProperties: false,
     properties: {
       email: { type: 'string', maxLength: MAX_EMAIL_LENGTH },
       password: { type: 'string', minLength: MIN_PASSWORD_LENGTH, maxLength: MAX_PASSWORD_LENGTH },
@@ -18,7 +21,40 @@ const signUpSchema = {
   },
 } as const;
 
-export function accountRoutes(app: FastifyInstance, accounts: AccountsRepo): void {
+const signInSchema = {
+  body: {
+    type: 'object',
+    required: ['email', 'password'],
+    additionalProperties: false,
+    properties: {
+      email: { type: 'string', maxLength: MAX_EMAIL_LENGTH },
+      password: { type: 'string', maxLength: MAX_PASSWORD_LENGTH },
+    },
+  },
+} as const;
+
+export type AccountRouteDeps = Pick<AppDeps, 'accounts' | 'sessionStore'>;
+
+export function accountRoutes(app: FastifyInstance, { accounts, sessionStore }: AccountRouteDeps): void {
+  app.post<{ Body: { email: string; password: string } }>(
+    '/auth/sign-in',
+    { schema: signInSchema },
+    async (request, reply) => {
+      const email = normalizeEmail(request.body.email);
+      const account = await accounts.findByEmail(email);
+      const passwordOk =
+        account !== undefined &&
+        (await verifyPassword({ storedHash: account.passwordHash, password: request.body.password }));
+      if (!account || !passwordOk) {
+        return reply.code(401).send({ error: 'invalid-credentials' });
+      }
+      if (!account.verifiedAt) return reply.code(403).send({ error: 'unverified' });
+      const token = await sessionStore.issue(account.id);
+      const role = effectiveRole(account.baseRole, account.assignmentRoles);
+      return reply.code(200).send({ token, user: { id: account.id, email: account.email, role } });
+    },
+  );
+
   app.post<{ Body: { email: string; password: string } }>(
     '/auth/sign-up',
     { schema: signUpSchema },

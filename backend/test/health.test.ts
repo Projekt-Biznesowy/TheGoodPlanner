@@ -6,6 +6,9 @@ import { createMemorySessionStore } from './support/memory-session-store.ts';
 import type { AccountsRepo } from '../src/accounts/accounts-repo.ts';
 
 const stubAccounts: AccountsRepo = {
+  findByEmail: async () => {
+    throw new Error('not used');
+  },
   createAccount: async () => {
     throw new Error('not used');
   },

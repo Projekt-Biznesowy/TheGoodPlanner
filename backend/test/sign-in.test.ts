@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createAccountsRepo } from '../src/accounts/accounts-repo.ts';
+import { buildApp } from '../src/app.ts';
+import type { SessionStore } from '../src/session/session-store.ts';
+import { createMemorySessionStore } from './support/memory-session-store.ts';
+import { createMigratedTestDatabase } from './support/test-db.ts';
+
+type Ctx = { after: (fn: () => Promise<void>) => void };
+
+const PASSWORD = 'correct-horse-battery';
+const EMAIL = 'jan@student.pk.edu.pl';
+
+async function setup(t: Ctx) {
+  const pool = await createMigratedTestDatabase(t);
+  const base = createMemorySessionStore();
+  const issued: string[] = [];
+  const sessionStore: SessionStore = {
+    ...base,
+    async issue(userId) {
+      issued.push(userId);
+      return base.issue(userId);
+    },
+  };
+  const app = buildApp({ sessionStore, accounts: createAccountsRepo(pool) });
+  t.after(() => app.close());
+  const signUp = (email: string, password = PASSWORD) =>
+    app.inject({ method: 'POST', url: '/auth/sign-up', payload: { email, password } });
+  const signIn = (payload: unknown) =>
+    app.inject({ method: 'POST', url: '/auth/sign-in', payload: payload as object });
+  const verify = (email: string) =>
+    pool.query('UPDATE app_user SET verified_at = now() WHERE email = $1', [email]);
+  return { pool, sessionStore, issued, signUp, signIn, verify };
+}
+
+test('a verified account with the right password gets 200, a token and its user', async (t) => {
+  const { sessionStore, signUp, signIn, verify } = await setup(t);
+  const created = (await signUp(EMAIL)).json();
+  await verify(EMAIL);
+  const response = await signIn({ email: EMAIL, password: PASSWORD });
+  assert.equal(response.statusCode, 200);
+  const body = response.json();
+  assert.deepEqual(body.user, { id: created.id, email: EMAIL, role: 'student' });
+  assert.equal(await sessionStore.resolve(body.token), created.id);
+});
+
+test('the response body does not contain the password or its hash', async (t) => {
+  const { signUp, signIn, verify } = await setup(t);
+  await signUp(EMAIL);
+  await verify(EMAIL);
+  const response = await signIn({ email: EMAIL, password: PASSWORD });
+  assert.equal(response.body.includes(PASSWORD), false);
+  assert.equal(response.body.includes('argon2'), false);
+});
+
+test('the e-mail is matched trimmed and in any letter case', async (t) => {
+  const { signUp, signIn, verify } = await setup(t);
+  await signUp(EMAIL);
+  await verify(EMAIL);
+  const response = await signIn({ email: '  Jan@Student.PK.edu.pl ', password: PASSWORD });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().user.email, EMAIL);
+});
+
+test('an unverified account with the right password gets 403 unverified and no session', async (t) => {
+  const { issued, signUp, signIn } = await setup(t);
+  await signUp(EMAIL);
+  const response = await signIn({ email: EMAIL, password: PASSWORD });
+  assert.equal(response.statusCode, 403);
+  assert.deepEqual(response.json(), { error: 'unverified' });
+  assert.deepEqual(issued, []);
+});
+
+test('a wrong password gets 401 invalid-credentials and no session', async (t) => {
+  const { issued, signUp, signIn, verify } = await setup(t);
+  await signUp(EMAIL);
+  await verify(EMAIL);
+  const response = await signIn({ email: EMAIL, password: 'wrong-password-123' });
+  assert.equal(response.statusCode, 401);
+  assert.deepEqual(response.json(), { error: 'invalid-credentials' });
+  assert.deepEqual(issued, []);
+});
+
+test('an unknown e-mail gets 401 invalid-credentials and no session', async (t) => {
+  const { issued, signIn } = await setup(t);
+  const response = await signIn({ email: 'nobody@student.pk.edu.pl', password: PASSWORD });
+  assert.equal(response.statusCode, 401);
+  assert.deepEqual(response.json(), { error: 'invalid-credentials' });
+  assert.deepEqual(issued, []);
+});
+
+test('an unverified account with a wrong password gets 401 and not 403', async (t) => {
+  const { issued, signUp, signIn } = await setup(t);
+  await signUp(EMAIL);
+  const response = await signIn({ email: EMAIL, password: 'wrong-password-123' });
+  assert.equal(response.statusCode, 401);
+  assert.deepEqual(response.json(), { error: 'invalid-credentials' });
+  assert.deepEqual(issued, []);
+});
+
+test('extra fields in the sign-in body are stripped and sign-in still succeeds', async (t) => {
+  const { signUp, signIn, verify } = await setup(t);
+  await signUp(EMAIL);
+  await verify(EMAIL);
+  const response = await signIn({ email: EMAIL, password: PASSWORD, role: 'admin' });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().user.role, 'student');
+});
+
+test('an active starosta assignment makes the signed-in role starosta', async (t) => {
+  const { pool, signUp, signIn, verify } = await setup(t);
+  const { id } = (await signUp(EMAIL)).json();
+  await verify(EMAIL);
+  await pool.query("INSERT INTO role_assignment (user_id, role, scope) VALUES ($1, 'starosta', 'group-1')", [id]);
+  const response = await signIn({ email: EMAIL, password: PASSWORD });
+  assert.equal(response.json().user.role, 'starosta');
+});
+
+test('an active admin assignment wins over starosta', async (t) => {
+  const { pool, signUp, signIn, verify } = await setup(t);
+  const { id } = (await signUp(EMAIL)).json();
+  await verify(EMAIL);
+  await pool.query(
+    "INSERT INTO role_assignment (user_id, role, scope) VALUES ($1, 'starosta', 'group-1'), ($1, 'admin', NULL)",
+    [id],
+  );
+  const response = await signIn({ email: EMAIL, password: PASSWORD });
+  assert.equal(response.json().user.role, 'admin');
+});
+
+test('an inactive assignment is ignored', async (t) => {
+  const { pool, signUp, signIn, verify } = await setup(t);
+  const { id } = (await signUp(EMAIL)).json();
+  await verify(EMAIL);
+  await pool.query("INSERT INTO role_assignment (user_id, role, active) VALUES ($1, 'admin', false)", [id]);
+  const response = await signIn({ email: EMAIL, password: PASSWORD });
+  assert.equal(response.json().user.role, 'student');
+});
+
+test('a lecturer keeps the lecturer role without assignments', async (t) => {
+  const { signUp, signIn, verify } = await setup(t);
+  await signUp('anna@pk.edu.pl');
+  await verify('anna@pk.edu.pl');
+  const response = await signIn({ email: 'anna@pk.edu.pl', password: PASSWORD });
+  assert.equal(response.json().user.role, 'lecturer');
+});
+
+test('missing, non-string and oversized fields are rejected with invalid-input and no session', async (t) => {
+  const { issued, signIn } = await setup(t);
+  const payloads = [
+    {},
+    { email: EMAIL },
+    { password: PASSWORD },
+    { email: 5, password: PASSWORD },
+    { email: EMAIL, password: 12345678901 },
+    { email: [EMAIL], password: PASSWORD },
+    { email: EMAIL, password: 'x'.repeat(257) },
+  ];
+  for (const payload of payloads) {
+    const response = await signIn(payload);
+    assert.equal(response.statusCode, 400);
+    assert.deepEqual(response.json(), { error: 'invalid-input' });
+  }
+  assert.deepEqual(issued, []);
+});

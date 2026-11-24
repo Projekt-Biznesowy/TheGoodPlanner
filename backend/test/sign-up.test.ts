@@ -193,6 +193,7 @@ test('a repository failure answers 500 internal without leaking details', async 
   const app = buildApp({
     sessionStore: createMemorySessionStore(),
     accounts: {
+      findByEmail: async () => undefined,
       createAccount: async () => {
         throw new Error('connection to db-secret-host refused');
       },

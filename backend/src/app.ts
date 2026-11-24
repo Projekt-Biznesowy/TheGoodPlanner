@@ -41,7 +41,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   app.get('/health', async () => ({ status: 'ok' }));
-  accountRoutes(app, deps.accounts);
+  accountRoutes(app, deps);
 
   return app;
 }
