@@ -23,6 +23,13 @@ PowerShell: `.venv\Scripts\python` instead of `.venv/Scripts/python`.
 .venv/Scripts/python classify.py <folder>   # any folder of PDFs
 ```
 
+```
+.venv/Scripts/python extract_pdf_text.py    # samples/*.pdf -> output/pdf-text/*.csv
+.venv/Scripts/python score.py output/pdf-text            # add --markdown for a table
+```
+
+`extract_pdf_text.py` rebuilds the grid from word positions and rules and writes the shared schema `day,start,end,subject,kind,group,room,lecturer`. `score.py` compares an output folder with `reference/` inside each reference slice; the PNG is `n/a (image)` for this tool.
+
 `classify.py` prints, per PDF: verdict, pages, extractable characters, and the largest share of a page covered by images. A page is `text` with at least 50 extractable characters, `scan` when images cover at least half of it without text, `mixed` when both hold.
 
 ## Question 1: text PDFs or scans?

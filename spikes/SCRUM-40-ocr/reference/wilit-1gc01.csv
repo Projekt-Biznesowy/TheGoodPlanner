@@ -1,0 +1,9 @@
+day,start,end,subject,kind,group,room,lecturer
+2026-10-16,16:15,18:30,MAT,exercise,gc01,201(L),Krzysztof Król
+2026-10-16,18:45,21:00,MAT,exercise,gc01,201(L),Krzysztof Król
+2026-10-17,09:15,11:30,MAT,exercise,gc01,201(L),Krzysztof Król
+2026-10-17,12:00,14:15,GLG,lab,gl01(L1),C(CUP),
+2026-10-17,12:00,14:15,GLG,lab,gl03(L3),C(CUP),
+2026-10-17,15:15,17:30,RTC,project,gp01(P1),209(H),
+2026-10-17,15:15,17:30,RTC,project,gp02(P2),209(H),
+2026-10-17,17:45,20:00,GLG,lab,gl02(L2),C(CUP),
