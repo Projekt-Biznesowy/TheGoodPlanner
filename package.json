@@ -51,7 +51,9 @@
   },
   "private": true,
   "jest": {
-    "preset": "jest-expo"
+    "preset": "jest-expo",
+    "testPathIgnorePatterns": ["/node_modules/", "/spikes/"],
+    "modulePathIgnorePatterns": ["/spikes/"]
   },
   "allowScripts": {
     "@parcel/watcher": false
