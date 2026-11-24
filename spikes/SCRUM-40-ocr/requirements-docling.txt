@@ -1,0 +1,5 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+docling==2.152.0
+torch==2.15.0+cpu
+torchvision==0.29.2+cpu
+pdfplumber==0.11.7
