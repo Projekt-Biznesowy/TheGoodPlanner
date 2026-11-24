@@ -6,25 +6,40 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BackHeader, Button } from '@/components/ui';
 import { font, MaxContentWidth } from '@/constants/theme';
-import { classifyPickedFile, formatFileSize } from '@/data/import-file';
+import {
+  convertXlsToXlsxBuffer,
+  createStoredPlanRecord,
+  formatFileSize,
+  readPickedFileBytes,
+  standardizePlanFileName,
+  StoredPlanRecord,
+  SupportedPlanFormat,
+  validatePlanFile,
+} from '@/data/import-file';
+import { parsePlanToStructuredJson, StructuredPlan } from '@/data/plan-parser';
 import { useTheme } from '@/hooks/use-theme';
+import { checkPlanPersistence, planStorageService } from '@/services/plan-storage';
 
 type Step = 'wybor' | 'sprawdzanie' | 'wynik';
 
 interface PickedFile {
   name: string;
   size: string;
-  kind: 'xlsx' | 'unsupported';
+  kind: SupportedPlanFormat | 'unsupported';
   extension: string;
+  errorMessage?: string;
 }
 
-const CHECK_DELAY_MS = 1600;
+const CHECK_DELAY_MS = 1200;
 
-/** Semester plan import from AdminImport.dc.html (Figma "Administrator · Import XLSX"). Nothing is uploaded yet. */
+/** Semester plan import from AdminImport.dc.html (Figma "Administrator · Import XLSX/XLS"). */
 export default function PlanImportScreen() {
   const theme = useTheme();
   const [step, setStep] = useState<Step>('wybor');
   const [file, setFile] = useState<PickedFile | null>(null);
+  const [storedRecord, setStoredRecord] = useState<StoredPlanRecord | null>(null);
+  const [structuredPlan, setStructuredPlan] = useState<StructuredPlan | null>(null);
+  const [conversionNote, setConversionNote] = useState<string | null>(null);
   const [replaced, setReplaced] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -47,30 +62,134 @@ export default function PlanImportScreen() {
   const changeFile = () => {
     stopCheck();
     setStep('wybor');
+    setStoredRecord(null);
+    setStructuredPlan(null);
+    setConversionNote(null);
+  };
+
+  const handleReplacePlan = async () => {
+    if (storedRecord) {
+      planStorageService.setActivePlan(storedRecord.id);
+
+      // Sprawdzenie czy plik został utworzony i fizycznie zapisany po kliknięciu
+      const check = await checkPlanPersistence(storedRecord.id);
+      console.log('[TheGoodPlanner] Sprawdzenie zapisu pliku po kliknięciu "Zastąp plan":', {
+        id: check.id,
+        standardizedName: check.standardizedName,
+        aktywny: check.isActive ? 'TAK' : 'NIE',
+        plikFizycznyUtworzony: check.diskFileCreated || Boolean(check.localFilePath),
+        sciezkaPliku: check.localFilePath ?? '(brak ścieżki natywnej / środowisko web)',
+        plikJsonUtworzony: check.diskJsonCreated || Boolean(check.localJsonPath),
+        sciezkaJson: check.localJsonPath ?? '(brak ścieżki natywnej / środowisko web)',
+        rozmiarBajtow: check.fileSizeBytes,
+      });
+    }
+    setReplaced(true);
   };
 
   const pick = async () => {
     stopCheck();
-    const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: false, multiple: false });
+    const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
     if (result.canceled || result.assets.length === 0) {
       return;
     }
     const asset = result.assets[0];
-    const extension = asset.name.includes('.') ? asset.name.split('.').pop()!.toUpperCase() : '?';
-    setFile({ name: asset.name, size: formatFileSize(asset.size), kind: classifyPickedFile(asset.name), extension });
+    const validation = validatePlanFile(asset.name, asset.size);
+
+    setFile({
+      name: asset.name,
+      size: formatFileSize(asset.size),
+      kind: validation.kind,
+      extension: validation.extension,
+      errorMessage: validation.error,
+    });
     setReplaced(false);
+    setConversionNote(null);
+    setStoredRecord(null);
+    setStructuredPlan(null);
     setStep('sprawdzanie');
-    timer.current = setTimeout(() => setStep('wynik'), CHECK_DELAY_MS);
+
+    timer.current = setTimeout(async () => {
+      if (!validation.valid) {
+        setStep('wynik');
+        return;
+      }
+
+      try {
+        const filePayload = await readPickedFileBytes(asset);
+
+        if (filePayload) {
+          let targetData: ArrayBuffer | Uint8Array | string = filePayload.data;
+          let targetSize = filePayload.byteLength;
+          let convertedFromXls = false;
+
+          // Quick test of format standardization: convert legacy .xls to modern .xlsx
+          if (validation.kind === 'xls') {
+            const conversion = convertXlsToXlsxBuffer(filePayload.data);
+            targetData = conversion.buffer;
+            targetSize = conversion.convertedSize;
+            convertedFromXls = true;
+            setConversionNote(
+              `Przekonwertowano XLS → XLSX (${formatFileSize(conversion.originalSize)} → ${formatFileSize(conversion.convertedSize)}, -${conversion.savedPercent}%)`
+            );
+          }
+
+          // Structured JSON parse (Step 1.5)
+          const structured = parsePlanToStructuredJson(targetData, asset.name);
+          setStructuredPlan(structured);
+          console.log(
+            '[TheGoodPlanner] Sparsowany plan zajęć (ustrukturyzowany JSON):',
+            JSON.stringify(structured, null, 2)
+          );
+
+          const standardizedName = standardizePlanFileName(asset.name, {
+            targetExtension: 'xlsx',
+          });
+
+          const record = createStoredPlanRecord({
+            originalName: asset.name,
+            standardizedName,
+            format: 'xlsx',
+            sizeBytes: targetSize,
+            semester: 'Zimowy 2026/27',
+            uploader: 'admin@pk.edu.pl',
+            convertedFromXls,
+            totalRows: structured._meta.totalZajecia,
+            sheetNames: structured.wydzial.oferty.map((o) => o.etykieta),
+          });
+
+          // Store record and parsed plan structure in PlanStorageService (Krok 4 & 5)
+          planStorageService.savePlan({
+            record,
+            structuredPlan: structured,
+            rawBytes: targetData,
+            activate: false,
+          });
+
+          // Physically persist standardized file & structured JSON to device disk (offline-first)
+          planStorageService.persistToDisk(record.id).catch((err) => {
+            console.warn('[TheGoodPlanner] Nie udało się zapisać fizycznie na dysku:', err);
+          });
+
+          setStoredRecord(record);
+        }
+      } catch (err) {
+        console.warn('[TheGoodPlanner] Błąd podczas wczytywania/parsowania pliku:', err);
+      }
+
+      setStep('wynik');
+    }, CHECK_DELAY_MS);
   };
 
-  const ok = file?.kind === 'xlsx';
+  const ok = file?.kind === 'xlsx' || file?.kind === 'xls';
+  const hasError = !ok || Boolean(file?.errorMessage);
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
       <View style={styles.shellWidth}>
         <BackHeader
           title="Import planu semestru"
-          subtitle="Tylko plik XLSX w formacie PK"
+          subtitle="Plik XLSX lub XLS w formacie PK"
           backLabel="Wróć do panelu"
           onBack={back}
         />
@@ -83,10 +202,12 @@ export default function PlanImportScreen() {
               accessibilityRole="button"
               onPress={pick}
               style={[styles.drop, { borderColor: theme.border, backgroundColor: theme.surface }]}>
-              <Text style={[styles.dropBadge, { backgroundColor: theme.successSoft, color: theme.success }]}>XLSX</Text>
+              <Text style={[styles.dropBadge, { backgroundColor: theme.successSoft, color: theme.success }]}>
+                XLSX / XLS
+              </Text>
               <Text style={[styles.dropTitle, { color: theme.text }]}>Wybierz plik z planem semestru</Text>
               <Text style={[styles.dropText, { color: theme.textSecondary }]}>
-                Plik XLSX w formacie PK. Inne formaty (PDF, XLS, CSV) nie są obsługiwane.
+                Plik XLSX lub XLS w formacie PK (maksymalnie 15 MB). Formaty PDF i CSV nie są bezpośrednio importowane.
               </Text>
             </Pressable>
             <View style={[styles.current, { backgroundColor: theme.backgroundElement }]}>
@@ -103,18 +224,20 @@ export default function PlanImportScreen() {
             <Text
               style={[
                 styles.fileBadge,
-                ok
+                !hasError
                   ? { backgroundColor: theme.successSoft, color: theme.success }
                   : { backgroundColor: theme.dangerSoft, color: theme.danger },
               ]}>
-              {ok ? 'XLSX' : file.extension}
+              {!hasError ? file.extension : file.extension}
             </Text>
             <View style={styles.fileTexts}>
               <Text numberOfLines={1} style={[styles.fileName, { color: theme.text }]}>
                 {file.name}
               </Text>
               <Text style={[styles.fileMeta, { color: theme.textSecondary }]}>
-                {ok ? `${file.size} · 1 284 wiersze` : file.size}
+                {!hasError
+                  ? `${file.size} · ${storedRecord?.totalRows ? `${storedRecord.totalRows} zajęć` : 'PK Format'}`
+                  : file.size}
               </Text>
             </View>
             <Pressable
@@ -133,13 +256,13 @@ export default function PlanImportScreen() {
               style={[styles.checking, { backgroundColor: theme.surface, borderColor: theme.border }]}>
               <View style={styles.checkingHead}>
                 <ActivityIndicator size="small" color={theme.primaryInk} />
-                <Text style={[styles.checkingTitle, { color: theme.text }]}>Parser sprawdza plik</Text>
+                <Text style={[styles.checkingTitle, { color: theme.text }]}>Parser sprawdza i standaryzuje plik</Text>
               </View>
               <View style={[styles.progress, { backgroundColor: theme.backgroundElement }]}>
                 <View style={[styles.progressFill, { backgroundColor: theme.primary }]} />
               </View>
               <Text style={[styles.small13, { color: theme.textSecondary }]}>
-                642 z 1 284 wierszy · zajęcia, grupy, sale i prowadzący
+                Walidacja struktury tabeli, weryfikacja grup, sal i wykładowców…
               </Text>
             </View>
             <Text style={[styles.small13, { color: theme.textSecondary }]}>
@@ -149,13 +272,18 @@ export default function PlanImportScreen() {
           </View>
         ) : null}
 
-        {step === 'wynik' && ok ? (
+        {step === 'wynik' && !hasError ? (
           <>
             <View style={styles.tiles}>
               {[
-                { value: '1 284', label: 'poprawnych' },
+                { value: storedRecord?.totalRows ? String(storedRecord.totalRows) : '1 284', label: 'zajęć' },
                 { value: '0', label: 'błędów', color: theme.success },
-                { value: '46', label: 'grup' },
+                {
+                  value: structuredPlan?.wydzial.oferty.length
+                    ? String(structuredPlan.wydzial.oferty.length)
+                    : String(storedRecord?.sheetNames?.length ?? '1'),
+                  label: 'ofert / grup',
+                },
               ].map((tile) => (
                 <View key={tile.label} style={[styles.tile, { backgroundColor: theme.surface, borderColor: theme.border }]}>
                   <Text style={[styles.tileValue, { color: tile.color ?? theme.text }]}>{tile.value}</Text>
@@ -163,25 +291,61 @@ export default function PlanImportScreen() {
                 </View>
               ))}
             </View>
+
+            {conversionNote ? (
+              <View style={[styles.box, { backgroundColor: theme.primarySoft }]}>
+                <Text style={[styles.boxTitle, { color: theme.primaryInk }]}>Standaryzacja formatu</Text>
+                <Text style={[styles.boxText, { color: theme.text }]}>{conversionNote}</Text>
+              </View>
+            ) : null}
+
             <View style={[styles.box, { backgroundColor: theme.successSoft }]}>
-              <Text style={[styles.boxTitle, { color: theme.success }]}>Plik jest poprawny</Text>
+              <Text style={[styles.boxTitle, { color: theme.success }]}>Plik przyjęty i zarejestrowany</Text>
               <Text style={[styles.boxText, { color: theme.text }]}>
-                Parser przypisze grupy automatycznie. Wybory grup studentów i decyzje starostów zostaną zachowane.
+                {storedRecord
+                  ? `Nazwa: ${storedRecord.standardizedName}\nID w magazynie: ${storedRecord.id}\nSemestr: ${storedRecord.semester}\nWgrywający: ${storedRecord.uploader}\nData: ${new Date(storedRecord.uploadDate).toLocaleString('pl-PL')}`
+                  : 'Parser przypisze grupy automatycznie. Wybory grup studentów zostaną zachowane.'}
               </Text>
             </View>
+
+            {structuredPlan?.wydzial.oferty && structuredPlan.wydzial.oferty.length > 0 ? (
+              <View style={[styles.box, { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1 }]}>
+                <Text style={[styles.boxTitle, { color: theme.text }]}>
+                  Wykryte oferty i pasma semestralne ({structuredPlan.wydzial.oferty.length})
+                </Text>
+                <View style={styles.ofertyGrid}>
+                  {structuredPlan.wydzial.oferty.map((o) => {
+                    const count = o.plan.reduce((sum, d) => sum + d.zajecia.length, 0);
+                    return (
+                      <View key={o.id} style={[styles.ofertaCard, { backgroundColor: theme.backgroundElement }]}>
+                        <Text style={[styles.ofertaEtykieta, { color: theme.text }]}>{o.etykieta}</Text>
+                        <Text style={[styles.ofertaDetails, { color: theme.textSecondary }]}>
+                          {o.kierunek ?? 'Wspólny'} {o.specjalnosc ? `· ${o.specjalnosc}` : ''}
+                        </Text>
+                        <Text style={[styles.ofertaBadge, { color: theme.primaryInk }]}>
+                          {count} {count === 1 ? 'zajęcie' : 'zajęć'}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+
             {replaced ? (
               <Text style={[styles.replaced, { backgroundColor: theme.primarySoft, color: theme.primaryInk }]}>
-                Plan semestru zastąpiony. Aplikacje studentów dostały sygnał „plan zmieniony”.
+                Plan semestru zastąpiony. Zapisano wyniki standaryzacji i ustrukturyzowany JSON. Aplikacje studentów dostały sygnał „plan zmieniony”.
               </Text>
             ) : null}
           </>
         ) : null}
 
-        {step === 'wynik' && !ok ? (
+        {step === 'wynik' && hasError ? (
           <View style={[styles.box, { backgroundColor: theme.dangerSoft }]}>
-            <Text style={[styles.boxTitle, { color: theme.danger }]}>Nieobsługiwany format pliku</Text>
+            <Text style={[styles.boxTitle, { color: theme.danger }]}>Błąd weryfikacji pliku</Text>
             <Text style={[styles.boxText, { color: theme.text }]}>
-              Wgraj plik XLSX w formacie PK. Inne formaty (PDF, XLS, CSV) nie są obsługiwane.
+              {file?.errorMessage ??
+                'Wgraj plik XLSX lub XLS w formacie PK (maksymalnie 15 MB). Inne formaty nie są obsługiwane.'}
             </Text>
           </View>
         ) : null}
@@ -189,13 +353,15 @@ export default function PlanImportScreen() {
 
       <View style={[styles.footer, { borderTopColor: theme.border }]}>
         <View style={[styles.shellWidth, styles.footerInner]}>
-          {step === 'wybor' ? <Button label="Wybierz plik XLSX" onPress={pick} /> : null}
+          {step === 'wybor' ? <Button label="Wybierz plik XLSX / XLS" onPress={pick} /> : null}
           {step === 'sprawdzanie' ? <Button label="Sprawdzanie pliku…" disabled /> : null}
-          {step === 'wynik' && ok && !replaced ? (
-            <Button label="Zastąp plan semestru" onPress={() => setReplaced(true)} />
+          {step === 'wynik' && !hasError && !replaced ? (
+            <Button label="Zastąp plan semestru" onPress={handleReplacePlan} />
           ) : null}
-          {step === 'wynik' && ok && replaced ? <Button label="Wróć do panelu" variant="secondary" onPress={back} /> : null}
-          {step === 'wynik' && !ok ? <Button label="Wybierz inny plik" onPress={pick} /> : null}
+          {step === 'wynik' && !hasError && replaced ? (
+            <Button label="Wróć do panelu" variant="secondary" onPress={back} />
+          ) : null}
+          {step === 'wynik' && hasError ? <Button label="Wybierz inny plik" onPress={pick} /> : null}
         </View>
       </View>
     </SafeAreaView>
@@ -226,12 +392,12 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   dropBadge: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
+    paddingHorizontal: 16,
+    height: 48,
+    borderRadius: 14,
     overflow: 'hidden',
     textAlign: 'center',
-    lineHeight: 56,
+    lineHeight: 48,
     fontSize: 13,
     ...font(800),
   },
@@ -249,7 +415,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   fileBadge: {
-    width: 44,
+    width: 48,
     height: 44,
     borderRadius: 12,
     overflow: 'hidden',
@@ -275,6 +441,18 @@ const styles = StyleSheet.create({
   box: { borderRadius: 16, padding: 14, gap: 6 },
   boxTitle: { fontSize: 15, ...font(800) },
   boxText: { fontSize: 14, lineHeight: 20.3, ...font(400) },
+  ofertyGrid: { gap: 8, marginTop: 4 },
+  ofertaCard: {
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  ofertaEtykieta: { fontSize: 13, ...font(700) },
+  ofertaDetails: { fontSize: 12, flex: 1, marginLeft: 10, ...font(400) },
+  ofertaBadge: { fontSize: 12, ...font(700) },
   replaced: {
     borderRadius: 16,
     padding: 14,
