@@ -75,7 +75,7 @@ Order: steps .1–.10 do not depend on the team's decision on the SCRUM-41 findi
   - Files: `backend/src/accounts/email-domains.ts`, `backend/src/accounts/accounts-repo.ts`, `backend/src/accounts/routes.ts`, `backend/test/sign-up.test.ts`
   - Done when: `POST /auth/sign-up` with `{ email, password }` creates an unverified account and answers 201 without a token; the role comes only from the server-side domain table (`student.pk.edu.pl` → `student`, `pk.edu.pl` → `lecturer`), and a `role` field sent by the client is ignored; a domain outside the table → 400 `invalid-input`; a taken e-mail → 409 `email-taken`; error codes match `AuthResult` in `src/services/auth-types.ts`; the test reads the row and finds an argon2id hash and no plain-text password; the request body never appears in the logs (Fastify redaction tested).
   - Depends on: SCRUM-42.2, SCRUM-42.3 (`doktorant.pk.edu.pl` is not in the table until the team accepts it, see Open questions)
-- [ ] SCRUM-42.5 `SessionStore` interface and an in-memory store for tests
+- [x] SCRUM-42.5 `SessionStore` interface and an in-memory store for tests
   - Files: `backend/src/session/session-store.ts`, `backend/test/support/memory-session-store.ts`, `backend/test/memory-session-store.test.ts`
   - Done when: the interface has `issue(userId)` → token, `resolve(token)` → user id or nothing, `revoke(token)`; `buildApp` receives the store through `deps`; the in-memory store lives only under `test/` and passes its own test (issued token resolves, revoked and unknown tokens do not).
   - Depends on: SCRUM-42.1
@@ -161,3 +161,8 @@ No Jira ticket yet.
 - Done: `backend/` with Fastify `buildApp(deps)` (empty `AppDeps`), `GET /health`, `loadConfig` (PG* variables and `PORT`, fails on a missing or invalid value), Postgres 17 in Compose on `127.0.0.1:54330` (password overridable with `POSTGRES_PASSWORD`), 7 `node:test` cases run sequentially. All stack dependencies (fastify, pg, argon2, tsx, typescript ~6.0, @types/node ^24, @types/pg) are installed now so later steps do not touch the lockfile. Root lint, typecheck and Jest ignore `backend/`.
 - Next conversation needs to know: extend `AppDeps` instead of reading globals; tests close the app with `t.after`. Run `docker compose up -d` in `backend/` before database tests.
 - Fragile / not covered: npm blocks install scripts of `argon2` and `esbuild`; the prebuilt argon2 binary works on this machine, another OS may need `npm install-scripts approve argon2`. Root `npx expo lint` reports 4 `import/no-unresolved` errors for `xlsx` in `src/data/import-file.ts` and `plan-parser.ts`; they exist without this change (SCRUM-39 area).
+
+### 2026-11-24 · SCRUM-42.5
+- Done: `SessionStore` (`issue`, `resolve` → user id or `undefined`, `revoke`, all async) in `backend/src/session/session-store.ts`; `AppDeps.sessionStore` is required; the memory store with random 32-byte base64url tokens lives only in `backend/test/support/`; 6 tests.
+- Next conversation needs to know: `server.ts` passes a placeholder store whose methods reject with "SessionStore is not configured", so a locally started server answers sign-in with 500 until SCRUM-42.12 wires the Postgres store; test sign-in through `app.inject()` with the memory store. `buildApp` still names the parameter `_deps`; rename it when the first route uses it.
+- Fragile / not covered: no expiry in the interface; SCRUM-42.12 handles it inside `resolve`. Revoking all sessions of a user (`revokeAllFor`) may be needed for K2.

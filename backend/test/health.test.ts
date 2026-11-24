@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
+import { createMemorySessionStore } from './support/memory-session-store.ts';
 
 const fullEnv = {
   PGHOST: 'localhost',
@@ -12,7 +13,7 @@ const fullEnv = {
 };
 
 test('GET /health answers 200 with status ok', async (t) => {
-  const app = buildApp({});
+  const app = buildApp({ sessionStore: createMemorySessionStore() });
   t.after(() => app.close());
   const response = await app.inject({ method: 'GET', url: '/health' });
   assert.equal(response.statusCode, 200);
@@ -20,7 +21,7 @@ test('GET /health answers 200 with status ok', async (t) => {
 });
 
 test('buildApp does not open a port', async (t) => {
-  const app = buildApp({});
+  const app = buildApp({ sessionStore: createMemorySessionStore() });
   t.after(() => app.close());
   assert.equal(app.server.listening, false);
 });
