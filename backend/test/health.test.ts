@@ -3,6 +3,13 @@ import { test } from 'node:test';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
+import type { AccountsRepo } from '../src/accounts/accounts-repo.ts';
+
+const stubAccounts: AccountsRepo = {
+  createAccount: async () => {
+    throw new Error('not used');
+  },
+};
 
 const fullEnv = {
   PGHOST: 'localhost',
@@ -13,7 +20,7 @@ const fullEnv = {
 };
 
 test('GET /health answers 200 with status ok', async (t) => {
-  const app = buildApp({ sessionStore: createMemorySessionStore() });
+  const app = buildApp({ sessionStore: createMemorySessionStore(), accounts: stubAccounts });
   t.after(() => app.close());
   const response = await app.inject({ method: 'GET', url: '/health' });
   assert.equal(response.statusCode, 200);
@@ -21,7 +28,7 @@ test('GET /health answers 200 with status ok', async (t) => {
 });
 
 test('buildApp does not open a port', async (t) => {
-  const app = buildApp({ sessionStore: createMemorySessionStore() });
+  const app = buildApp({ sessionStore: createMemorySessionStore(), accounts: stubAccounts });
   t.after(() => app.close());
   assert.equal(app.server.listening, false);
 });

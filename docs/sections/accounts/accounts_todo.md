@@ -6,7 +6,7 @@ Sources: SCRUM-36, SCRUM-41, SCRUM-42, SCRUM-33, SCRUM-31; Confluence "atrybuty 
 ## Current state
 ~~Ticket in progress: SCRUM-41 (all steps done, findings await team acceptance) · Branch: spike/SCRUM-41-auth-approach (created 2026-11-24 from `chore/agent-workflow-and-english-names`, because the section docs are not on `main` yet) · Next step: the user posts `spikes/SCRUM-41-auth/findings.md` to Jira; SCRUM-42 steps are written after the team accepts it~~ (2026-11-24: superseded, the user started SCRUM-42 locally before the team accepted the findings, to meet the deadline)
 
-Ticket in progress: SCRUM-42 · Branch: feat/SCRUM-42-role-based-sign-in (created 2026-11-24 from `chore/agent-workflow-and-english-names`; local only, nothing is pushed until PR #10 is merged) · Next step: SCRUM-42.4. SCRUM-41 is done but its findings (PR #11, draft) are not accepted yet; steps that need them say so in "Depends on".
+Ticket in progress: SCRUM-42 · Branch: feat/SCRUM-42-role-based-sign-in (created 2026-11-24 from `chore/agent-workflow-and-english-names`; local only, nothing is pushed until PR #10 is merged) · Next step: SCRUM-42.6. SCRUM-41 is done but its findings (PR #11, draft) are not accepted yet; steps that need them say so in "Depends on".
 
 Hard stop moved by the user from 2026-11-20 to 2026-11-24 (same day as this file); the Jira due date still says 2026-11-20 and the user updates it.
 
@@ -71,7 +71,7 @@ Order: steps .1–.10 do not depend on the team's decision on the SCRUM-41 findi
   - Files: `backend/src/accounts/password.ts`, `backend/test/password.test.ts`; `docs/sections/accounts/architecture.md` (argon2id parameters and why)
   - Done when: `hashPassword` returns a string that starts with `$argon2id$`, never contains the password, and differs for two calls with the same password (a random salt); `verifyPassword` returns true for the right password and false for a wrong one; the parameters (memory, iterations, parallelism) come from the OWASP Password Storage Cheat Sheet and are recorded in `architecture.md`.
   - Depends on: SCRUM-42.1
-- [ ] SCRUM-42.4 Sign-up with the role taken from the e-mail domain (AC4 in the database)
+- [x] SCRUM-42.4 Sign-up with the role taken from the e-mail domain (AC4 in the database)
   - Files: `backend/src/accounts/email-domains.ts`, `backend/src/accounts/accounts-repo.ts`, `backend/src/accounts/routes.ts`, `backend/test/sign-up.test.ts`
   - Done when: `POST /auth/sign-up` with `{ email, password }` creates an unverified account and answers 201 without a token; the role comes only from the server-side domain table (`student.pk.edu.pl` → `student`, `pk.edu.pl` → `lecturer`), and a `role` field sent by the client is ignored; a domain outside the table → 400 `invalid-input`; a taken e-mail → 409 `email-taken`; error codes match `AuthResult` in `src/services/auth-types.ts`; the test reads the row and finds an argon2id hash and no plain-text password; the request body never appears in the logs (Fastify redaction tested).
   - Depends on: SCRUM-42.2, SCRUM-42.3 (`doktorant.pk.edu.pl` is not in the table until the team accepts it, see Open questions)
@@ -143,6 +143,7 @@ No Jira ticket yet.
 
 - [ ] The schema departs from the Confluence ERD: `przypisanie_roli` scopes a role with `rocznik_id` or `grupa_id` (exactly one, both empty only for admin and lecturer), here `scope` is free text until the schedule tables exist; the ERD has roles STAROSTA_ROKU, STAROSTA_GRUPY, ZASTEPCA_STAROSTY_ROKU and PROWADZACY and `typ_konta` STUDENT/PRACOWNIK, here one `starosta` assignment and `base_role` student/lecturer as in `auth-types.ts` and the ROADMAP (team; Confluence "Model danych (ERD)"). The schedule section must turn `scope` into foreign keys with a CHECK.
 - [ ] Which `base_role` the seeded admin gets, and whether `ADMIN_EMAIL` may be outside the PK domains (team; decided in SCRUM-42.10 if unanswered).
+- [ ] Squatting an address: anyone can sign up an unverified account on someone else's PK e-mail, and the owner then gets 409 `email-taken` until verification codes (SCRUM-42.11) add expiry or replacement of unverified accounts (team; SCRUM-42.11).
 
 ## Handoff log
 ### 2026-11-24 · bootstrap
@@ -179,3 +180,8 @@ No Jira ticket yet.
 - Done: `001_accounts.sql` with `app_user` (unique `lower(email)`, CHECK on `base_role`) and `role_assignment` (CHECK on `role`, free-text `scope`, `assigned_by` NULL only for the seed with `ON DELETE RESTRICT`, `created_at`, one active assignment per user, role and scope via a unique partial index with `NULLS NOT DISTINCT`); `runMigrations(pool)` with a `schema_migration` table, a session advisory lock and one transaction per file; `createPool` from `loadConfig`; 9 tests, each on its own throwaway database.
 - Next conversation needs to know: look up accounts by `lower(email) = lower($1)` (or store the e-mail lower-cased) so the unique index is used. Migration files contain no `BEGIN`/`COMMIT` or `CONCURRENTLY`. `npm run migrate` was run on the dev `planner` database.
 - Fragile / not covered: `NULLS NOT DISTINCT` needs Postgres 15+. The pool has no `error` handler; add one when `server.ts` wires the pool. The ERD conflict is in Open questions.
+
+### 2026-11-24 · SCRUM-42.4
+- Done: `POST /auth/sign-up` (201 `{ id, email, role, verified: false }`, no token; 400 `invalid-input`; 409 `email-taken` from the unique violation, race tested); server-side domain table with exact match and a local-part whitelist `^[a-z0-9._%+-]{1,64}$`; e-mail stored trimmed and lower-cased; password 10–256 characters; argon2id hash checked in the row; log redaction proved with a body-logging probe; 46 backend tests. Outside the step's file list, with reason: `app.ts` (`AppDeps { sessionStore, accounts: AccountsRepo, logger? }`, app-level error handler, `coerceTypes: false`), `server.ts` (pool → repo, pool `error` handler, SIGTERM/SIGINT shutdown), `health.test.ts` (stub repo), new `test/support/test-db.ts` (throwaway migrated database).
+- Next conversation needs to know: extend `AccountsRepo` (e.g. `findByEmail`, role lookup) instead of passing a pool to routes. The app-level error handler maps any status below 500 to 400 `invalid-input` (413 kept) and logs it as warn; 5xx become 500 `internal`. Ajv does not coerce types anywhere, so numeric query or path parameters must be parsed explicitly. The domain table and the 10-character minimum repeat `EMAIL_DOMAINS` and the rule in `src/data/auth-rules.ts`; keep both in sync.
+- Fragile / not covered: the whitelist rejects apostrophes and does not check dots; enough for PK addresses, not for general e-mail. `migrate.test.ts` still has its own copy of `createThrowawayDatabase` (refactor later). Redaction of `*.*.password` and `err.body` has no test. Shutdown in `server.ts` is not tested.
