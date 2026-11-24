@@ -28,9 +28,24 @@ PowerShell: `.venv\Scripts\python` instead of `.venv/Scripts/python`.
 .venv/Scripts/python score.py output/pdf-text            # add --markdown for a table
 ```
 
+```
+.venv/Scripts/python ocr_tesseract.py      # samples/*.pdf and *.png -> output/tesseract/*.csv
+.venv/Scripts/python -I score.py output/tesseract
+```
+
 `extract_pdf_text.py` rebuilds the grid from word positions and rules and writes the shared schema `day,start,end,subject,kind,group,room,lecturer`. `score.py` compares an output folder with `reference/` inside each reference slice; the PNG is `n/a (image)` for this tool.
 
 `classify.py` prints, per PDF: verdict, pages, extractable characters, and the largest share of a page covered by images. A page is `text` with at least 50 extractable characters, `scan` when images cover at least half of it without text, `mixed` when both hold.
+
+## Tesseract setup (Windows, SCRUM-40.4)
+
+```
+winget install --id UB-Mannheim.TesseractOCR -e
+```
+
+Installs Tesseract 5.4 to `C:\Program Files\Tesseract-OCR\tesseract.exe` (override with the `TESSERACT_CMD` environment variable). The installer ships only `eng` and `osd`. Polish needs `pol.traineddata`: download `pol.traineddata` and `eng.traineddata` from https://github.com/tesseract-ocr/tessdata_best (the slower, more accurate models) into `tessdata/` (gitignored); the script passes `--tessdata-dir` to it. Alternatively tick "Polish" under additional language data in the installer, or copy `pol.traineddata` into `C:\Program Files\Tesseract-OCR\tessdata` as administrator.
+
+`ocr_tesseract.py` uses pixels only: PDF page 1 rendered at 300 dpi with pdfplumber, the PNG upscaled 3x with Pillow. Words come from `image_to_data` (`--psm 11`, `pol`); cells are rebuilt by grouping OCR lines that touch vertically, days come from header x, times from a linear fit through the time labels or from a printed range. It does not detect grid lines.
 
 ## Question 1: text PDFs or scans?
 
