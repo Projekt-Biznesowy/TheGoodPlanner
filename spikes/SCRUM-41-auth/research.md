@@ -57,3 +57,32 @@ Recommendation: seed only the first admin (a server-side script, credentials fro
 1. https://cc.pk.edu.pl/poczta-elektroniczna/ (PK IT center, e-mail for students, doctoral students and employees)
 2. https://www.pk.edu.pl/index.php/pl/office-365 and https://szkoladoktorska.pk.edu.pl/en/office-365-for-cracow-university-of-technology/ (both returned 404 when fetched; the domain came from a search snippet)
 3. https://pk.edu.pl/index.php?Itemid=189&catid=12&id=2548%3Apoczta2&lang=pl&option=com_content&view=article (faculty website hosts, no mail domains)
+
+## 3. Session (question 4)
+
+### POC comparison
+
+| Concern | Server session (opaque token, hash in `session` table) | JWT (HS256, roles in claims) |
+|---|---|---|
+| Logout / session revocation | `revoke` sets `revoked_at`; the same token gets 401 ("rejects the same token after logout"). | `revoke` is a no-op; the token stays valid until `exp` ("keeps accepting a token after logout until it expires"). |
+| Role revocation (starosta removed) | Roles are joined on every request, so the next request is 403 ("forbids the same token on the next request after the admin role is revoked"). | Roles are frozen in the claims at login ("keeps accepting an admin token after the admin role is revoked until it expires"). |
+| DB reads per protected request | One (`session` joined with `role_assignment`). | Zero for authentication (signature check only); any current-role check adds a read. |
+| Expiry and refresh | `expires_at` in the row ("rejects an expired session"); sliding expiry is a one-column `UPDATE`, not built in the POC. | `exp` claim ("rejects an expired token"); refresh needs a second token or re-login, not built in the POC. |
+| What the client stores | One random 32-byte base64url string; the server keeps only its SHA-256 ("stores a hash of the token and never the raw token"). | A signed token that carries user id and roles; also tamper-proof ("rejects a token with a tampered signature"). |
+| Extra infrastructure | None beyond Postgres; the `session` table needs a cleanup job for expired rows. | A signing secret to store and rotate; a denylist (a DB read again) if revocation is needed. The `session` table stays empty ("leaves the session table empty after login"). |
+
+Both variants sit behind the same `SessionStrategy` interface and the same endpoints, so the choice is swappable in one place on the server.
+
+### Answer
+
+- **Token type:** server-side opaque session. The team's quality-attributes page asks for instant revocation, and only this variant delivers it for both logout and role removal (the two revocation tests above). The permission matrix needs the current role on every protected action anyway, so the DB read the JWT saves is paid back as soon as roles are checked; JWT would also need a denylist, which removes its only advantage. This departs from the ticket's JWT default, and the reason is the recorded requirement.
+- **Where the app keeps it:** `expo-secure-store` on iOS/Android and `localStorage` on web (`session-storage.web.ts`), under one key, as `{ token, user }` JSON. On web, `localStorage` is readable by any script running on the page (XSS), unlike the native keystore. A possible later mitigation, not decided here: an httpOnly, Secure, SameSite cookie for the web client, which needs CORS and CSRF handling on the server.
+- **Lifetime:** proposed 30 days sliding (each authenticated request pushes `expires_at` forward, at most once per day to avoid a write per request), plus an absolute cap of 90 days. Students open the app a few times a week and re-typing a password on a phone is the main friction; a stolen token is bounded by the cap and by instant revocation, which is what makes a long lifetime acceptable.
+- **Offline:** `session.tsx` calls `loadSession()` once on mount and sets `session` from storage with no network call, so a stored session opens the role's screens offline and the plan and reminders (device storage) work. It validates nothing against the server: `signOut` clears storage and state first and revokes on the backend best-effort (`.catch(() => {})`), and there is currently no 401 handling in it. Recommendation for when the network returns: any 401 from the API clears the session through `signOut` and shows the login screen. Keep the stored plan, because it is the user's own schedule and reminders must keep working; wipe it only on an explicit sign-out or when a different account signs in, so the next user never sees it. Change notifications stop until the next login, which is acceptable because they are online only.
+
+### Cost of the choice
+
+- One indexed read (`token_hash`) joined with `role_assignment` per protected request. Assumption: PK has on the order of 10^4 users, a peak of tens of requests per second; that is trivial for a single Postgres instance. The POC did not benchmark it.
+- The offline plan does not hit the API, so most app use never reaches this read.
+- If the team later needs stateless tokens (many API instances, or a separate service that cannot reach the DB), the `SessionStrategy` interface lets JWT be added as short-lived access tokens (about 5 to 15 minutes) with the server session kept as the refresh token; revocation delay then equals the access-token lifetime.
+- Operational extras: a periodic job deleting expired and revoked rows, and a rule for what `signOut` does on all devices (revoke every row of the user).
