@@ -1,12 +1,12 @@
 import type { AuthUser, UserRole } from '@/services/auth-types';
 
-export type HomeHref = '/' | '/wybor-grupy' | '/plan' | '/prowadzacy' | '/admin';
+export type HomeHref = '/' | '/group-choice' | '/student/plan' | '/lecturer' | '/admin';
 
 /** Start screen of each role. Starosta shares the student home screen. */
-export const HOME: Record<UserRole, '/plan' | '/prowadzacy' | '/admin'> = {
-  student: '/plan',
-  starosta: '/plan',
-  prowadzacy: '/prowadzacy',
+export const HOME: Record<UserRole, '/student/plan' | '/lecturer' | '/admin'> = {
+  student: '/student/plan',
+  starosta: '/student/plan',
+  lecturer: '/lecturer',
   admin: '/admin',
 };
 
@@ -22,7 +22,7 @@ export interface RouteAccess {
 /** Screen after signing in: a student or starosta without groups picks them first. */
 export function homeFor(user: Pick<AuthUser, 'role' | 'groups'>): Exclude<HomeHref, '/'> {
   if ((user.role === 'student' || user.role === 'starosta') && !user.groups) {
-    return '/wybor-grupy';
+    return '/group-choice';
   }
   return HOME[user.role];
 }
@@ -48,7 +48,7 @@ export function routeAccessFor(user: Pick<AuthUser, 'role' | 'groups'> | null): 
     groupChoice: needsGroups,
     student: isStudentLike && !needsGroups,
     starosta: user.role === 'starosta' && !needsGroups,
-    lecturer: user.role === 'prowadzacy',
+    lecturer: user.role === 'lecturer',
     admin: user.role === 'admin',
   };
 }

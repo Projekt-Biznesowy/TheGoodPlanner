@@ -6,7 +6,7 @@ import type { GroupChoice } from '@/data/groups';
  * The mock in `auth-mock.ts` implements it now; the real backend service (SCRUM-42) replaces the mock behind `auth.ts`.
  */
 
-export type UserRole = 'student' | 'starosta' | 'prowadzacy' | 'admin';
+export type UserRole = 'student' | 'starosta' | 'lecturer' | 'admin';
 
 export interface AuthUser {
   id: string;

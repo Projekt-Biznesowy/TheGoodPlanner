@@ -63,19 +63,19 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
         }}>
         <Stack.Protected guard={access.auth} redirectTo={fallbackHref}>
           <Stack.Screen name="index" />
-          <Stack.Screen name="rejestracja" />
+          <Stack.Screen name="sign-up" />
         </Stack.Protected>
         <Stack.Protected guard={access.groupChoice} redirectTo={fallbackHref}>
-          <Stack.Screen name="wybor-grupy" />
+          <Stack.Screen name="group-choice" />
         </Stack.Protected>
         <Stack.Protected guard={access.student} redirectTo={fallbackHref}>
-          <Stack.Screen name="(student)" />
+          <Stack.Screen name="student" />
         </Stack.Protected>
         <Stack.Protected guard={access.starosta} redirectTo={fallbackHref}>
           <Stack.Screen name="starosta" />
         </Stack.Protected>
         <Stack.Protected guard={access.lecturer} redirectTo={fallbackHref}>
-          <Stack.Screen name="prowadzacy" />
+          <Stack.Screen name="lecturer" />
         </Stack.Protected>
         <Stack.Protected guard={access.admin} redirectTo={fallbackHref}>
           <Stack.Screen name="admin" />

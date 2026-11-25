@@ -57,17 +57,17 @@ describe('validateSignUp', () => {
   });
 
   test('a lecturer cannot use the student domain', () => {
-    expect(validateSignUp({ ...validSignUp, role: 'prowadzacy', email: 'jan@student.pk.edu.pl' })).toEqual({
+    expect(validateSignUp({ ...validSignUp, role: 'lecturer', email: 'jan@student.pk.edu.pl' })).toEqual({
       email: 'Użyj maila uczelnianego w domenie @pk.edu.pl',
     });
   });
 
   test('a lecturer address on the staff domain passes', () => {
-    expect(validateSignUp({ ...validSignUp, role: 'prowadzacy', email: 'Anna.Nowak@PK.edu.pl ' })).toEqual({});
+    expect(validateSignUp({ ...validSignUp, role: 'lecturer', email: 'Anna.Nowak@PK.edu.pl ' })).toEqual({});
   });
 
   test('a domain look-alike is rejected', () => {
-    expect(validateSignUp({ ...validSignUp, role: 'prowadzacy', email: 'jan@pk.edu.pl.evil.com' }).email).toBe(
+    expect(validateSignUp({ ...validSignUp, role: 'lecturer', email: 'jan@pk.edu.pl.evil.com' }).email).toBe(
       'Użyj maila uczelnianego w domenie @pk.edu.pl',
     );
   });
@@ -89,7 +89,7 @@ describe('validateSignUp', () => {
   });
 
   test('domains live in one constant', () => {
-    expect(EMAIL_DOMAINS).toEqual({ student: 'student.pk.edu.pl', prowadzacy: 'pk.edu.pl' });
+    expect(EMAIL_DOMAINS).toEqual({ student: 'student.pk.edu.pl', lecturer: 'pk.edu.pl' });
   });
 });
 

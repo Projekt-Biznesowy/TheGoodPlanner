@@ -6,10 +6,10 @@ jest.mock('@/global.css', () => ({}));
 
 describe('changeKindToTone', () => {
   test('maps schedule change kinds to Figma semantic tones', () => {
-    expect(changeKindToTone('sala')).toBe('warning');
-    expect(changeKindToTone('termin')).toBe('warning');
-    expect(changeKindToTone('odwolanie')).toBe('danger');
-    expect(changeKindToTone('dodatkowe')).toBe('info');
+    expect(changeKindToTone('room')).toBe('warning');
+    expect(changeKindToTone('time')).toBe('warning');
+    expect(changeKindToTone('cancellation')).toBe('danger');
+    expect(changeKindToTone('extra')).toBe('info');
     expect(changeKindToTone(undefined)).toBe('warning');
   });
 });

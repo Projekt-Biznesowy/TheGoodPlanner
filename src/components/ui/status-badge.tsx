@@ -16,9 +16,9 @@ export interface StatusBadgeProps {
 /** Maps a schedule change kind to its semantic status badge tone from Figma "Elementy UI · Statusy". */
 export function changeKindToTone(kind?: ChangeKind): StatusTone {
   switch (kind) {
-    case 'odwolanie':
+    case 'cancellation':
       return 'danger';
-    case 'dodatkowe':
+    case 'extra':
       return 'info';
     default:
       return 'warning';
