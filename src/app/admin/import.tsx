@@ -105,10 +105,6 @@ export default function PlanImportScreen() {
       errorMessage: validation.error,
     });
     setReplaced(false);
-
-    setStep('checking');
-    timer.current = setTimeout(() => setStep('result'), CHECK_DELAY_MS);
-
     setConversionNote(null);
     setStoredRecord(null);
     setStructuredPlan(null);
@@ -277,7 +273,6 @@ export default function PlanImportScreen() {
           </View>
         ) : null}
 
-        {step === 'result' && ok ? (
         {step === 'result' && !hasError ? (
           <>
             <View style={styles.tiles}>
@@ -346,7 +341,6 @@ export default function PlanImportScreen() {
           </>
         ) : null}
 
-        {step === 'result' && !ok ? (
         {step === 'result' && hasError ? (
           <View style={[styles.box, { backgroundColor: theme.dangerSoft }]}>
             <Text style={[styles.boxTitle, { color: theme.danger }]}>Błąd weryfikacji pliku</Text>
@@ -360,13 +354,6 @@ export default function PlanImportScreen() {
 
       <View style={[styles.footer, { borderTopColor: theme.border }]}>
         <View style={[styles.shellWidth, styles.footerInner]}>
-          {step === 'pick' ? <Button label="Wybierz plik XLSX" onPress={pick} /> : null}
-          {step === 'checking' ? <Button label="Sprawdzanie pliku…" disabled /> : null}
-          {step === 'result' && ok && !replaced ? (
-            <Button label="Zastąp plan semestru" onPress={() => setReplaced(true)} />
-          ) : null}
-          {step === 'result' && ok && replaced ? <Button label="Wróć do panelu" variant="secondary" onPress={back} /> : null}
-          {step === 'result' && !ok ? <Button label="Wybierz inny plik" onPress={pick} /> : null}
           {step === 'pick' ? <Button label="Wybierz plik XLSX / XLS" onPress={pick} /> : null}
           {step === 'checking' ? <Button label="Sprawdzanie pliku…" disabled /> : null}
           {step === 'result' && !hasError && !replaced ? (
