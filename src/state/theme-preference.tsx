@@ -1,6 +1,8 @@
-import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
+import { parseThemePreference, THEME_STORAGE_KEY } from '@/data/preferences';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { loadStoredValue, saveStoredValue } from '@/services/preferences-storage';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 export type ResolvedColorScheme = 'light' | 'dark';
@@ -23,10 +25,29 @@ interface ThemePreferenceValue {
 
 const ThemePreferenceContext = createContext<ThemePreferenceValue | null>(null);
 
-/** Holds the user's manual appearance choice ("Jasny" / "Ciemny" / "Systemowy") from Settings. */
+/** Holds the user's manual appearance choice ("Jasny" / "Ciemny" / "Systemowy") from Settings, kept on the device. */
 export function ThemePreferenceProvider({ children }: { children: ReactNode }) {
-  const [preference, setPreference] = useState<ThemePreference>('system');
+  const [preference, setPreferenceState] = useState<ThemePreference>('system');
+  const chosenBeforeLoad = useRef(false);
   const systemScheme = useColorScheme();
+
+  useEffect(() => {
+    let active = true;
+    loadStoredValue(THEME_STORAGE_KEY).then((raw) => {
+      if (active && !chosenBeforeLoad.current) {
+        setPreferenceState(parseThemePreference(raw));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const setPreference = useCallback((next: ThemePreference) => {
+    chosenBeforeLoad.current = true;
+    setPreferenceState(next);
+    void saveStoredValue(THEME_STORAGE_KEY, next);
+  }, []);
   const resolvedScheme = resolveColorScheme(preference, systemScheme);
 
   const value = useMemo<ThemePreferenceValue>(
@@ -35,7 +56,7 @@ export function ThemePreferenceProvider({ children }: { children: ReactNode }) {
       setPreference,
       resolvedScheme,
     }),
-    [preference, resolvedScheme],
+    [preference, setPreference, resolvedScheme],
   );
 
   return <ThemePreferenceContext.Provider value={value}>{children}</ThemePreferenceContext.Provider>;
