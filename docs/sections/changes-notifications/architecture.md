@@ -7,6 +7,7 @@ When a lecturer changes a class, every affected user's plan updates and they are
 ## Current state (PoC on mock data)
 
 - Lecturer form `Zgłoś zmianę` with four kinds (`ChangeKind` = `room`, `time`, `cancellation`, `extra`) and two scopes (`occurrence`, `series`). `toNotice` in `src/data/change-form.ts` turns the form into a notice that updates the in-memory student plan.
+- Account settings (SCRUM-65): `src/components/settings-screen.tsx` is shared by every role, with the role variants in `src/data/settings.ts`; the notification switches and the reminder lead time live in `PreferencesProvider` (`src/state/preferences.tsx`) and are kept on the device through `src/services/preferences-storage*`. The reminders (C5) read the lead time from there.
 - Placeholder screens for room proposals, group message and notifications.
 - No backend, no push, no reminders.
 
