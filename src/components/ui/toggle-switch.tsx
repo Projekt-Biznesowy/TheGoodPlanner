@@ -17,6 +17,7 @@ export function ToggleSwitch({ value, onValueChange, accessibilityLabel }: Toggl
       accessibilityRole="switch"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ checked: value }}
+      aria-checked={value}
       onPress={() => onValueChange(!value)}
       hitSlop={8}
       style={[
