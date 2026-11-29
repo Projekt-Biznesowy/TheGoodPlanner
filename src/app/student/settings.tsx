@@ -1,13 +1,23 @@
-import { PocPlaceholderScreen } from '@/components/poc-placeholder-screen';
-import { AppearanceSection, SignOutRow } from '@/components/ui';
+import { StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-export default function SettingsScreen() {
+import { SettingsScreen } from '@/components/settings-screen';
+import { STUDENT_SETTINGS } from '@/data/settings';
+import { useTheme } from '@/hooks/use-theme';
+
+/** Student settings (Figma "Ustawienia"); the starosta sees the same screen. */
+export default function StudentSettingsScreen() {
+  const theme = useTheme();
+
   return (
-    <PocPlaceholderScreen
-      title="Ustawienia"
-      subtitle="Widok PoC — ustawienia konta, przypomnień o zajęciach oraz trybu offline.">
-      <AppearanceSection />
-      <SignOutRow />
-    </PocPlaceholderScreen>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
+      <SettingsScreen variant={STUDENT_SETTINGS} />
+    </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+  },
+});
