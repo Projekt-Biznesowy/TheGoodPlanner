@@ -2,6 +2,11 @@ export { AppearanceSection } from '@/components/ui/appearance-section';
 export { BackHeader } from '@/components/ui/back-header';
 export { Button, type ButtonVariant } from '@/components/ui/button';
 export { ClassCard, type ClassCardProps } from '@/components/ui/class-card';
+export {
+  EmptyState,
+  type EmptyStateProps,
+  type EmptyStateTone,
+} from '@/components/ui/empty-state';
 export { FilterChip, type FilterChipProps } from '@/components/ui/filter-chip';
 export { FormError } from '@/components/ui/form-error';
 export {
