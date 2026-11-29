@@ -31,6 +31,15 @@ import {
   resolveLoadingHint,
   resolveLoadingLabel,
 } from '@/components/ui/loading-state';
+import {
+  DEFAULT_OFFLINE_ICON,
+  DEFAULT_OFFLINE_MESSAGE,
+  DEFAULT_OFFLINE_TITLE,
+  formatOfflineTimestamp,
+  resolveOfflineBannerTokens,
+  resolveOfflineMessage,
+  resolveOfflineTitle,
+} from '@/components/ui/offline-banner';
 import { Colors } from '@/constants/theme';
 
 jest.mock('@/global.css', () => ({}));
@@ -213,5 +222,96 @@ describe('ErrorState helpers and exports', () => {
 
   test('exports ErrorState from the shared UI barrel', () => {
     expect(typeof UI.ErrorState).toBe('function');
+  });
+});
+
+describe('OfflineBanner helpers and exports', () => {
+  test('exposes Polish default offline title, message, and wifioff icon', () => {
+    expect(DEFAULT_OFFLINE_TITLE).toBe('Jesteś offline');
+    expect(DEFAULT_OFFLINE_MESSAGE).toBe('Pokazujemy zapisane dane z urządzenia.');
+    expect(DEFAULT_OFFLINE_ICON).toBe('wifioff');
+  });
+
+  test('resolveOfflineTitle falls back to Jesteś offline for missing or blank input and trims custom titles', () => {
+    expect(resolveOfflineTitle()).toBe('Jesteś offline');
+    expect(resolveOfflineTitle('')).toBe('Jesteś offline');
+    expect(resolveOfflineTitle('   ')).toBe('Jesteś offline');
+    expect(resolveOfflineTitle('  Brak połączenia  ')).toBe('Brak połączenia');
+  });
+
+  test('formatOfflineTimestamp formats Date instances into Polish D.MM, H:MM format', () => {
+    expect(formatOfflineTimestamp(new Date(2026, 10, 13, 8, 2))).toBe('13.11, 8:02');
+    expect(formatOfflineTimestamp(new Date(2026, 2, 5, 0, 5))).toBe('5.03, 0:05');
+    expect(formatOfflineTimestamp(new Date(2026, 0, 20, 16, 45))).toBe('20.01, 16:45');
+  });
+
+  test('formatOfflineTimestamp formats valid timestamp strings into Polish D.MM, H:MM format', () => {
+    expect(formatOfflineTimestamp('2026-11-13T08:02:00')).toBe('13.11, 8:02');
+    expect(formatOfflineTimestamp('  2026-11-13T08:02:00  ')).toBe('13.11, 8:02');
+
+    const utcTimestamp = '2026-11-13T07:02:00Z';
+    const localDate = new Date(utcTimestamp);
+    const expected = `${localDate.getDate()}.${String(localDate.getMonth() + 1).padStart(2, '0')}, ${localDate.getHours()}:${String(localDate.getMinutes()).padStart(2, '0')}`;
+    expect(formatOfflineTimestamp(utcTimestamp)).toBe(expected);
+  });
+
+  test('formatOfflineTimestamp returns undefined for missing, blank, or invalid timestamps', () => {
+    expect(formatOfflineTimestamp()).toBeUndefined();
+    expect(formatOfflineTimestamp(null)).toBeUndefined();
+    expect(formatOfflineTimestamp('')).toBeUndefined();
+    expect(formatOfflineTimestamp('   ')).toBeUndefined();
+    expect(formatOfflineTimestamp('not-a-date')).toBeUndefined();
+    expect(formatOfflineTimestamp(new Date(Number.NaN))).toBeUndefined();
+  });
+
+  test('resolveOfflineMessage prefers custom message, formats storedAt timestamp, and falls back safely', () => {
+    const storedAt = new Date(2026, 10, 13, 8, 2);
+
+    expect(
+      resolveOfflineMessage({
+        message: '  Wysyłanie zgłoszeń wymaga dostępu do internetu.  ',
+        storedAt,
+      }),
+    ).toBe('Wysyłanie zgłoszeń wymaga dostępu do internetu.');
+
+    expect(resolveOfflineMessage({ message: '   ', storedAt })).toBe(
+      'Pokazujemy zapisane dane z 13.11, 8:02.',
+    );
+    expect(resolveOfflineMessage({ storedAt })).toBe(
+      'Pokazujemy zapisane dane z 13.11, 8:02.',
+    );
+
+    const fallbackCases = [
+      resolveOfflineMessage({}),
+      resolveOfflineMessage({ storedAt: null }),
+      resolveOfflineMessage({ storedAt: 'invalid-date' }),
+      resolveOfflineMessage({ storedAt: new Date(Number.NaN) }),
+    ];
+
+    for (const message of fallbackCases) {
+      expect(message).toBe('Pokazujemy zapisane dane z urządzenia.');
+      expect(message).not.toContain('NaN');
+      expect(message).not.toContain('Invalid');
+    }
+  });
+
+  test('resolveOfflineBannerTokens maps warning and text tokens present in light and dark themes', () => {
+    const tokens = resolveOfflineBannerTokens();
+    expect(tokens).toEqual({
+      containerBg: 'warningSoft',
+      iconFg: 'warning',
+      titleColor: 'warning',
+      messageColor: 'text',
+    });
+
+    const keys = [tokens.containerBg, tokens.iconFg, tokens.titleColor, tokens.messageColor];
+    for (const key of keys) {
+      expect(Colors.light[key]).toBeTruthy();
+      expect(Colors.dark[key]).toBeTruthy();
+    }
+  });
+
+  test('exports OfflineBanner from the shared UI barrel', () => {
+    expect(typeof UI.OfflineBanner).toBe('function');
   });
 });

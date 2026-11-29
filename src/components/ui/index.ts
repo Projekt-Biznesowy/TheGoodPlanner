@@ -19,6 +19,10 @@ export {
   type LoadingStateProps,
   type LoadingStateVariant,
 } from '@/components/ui/loading-state';
+export {
+  OfflineBanner,
+  type OfflineBannerProps,
+} from '@/components/ui/offline-banner';
 export { ScreenHeader, type ScreenHeaderProps } from '@/components/ui/screen-header';
 export { SegmentedControl, type SegmentedControlProps, type SegmentedOption } from '@/components/ui/segmented-control';
 export { SelectField, type SelectOption } from '@/components/ui/select-field';

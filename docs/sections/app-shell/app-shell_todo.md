@@ -4,7 +4,7 @@ Epic: SCRUM-58 Role screens: every app screen working on mock data (ROADMAP F4; 
 Sources: SCRUM-59, SCRUM-58, SCRUM-34; ROADMAP F1–F4, J1; `docs/sections/app-shell/AGENTS.md` and `docs/sections/app-shell/architecture.md`; Figma prototype (`2psznqm4DbjKt1JHQhzV0C`, row "Stany": frames `6:2861`, `6:2994`, `6:3065`, `6:3260`, `6:3458`, `6:3523`, `6:3658`, `6:3706`, and page "Elementy UI" `21:2`).
 
 ## Current state
-Ticket in progress: SCRUM-59 · Branch: feat/SCRUM-59-state-components-network-status · Next step: SCRUM-59.5
+Ticket in progress: SCRUM-59 · Branch: feat/SCRUM-59-state-components-network-status · Next step: SCRUM-59.6
 
 ## Steps
 
@@ -29,7 +29,7 @@ All required color tokens (`skeleton`, `warning`, `warningSoft`, `danger`, `dang
   - Files: `src/components/ui/error-state.tsx`, `src/components/ui/index.ts`, `src/components/ui/__tests__/state-components.test.ts`
   - Done when: `ErrorState` is exported from `@/components/ui`, supports both the inline/banner layout from "Stan · Błąd odświeżania planu" (`6:3260`: `dangerSoft` container, `alert` icon, `danger` title, `text` body, outlined `danger` retry button) and the centered full-screen layout (`6:2994` structure with primary retry `Button`), defaults the retry label to `"Spróbuj ponownie"`, runs `onRetry` when tapped (ignoring duplicate taps while `retrying` is true), sets `accessibilityRole="alert"`, matches light and dark mode, and its tests plus `theme.test.ts` pass.
   - Depends on: none
-- [ ] SCRUM-59.5 `OfflineBanner` component with stored-data timestamp
+- [x] SCRUM-59.5 `OfflineBanner` component with stored-data timestamp
   - Files: `src/components/ui/offline-banner.tsx`, `src/components/ui/index.ts`, `src/components/ui/__tests__/state-components.test.ts`
   - Done when: `OfflineBanner` is exported from `@/components/ui`, matches Figma "Stan · Offline, plan z telefonu" (`6:3065`) and "Stan · Prowadzący offline" (`6:3458`) (`warningSoft` box, `wifioff` icon, bold `"Jesteś offline"` title in `warning`, body text), formats `storedAt` (`Date | string`) into Polish `D.MM, H:MM` (e.g. `13.11, 8:02`) via a tested pure helper while also accepting custom `message` copy for online-only forms, handles missing or invalid timestamps gracefully, works in light and dark mode, and its tests plus `theme.test.ts` pass.
   - Depends on: none
@@ -74,4 +74,9 @@ No Jira ticket yet.
 ### 2026-11-29 · SCRUM-59.4
 - Done: added `ErrorState` (`src/components/ui/error-state.tsx`) supporting both `'banner'` (inline `dangerSoft` alert box with `alert` icon, `danger` title, `text` description, and outlined `danger` retry button matching `6:3260`) and `'screen'` (centered `6:2994` layout with primary `Button`), defaulting retry label to `"Spróbuj ponownie"`, ignoring duplicate taps while `retrying` is `true`, setting `accessibilityRole="alert"`, and using `theme.ts` tokens only; exported `ErrorState`, `ErrorStateProps`, and `ErrorStateVariant` from `src/components/ui/index.ts`; appended 7 unit tests in `src/components/ui/__tests__/state-components.test.ts`; verified `npx expo lint`, `npx tsc --noEmit`, and `npm test` (22 suites, 207 tests, including `theme.test.ts`).
 - Next conversation needs to know: proceed with `SCRUM-59.5` (`OfflineBanner` in `src/components/ui/offline-banner.tsx`) and append its unit tests to `src/components/ui/__tests__/state-components.test.ts`.
+- Fragile / not covered: manual visual verification in light and dark mode on mobile and desktop widths remains pending until `SCRUM-59.6`.
+
+### 2026-11-29 · SCRUM-59.5
+- Done: added `OfflineBanner` (`src/components/ui/offline-banner.tsx`) matching Figma frames `6:3065` and `6:3458` (`warningSoft` container, `wifioff` icon, bold `"Jesteś offline"` title in `warning`, body text in `text`), with pure helpers `resolveOfflineTitle`, `formatOfflineTimestamp` (`D.MM, H:MM`), `resolveOfflineMessage` (supporting custom `message`, `storedAt`, and safe fallback for missing/invalid timestamps), and `resolveOfflineBannerTokens` using `theme.ts` tokens only; exported `OfflineBanner` and `OfflineBannerProps` from `src/components/ui/index.ts`; appended 8 unit tests in `src/components/ui/__tests__/state-components.test.ts`; verified `npx expo lint`, `npx tsc --noEmit`, and `npm test` (22 suites, 215 tests, including `theme.test.ts`).
+- Next conversation needs to know: proceed with `SCRUM-59.6` (final test review/coverage check across all four state components + `useNetworkStatus`, manual light/dark visual check on mobile and desktop widths, and updating `docs/sections/app-shell/architecture.md`).
 - Fragile / not covered: manual visual verification in light and dark mode on mobile and desktop widths remains pending until `SCRUM-59.6`.
