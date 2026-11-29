@@ -1,36 +1,8 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 import type { Pool } from 'pg';
-import { loadConfig } from '../src/config.ts';
-import { createPool } from '../src/db.ts';
 import { runMigrations } from '../scripts/migrate.ts';
-
-const env = {
-  PGHOST: process.env.PGHOST ?? '127.0.0.1',
-  PGPORT: process.env.PGPORT ?? '54330',
-  PGUSER: process.env.PGUSER ?? 'planner',
-  PGPASSWORD: process.env.PGPASSWORD ?? 'planner-dev-only',
-  PGDATABASE: 'postgres',
-};
-
-async function createThrowawayDatabase(t: { after: (fn: () => Promise<void>) => void }): Promise<Pool> {
-  const admin = createPool(loadConfig(env).db);
-  const name = `planner_test_${randomBytes(6).toString('hex')}`;
-  try {
-    await admin.query(`CREATE DATABASE ${name}`);
-  } catch (error) {
-    await admin.end();
-    throw error;
-  }
-  const pool = createPool({ ...loadConfig(env).db, database: name });
-  t.after(async () => {
-    await pool.end();
-    await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);
-    await admin.end();
-  });
-  return pool;
-}
+import { createThrowawayDatabase } from './support/test-db.ts';
 
 async function rejects(pool: Pool, sql: string, params: unknown[], code: string) {
   await assert.rejects(pool.query(sql, params), (e: { code?: string }) => e.code === code);

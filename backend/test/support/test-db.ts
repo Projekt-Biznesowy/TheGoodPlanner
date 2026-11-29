@@ -24,9 +24,14 @@ export async function createThrowawayDatabase(t: Cleanup): Promise<Pool> {
     throw error;
   }
   const pool = createPool({ ...loadConfig(env).db, database: name });
+  const disconnected: Promise<void>[] = [];
+  pool.on('connect', (client) => {
+    disconnected.push(new Promise((resolve) => client.once('end', () => resolve())));
+  });
   t.after(async () => {
     try {
       await pool.end();
+      await Promise.all(disconnected);
     } finally {
       try {
         await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);
