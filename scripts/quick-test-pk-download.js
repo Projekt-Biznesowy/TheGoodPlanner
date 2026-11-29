@@ -5,6 +5,7 @@
  * SCRUM-39 result written here — see console output.
  */
 
+const { Buffer } = require('buffer');
 const https = require('https');
 const http = require('http');
 const path = require('path');
@@ -85,7 +86,7 @@ function isExcelContentType(ct) {
 }
 
 async function testUrl(entry) {
-  const { label, url, expectDirectFile } = entry;
+  const { label, url } = entry;
   console.log(`\n${'─'.repeat(60)}`);
   console.log(`[${label}]`);
   console.log(`URL: ${url}`);

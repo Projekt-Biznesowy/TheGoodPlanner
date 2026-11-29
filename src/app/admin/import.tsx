@@ -62,6 +62,7 @@ export default function PlanImportScreen() {
   const changeFile = () => {
     stopCheck();
     setStep('pick');
+
     setStoredRecord(null);
     setStructuredPlan(null);
     setConversionNote(null);

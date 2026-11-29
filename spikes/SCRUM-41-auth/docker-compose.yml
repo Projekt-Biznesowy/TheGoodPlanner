@@ -1,0 +1,15 @@
+# Local development only. Spike credentials, never reuse.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: auth_spike
+      POSTGRES_USER: ${POSTGRES_USER:-spike}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-spike-only-pw}
+    ports:
+      - "54329:5432"
+    volumes:
+      - auth_spike_data:/var/lib/postgresql/data
+
+volumes:
+  auth_spike_data:

@@ -72,6 +72,8 @@ describe('theme tokens', () => {
     expect(Colors.dark.surface).toBe('#131C2C');
     expect(Colors.dark.primary).toBe('#8DB8EC');
     expect(Colors.dark.heroCard).toBe('#0F2547');
+    expect(Colors.light.unreadSurface).toBe('#F7FAFE');
+    expect(Colors.dark.unreadSurface).toBe('#16233A');
   });
 
   test('every class kind resolves to valid light and dark theme tokens', () => {

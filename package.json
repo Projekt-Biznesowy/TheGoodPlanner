@@ -54,13 +54,8 @@
   "private": true,
   "jest": {
     "preset": "jest-expo",
-    "testPathIgnorePatterns": [
-      "/node_modules/",
-      "<rootDir>/backend/"
-    ],
-    "modulePathIgnorePatterns": [
-      "<rootDir>/backend/"
-    ]
+    "testPathIgnorePatterns": ["/node_modules/", "/spikes/", "/backend/"],
+    "modulePathIgnorePatterns": ["/spikes/", "/backend/"]
   },
   "allowScripts": {
     "@parcel/watcher": false
