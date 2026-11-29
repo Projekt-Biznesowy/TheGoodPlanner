@@ -4,7 +4,7 @@ Epic: SCRUM-58 Role screens: every app screen working on mock data (ROADMAP F4; 
 Sources: SCRUM-59, SCRUM-58, SCRUM-34; ROADMAP F1–F4, J1; `docs/sections/app-shell/AGENTS.md` and `docs/sections/app-shell/architecture.md`; Figma prototype (`2psznqm4DbjKt1JHQhzV0C`, row "Stany": frames `6:2861`, `6:2994`, `6:3065`, `6:3260`, `6:3458`, `6:3523`, `6:3658`, `6:3706`, and page "Elementy UI" `21:2`).
 
 ## Current state
-Ticket in progress: SCRUM-59 · Branch: feat/SCRUM-59-state-components-network-status · Next step: SCRUM-59.2
+Ticket in progress: SCRUM-59 · Branch: feat/SCRUM-59-state-components-network-status · Next step: SCRUM-59.3
 
 ## Steps
 
@@ -17,7 +17,7 @@ All required color tokens (`skeleton`, `warning`, `warningSoft`, `danger`, `dang
   - Files: `package.json`, `package-lock.json`, `src/hooks/use-network-status.ts`, `src/hooks/use-network-status.web.ts` (only if `expo-network` requires an SSR-safe web wrapper for `web.output: "server"`), `src/hooks/__tests__/use-network-status.test.ts`
   - Done when: `expo-network` is installed with `npx expo install expo-network` after checking Expo SDK 58 docs; `useNetworkStatus()` returns `{ isOffline, isConnected, isInternetReachable }` without flashing offline while the initial reading is `undefined`; pure helper tests cover online, disconnected (`isConnected === false`), unreachable (`isInternetReachable === false`) and unresolved initial states; toggling offline/online in browser DevTools and in airplane mode on a phone toggles `isOffline` immediately; root checks pass.
   - Depends on: none
-- [ ] SCRUM-59.2 `LoadingState` skeleton component
+- [x] SCRUM-59.2 `LoadingState` skeleton component
   - Files: `src/components/ui/loading-state.tsx`, `src/components/ui/index.ts`, `src/components/ui/__tests__/state-components.test.ts`
   - Done when: `LoadingState` is exported from `@/components/ui`, matches Figma "Stan · Plan się pobiera" (`6:2861`) in light and dark mode using only `theme.ts` tokens (`skeleton`, `surface`, `border`, `textSecondary`, `primary`), supports a Polish status label (default `"Ładowanie…"`), configurable row `count` (default `4`), layout variant (`'schedule'` timeline rows with time column vs `'cards'` without time column) and optional footer `hint`, uses accessible progress semantics, and its pure helper tests plus `theme.test.ts` pass.
   - Depends on: none
@@ -60,3 +60,8 @@ No Jira ticket yet.
 - Done: installed `expo-network` (`~58.0.6`) with `npx expo install expo-network`; verified `build/Network.js` and `build/ExpoNetwork.web.js` are SSR-safe for `web.output: "server"` and subscribe to `window` `online`/`offline` events (no `use-network-status.web.ts` needed); added `src/hooks/use-network-status.ts` (`useNetworkStatus`, `deriveNetworkStatus`, `NetworkStateSnapshot`, `NetworkStatus`) and 6 unit tests in `src/hooks/__tests__/use-network-status.test.ts`; verified `npx expo lint`, `npx tsc --noEmit`, and `npm test` (21 suites, 188 tests).
 - Next conversation needs to know: proceed with `SCRUM-59.2` (`LoadingState` in `src/components/ui/loading-state.tsx`). `useNetworkStatus()` returns `{ isOffline, isConnected, isInternetReachable }` and treats `undefined`/`null` readings as not offline so initial mount does not flash `OfflineBanner`.
 - Fragile / not covered: manual live toggle check in browser DevTools (Offline/Online) and airplane mode on a phone is still pending until a screen wires `useNetworkStatus` together with `OfflineBanner` (out of scope for SCRUM-59; tracked in SCRUM-59.6 / screen tickets).
+
+### 2026-11-29 · SCRUM-59.2
+- Done: added `LoadingState` (`src/components/ui/loading-state.tsx`) with `'schedule'` (timeline with time column matching `ClassCard`) and `'cards'` variants, Polish default label (`"Ładowanie…"`), configurable clamped `count` (default `4`, range `1..8`), optional `hint`, accessible progressbar semantics, and `theme.ts` tokens only; exported `LoadingState`, `LoadingStateProps`, and `LoadingStateVariant` from `src/components/ui/index.ts`; added 6 unit tests in `src/components/ui/__tests__/state-components.test.ts`; verified `npx expo lint`, `npx tsc --noEmit`, and `npm test` (22 suites, 194 tests, including `theme.test.ts`).
+- Next conversation needs to know: proceed with `SCRUM-59.3` (`EmptyState` in `src/components/ui/empty-state.tsx`) and append its unit tests to `src/components/ui/__tests__/state-components.test.ts`.
+- Fragile / not covered: manual visual check in light and dark mode on mobile and desktop widths is still pending until `SCRUM-59.6`; Figma MCP hit the Starter plan rate limit, so `LoadingState` geometry was aligned with `ClassCard` and the bootstrap notes for frame `6:2861`.
