@@ -1,21 +1,20 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon, type IconName } from '@/components/icon';
-import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { font, Radius, Spacing, type ThemeColor, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 export type ErrorStateVariant = 'banner' | 'screen';
 
-export interface ErrorStateVariantTokens {
-  containerBg?: ThemeColor;
-  iconBg?: ThemeColor;
+export interface ErrorBannerTokens {
+  containerBg: ThemeColor;
   iconFg: ThemeColor;
   titleColor: ThemeColor;
   descriptionColor: ThemeColor;
   retryBg: ThemeColor;
   retryFg: ThemeColor;
-  retryBorder?: ThemeColor;
+  retryBorder: ThemeColor;
 }
 
 export interface ErrorStateProps {
@@ -33,24 +32,14 @@ export const DEFAULT_ERROR_TITLE = 'Nie udało się załadować danych';
 export const DEFAULT_ERROR_RETRY_LABEL = 'Spróbuj ponownie';
 export const DEFAULT_ERROR_ICON: IconName = 'alert';
 
-export const ERROR_STATE_VARIANT_TOKENS: Record<ErrorStateVariant, ErrorStateVariantTokens> = {
-  banner: {
-    containerBg: 'dangerSoft',
-    iconFg: 'danger',
-    titleColor: 'danger',
-    descriptionColor: 'text',
-    retryBg: 'surface',
-    retryFg: 'danger',
-    retryBorder: 'danger',
-  },
-  screen: {
-    iconBg: 'dangerSoft',
-    iconFg: 'danger',
-    titleColor: 'text',
-    descriptionColor: 'textSecondary',
-    retryBg: 'primary',
-    retryFg: 'primaryText',
-  },
+export const ERROR_BANNER_TOKENS: ErrorBannerTokens = {
+  containerBg: 'dangerSoft',
+  iconFg: 'danger',
+  titleColor: 'danger',
+  descriptionColor: 'text',
+  retryBg: 'surface',
+  retryFg: 'danger',
+  retryBorder: 'danger',
 };
 
 /** Resolves a trimmed error title or falls back to the default Polish copy. */
@@ -87,11 +76,9 @@ export function createRetryPressHandler(
   };
 }
 
-/** Resolves theme token keys for an `ErrorState` variant. */
-export function resolveErrorStateTokens(
-  variant: ErrorStateVariant = 'banner',
-): ErrorStateVariantTokens {
-  return ERROR_STATE_VARIANT_TOKENS[variant];
+/** Resolves theme token keys for the inline `ErrorState` banner. */
+export function resolveErrorBannerTokens(): ErrorBannerTokens {
+  return ERROR_BANNER_TOKENS;
 }
 
 /** Shared error state supporting inline banner (`6:3260`) and centered screen (`6:2994`) layouts. */
@@ -106,7 +93,6 @@ export function ErrorState({
   hint,
 }: ErrorStateProps) {
   const theme = useTheme();
-  const tokens = resolveErrorStateTokens(variant);
   const resolvedTitle = resolveErrorTitle(title);
   const resolvedDescription = resolveErrorText(description);
   const resolvedHint = resolveErrorText(hint);
@@ -115,62 +101,29 @@ export function ErrorState({
 
   if (variant === 'screen') {
     return (
-      <View
-        accessibilityRole="alert"
-        accessibilityLiveRegion="assertive"
-        style={styles.screenContainer}>
-        <View
-          accessible={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          aria-hidden
-          style={[styles.iconCircle, { backgroundColor: theme[tokens.iconBg ?? 'dangerSoft'] }]}>
-          <Icon name={icon} size={28} color={theme[tokens.iconFg]} />
-        </View>
-
-        <Text style={[styles.screenTitle, { color: theme[tokens.titleColor] }]}>
-          {resolvedTitle}
-        </Text>
-
-        {resolvedDescription ? (
-          <Text
-            style={[
-              Type.body,
-              styles.screenDescription,
-              { color: theme[tokens.descriptionColor] },
-            ]}>
-            {resolvedDescription}
-          </Text>
-        ) : null}
-
-        {retryHandler ? (
-          <View style={styles.screenActionWrap}>
-            <Button
-              label={resolvedRetryLabel}
-              onPress={retryHandler}
-              variant="primary"
-              loading={retrying}
-            />
-          </View>
-        ) : null}
-
-        {resolvedHint ? (
-          <Text style={[Type.caption, styles.screenHint, { color: theme.textSecondary }]}>
-            {resolvedHint}
-          </Text>
-        ) : null}
+      <View accessibilityRole="alert" accessibilityLiveRegion="assertive">
+        <EmptyState
+          title={resolvedTitle}
+          description={resolvedDescription}
+          icon={icon}
+          tone="danger"
+          actionLabel={retryHandler ? resolvedRetryLabel : undefined}
+          onAction={retryHandler}
+          actionVariant="primary"
+          actionLoading={retrying}
+          hint={resolvedHint}
+        />
       </View>
     );
   }
+
+  const tokens = resolveErrorBannerTokens();
 
   return (
     <View
       accessibilityRole="alert"
       accessibilityLiveRegion="assertive"
-      style={[
-        styles.bannerContainer,
-        { backgroundColor: theme[tokens.containerBg ?? 'dangerSoft'] },
-      ]}>
+      style={[styles.bannerContainer, { backgroundColor: theme[tokens.containerBg] }]}>
       <View style={styles.bannerRow}>
         <View
           accessible={false}
@@ -207,7 +160,7 @@ export function ErrorState({
                 styles.bannerRetryButton,
                 {
                   backgroundColor: theme[tokens.retryBg],
-                  borderColor: theme[tokens.retryBorder ?? 'danger'],
+                  borderColor: theme[tokens.retryBorder],
                 },
                 (pressed || retrying) && styles.pressed,
               ]}>
@@ -224,43 +177,6 @@ export function ErrorState({
 }
 
 const styles = StyleSheet.create({
-  screenContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-    width: '100%',
-    maxWidth: 360,
-    paddingVertical: Spacing.five,
-    paddingHorizontal: Spacing.xl,
-    gap: Spacing.md,
-  },
-  iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: Radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.xs,
-  },
-  screenTitle: {
-    fontSize: 20,
-    lineHeight: 26,
-    ...font(800),
-    textAlign: 'center',
-  },
-  screenDescription: {
-    lineHeight: 21,
-    textAlign: 'center',
-  },
-  screenActionWrap: {
-    alignSelf: 'stretch',
-    marginTop: Spacing.sm,
-  },
-  screenHint: {
-    textAlign: 'center',
-    lineHeight: 18,
-    marginTop: Spacing.xs,
-  },
   bannerContainer: {
     borderRadius: Radius.lg,
     paddingVertical: 14,

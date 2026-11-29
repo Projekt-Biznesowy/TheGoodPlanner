@@ -38,5 +38,5 @@ theme.ts (tokens)  →  ui/ primitives  →  shell components  →  screens in s
 ## Decisions
 
 - Theme tokens copied from Figma rather than a UI library, so the app matches the prototype exactly and has no extra dependency (SCRUM-37).
-- `useNetworkStatus` uses `expo-network`'s `useNetworkState()` directly without a `.web.ts` sibling (verified SSR-safe for `web.output: "server"` and backed by `window` `online`/`offline` events on web), and keeps unresolved initial readings (`undefined`/`null`) as `isOffline: false` to avoid mounting flash (SCRUM-59).
+- `useNetworkStatus` uses `expo-network`'s `useNetworkState()` directly without a `.web.ts` sibling (verified SSR-safe for `web.output: "server"` and backed by `window` `online`/`offline` events on web), and keeps unresolved initial readings (`undefined`/`null`) as `isOffline: false` to avoid mounting flash (SCRUM-59). On web, `ExpoNetwork.web.ts` relies exclusively on `navigator.onLine` (detects DevTools Offline and full network loss, but not dead Wi-Fi with an active local link), so API integration (C4) must still rely on request timeouts and `ErrorState`.
 - The four state primitives (`LoadingState`, `EmptyState`, `ErrorState`, `OfflineBanner`) stay pure and prop-driven so any section can reuse them without coupling to services or state providers (SCRUM-59).

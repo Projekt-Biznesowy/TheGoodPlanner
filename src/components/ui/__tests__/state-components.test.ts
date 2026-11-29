@@ -9,6 +9,7 @@ import {
   DEFAULT_EMPTY_ICON,
   DEFAULT_EMPTY_TITLE,
   EmptyState,
+  type EmptyStateProps,
   type EmptyStateTone,
   resolveEmptyAction,
   resolveEmptyStateTone,
@@ -21,9 +22,8 @@ import {
   DEFAULT_ERROR_RETRY_LABEL,
   DEFAULT_ERROR_TITLE,
   ErrorState,
-  type ErrorStateVariant,
+  resolveErrorBannerTokens,
   resolveErrorRetryLabel,
-  resolveErrorStateTokens,
   resolveErrorText,
   resolveErrorTitle,
 } from '@/components/ui/error-state';
@@ -291,27 +291,31 @@ describe('ErrorState helpers and exports', () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  test('resolveErrorStateTokens defaults to banner and maps every variant token in light and dark themes', () => {
-    expect(resolveErrorStateTokens()).toEqual(resolveErrorStateTokens('banner'));
+  test('resolveErrorBannerTokens maps every banner token in light and dark themes', () => {
+    const tokens = resolveErrorBannerTokens();
+    expect(tokens).toEqual({
+      containerBg: 'dangerSoft',
+      iconFg: 'danger',
+      titleColor: 'danger',
+      descriptionColor: 'text',
+      retryBg: 'surface',
+      retryFg: 'danger',
+      retryBorder: 'danger',
+    });
 
-    const variants: ErrorStateVariant[] = ['banner', 'screen'];
-    for (const variant of variants) {
-      const tokens = resolveErrorStateTokens(variant);
-      const tokenKeys = [
-        tokens.containerBg,
-        tokens.iconBg,
-        tokens.iconFg,
-        tokens.titleColor,
-        tokens.descriptionColor,
-        tokens.retryBg,
-        tokens.retryFg,
-        tokens.retryBorder,
-      ].filter((key): key is NonNullable<typeof key> => key !== undefined);
+    const tokenKeys = [
+      tokens.containerBg,
+      tokens.iconFg,
+      tokens.titleColor,
+      tokens.descriptionColor,
+      tokens.retryBg,
+      tokens.retryFg,
+      tokens.retryBorder,
+    ];
 
-      for (const key of tokenKeys) {
-        expect(Colors.light[key]).toBeTruthy();
-        expect(Colors.dark[key]).toBeTruthy();
-      }
+    for (const key of tokenKeys) {
+      expect(Colors.light[key]).toBeTruthy();
+      expect(Colors.dark[key]).toBeTruthy();
     }
   });
 
@@ -451,6 +455,9 @@ describe('State component exports and element trees', () => {
         );
       });
       expect(cards).toHaveLength(4);
+      for (const card of cards) {
+        expect(flattenStyle(card.props.style)).toMatchObject({ flex: 1, minWidth: 0 });
+      }
 
       const skeletonBars = findElements(
         tree,
@@ -460,7 +467,7 @@ describe('State component exports and element trees', () => {
     }
   });
 
-  test('LoadingState supports cards variant, custom label, custom count, and omits blank hint', () => {
+  test('LoadingState supports cards variant without flex 1, custom label, custom count, and omits blank hint', () => {
     const tree = LoadingState({
       label: '  Pobieranie powiadomień…  ',
       count: 2,
@@ -476,6 +483,9 @@ describe('State component exports and element trees', () => {
       (el) => el.type === View && flattenStyle(el.props.style).backgroundColor === Colors.light.surface,
     );
     expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(flattenStyle(card.props.style).flex).toBeUndefined();
+    }
 
     const skeletonBars = findElements(
       tree,
@@ -605,7 +615,7 @@ describe('State component exports and element trees', () => {
     expect(findElements(staticTree, (el) => el.type === Pressable)).toHaveLength(0);
   });
 
-  test('ErrorState screen variant uses centered layout and primary Button in light and dark mode', () => {
+  test('ErrorState screen variant delegates centered danger layout to EmptyState in light and dark mode', () => {
     for (const scheme of ['light', 'dark'] as const) {
       mockScheme = scheme;
       const onRetry = jest.fn();
@@ -617,24 +627,39 @@ describe('State component exports and element trees', () => {
       }) as ReactElement<Record<string, unknown>>;
 
       expect(tree.props.accessibilityRole).toBe('alert');
+      expect(tree.props.accessibilityLiveRegion).toBe('assertive');
+
+      const emptyElements = findElements(tree, (el) => el.type === EmptyState);
+      expect(emptyElements).toHaveLength(1);
+      expect(emptyElements[0].props).toMatchObject({
+        title: 'Nie udało się załadować danych',
+        description: 'Nie udało się pobrać planu zajęć.',
+        icon: 'alert',
+        tone: 'danger',
+        actionLabel: 'Spróbuj ponownie',
+        actionVariant: 'primary',
+        actionLoading: false,
+      });
+
+      const emptyTree = EmptyState(emptyElements[0].props as EmptyStateProps);
 
       const iconCircles = findElements(
-        tree,
+        emptyTree,
         (el) =>
           el.type === View &&
           flattenStyle(el.props.style).backgroundColor === Colors[scheme].dangerSoft,
       );
       expect(iconCircles).toHaveLength(1);
 
-      const icons = findElements(tree, (el) => el.type === Icon);
+      const icons = findElements(emptyTree, (el) => el.type === Icon);
       expect(icons[0].props.name).toBe('alert');
       expect(icons[0].props.color).toBe(Colors[scheme].danger);
 
-      const texts = findElements(tree, (el) => el.type === Text);
+      const texts = findElements(emptyTree, (el) => el.type === Text);
       expect(flattenStyle(texts[0].props.style).color).toBe(Colors[scheme].text);
       expect(flattenStyle(texts[1].props.style).color).toBe(Colors[scheme].textSecondary);
 
-      const buttons = findElements(tree, (el) => el.type === Button);
+      const buttons = findElements(emptyTree, (el) => el.type === Button);
       expect(buttons).toHaveLength(1);
       expect(buttons[0].props.label).toBe('Spróbuj ponownie');
       expect(buttons[0].props.variant).toBe('primary');
@@ -646,10 +671,20 @@ describe('State component exports and element trees', () => {
 
     const busyOnRetry = jest.fn();
     const busyTree = ErrorState({ variant: 'screen', onRetry: busyOnRetry, retrying: true });
-    const busyButtons = findElements(busyTree, (el) => el.type === Button);
+    const busyEmpty = findElements(busyTree, (el) => el.type === EmptyState);
+    expect(busyEmpty[0].props.actionLoading).toBe(true);
+    const busyEmptyTree = EmptyState(busyEmpty[0].props as EmptyStateProps);
+    const busyButtons = findElements(busyEmptyTree, (el) => el.type === Button);
     expect(busyButtons[0].props.loading).toBe(true);
     (busyButtons[0].props.onPress as () => void)();
     expect(busyOnRetry).not.toHaveBeenCalled();
+
+    const staticTree = ErrorState({ variant: 'screen', title: 'Błąd serwera' });
+    const staticEmpty = findElements(staticTree, (el) => el.type === EmptyState);
+    expect(staticEmpty[0].props.actionLabel).toBeUndefined();
+    expect(staticEmpty[0].props.onAction).toBeUndefined();
+    const staticEmptyTree = EmptyState(staticEmpty[0].props as EmptyStateProps);
+    expect(findElements(staticEmptyTree, (el) => el.type === Button)).toHaveLength(0);
   });
 
   test('OfflineBanner renders warning styling, formatted timestamp, and custom copy in light and dark mode', () => {

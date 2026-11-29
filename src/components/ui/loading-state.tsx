@@ -101,7 +101,12 @@ export function LoadingState({
                 <View style={[styles.timeStartBar, { backgroundColor: theme.skeleton }]} />
                 <View style={[styles.timeEndBar, { backgroundColor: theme.skeleton }]} />
               </View>
-              <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+              <View
+                style={[
+                  styles.card,
+                  styles.scheduleCard,
+                  { backgroundColor: theme.surface, borderColor: theme.border },
+                ]}>
                 <View style={styles.cardHeader}>
                   <View style={[styles.badgeBar, { backgroundColor: theme.skeleton }]} />
                   <View style={styles.titleTrack}>
@@ -183,12 +188,14 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xs,
   },
   card: {
-    flex: 1,
-    minWidth: 0,
     borderRadius: Radius.xl,
     borderWidth: 1,
     padding: 14,
     gap: Spacing.sm,
+  },
+  scheduleCard: {
+    flex: 1,
+    minWidth: 0,
   },
   cardHeader: {
     flexDirection: 'row',
