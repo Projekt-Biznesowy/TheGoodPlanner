@@ -1,0 +1,57 @@
+# app-shell todo
+
+Epic: SCRUM-58 Role screens: every app screen working on mock data (ROADMAP F4; builds on SCRUM-34 App skeleton and proof of concept) · Created 2026-11-29 by the bootstrap conversation.
+Sources: SCRUM-59, SCRUM-58, SCRUM-34; ROADMAP F1–F4, J1; `docs/sections/app-shell/AGENTS.md` and `docs/sections/app-shell/architecture.md`; Figma prototype (`2psznqm4DbjKt1JHQhzV0C`, row "Stany": frames `6:2861`, `6:2994`, `6:3065`, `6:3260`, `6:3458`, `6:3523`, `6:3658`, `6:3706`, and page "Elementy UI" `21:2`).
+
+## Current state
+Ticket in progress: SCRUM-59 · Branch: feat/SCRUM-59-state-components-network-status · Next step: SCRUM-59.1
+
+## Steps
+
+### SCRUM-59 State components and network status for all screens
+Shared state primitives in `src/components/ui/` and a network status hook based on an Expo module (`expo-network`), so every screen ticket under SCRUM-58 imports its empty, loading, error and offline views from `@/components/ui`. Individual screen integrations are out of scope for this ticket.
+
+All required color tokens (`skeleton`, `warning`, `warningSoft`, `danger`, `dangerSoft`, `primary`, `primarySoft`, `primaryText`, `surface`, `border`, `text`, `textSecondary`) already exist in `src/constants/theme.ts` for both light and dark schemes, and `src/components/icon.tsx` already includes `wifioff` and `alert`.
+
+- [ ] SCRUM-59.1 Network status hook based on `expo-network`
+  - Files: `package.json`, `package-lock.json`, `src/hooks/use-network-status.ts`, `src/hooks/use-network-status.web.ts` (only if `expo-network` requires an SSR-safe web wrapper for `web.output: "server"`), `src/hooks/__tests__/use-network-status.test.ts`
+  - Done when: `expo-network` is installed with `npx expo install expo-network` after checking Expo SDK 58 docs; `useNetworkStatus()` returns `{ isOffline, isConnected, isInternetReachable }` without flashing offline while the initial reading is `undefined`; pure helper tests cover online, disconnected (`isConnected === false`), unreachable (`isInternetReachable === false`) and unresolved initial states; toggling offline/online in browser DevTools and in airplane mode on a phone toggles `isOffline` immediately; root checks pass.
+  - Depends on: none
+- [ ] SCRUM-59.2 `LoadingState` skeleton component
+  - Files: `src/components/ui/loading-state.tsx`, `src/components/ui/index.ts`, `src/components/ui/__tests__/state-components.test.ts`
+  - Done when: `LoadingState` is exported from `@/components/ui`, matches Figma "Stan · Plan się pobiera" (`6:2861`) in light and dark mode using only `theme.ts` tokens (`skeleton`, `surface`, `border`, `textSecondary`, `primary`), supports a Polish status label (default `"Ładowanie…"`), configurable row `count` (default `4`), layout variant (`'schedule'` timeline rows with time column vs `'cards'` without time column) and optional footer `hint`, uses accessible progress semantics, and its pure helper tests plus `theme.test.ts` pass.
+  - Depends on: none
+- [ ] SCRUM-59.3 `EmptyState` component
+  - Files: `src/components/ui/empty-state.tsx`, `src/components/ui/index.ts`, `src/components/ui/__tests__/state-components.test.ts`
+  - Done when: `EmptyState` is exported from `@/components/ui`, matches the centered prototype layout (`6:2994`: 64×64 tinted icon circle with shared `Icon`, centered `20 px` bold title, optional description, optional CTA `Button`, optional caption `hint`), takes all copy, icon, tone and action via props without importing services or state, renders cleanly in light and dark mode, and its tests plus `theme.test.ts` pass.
+  - Depends on: none
+- [ ] SCRUM-59.4 `ErrorState` component with retry action
+  - Files: `src/components/ui/error-state.tsx`, `src/components/ui/index.ts`, `src/components/ui/__tests__/state-components.test.ts`
+  - Done when: `ErrorState` is exported from `@/components/ui`, supports both the inline/banner layout from "Stan · Błąd odświeżania planu" (`6:3260`: `dangerSoft` container, `alert` icon, `danger` title, `text` body, outlined `danger` retry button) and the centered full-screen layout (`6:2994` structure with primary retry `Button`), defaults the retry label to `"Spróbuj ponownie"`, runs `onRetry` when tapped (ignoring duplicate taps while `retrying` is true), sets `accessibilityRole="alert"`, matches light and dark mode, and its tests plus `theme.test.ts` pass.
+  - Depends on: none
+- [ ] SCRUM-59.5 `OfflineBanner` component with stored-data timestamp
+  - Files: `src/components/ui/offline-banner.tsx`, `src/components/ui/index.ts`, `src/components/ui/__tests__/state-components.test.ts`
+  - Done when: `OfflineBanner` is exported from `@/components/ui`, matches Figma "Stan · Offline, plan z telefonu" (`6:3065`) and "Stan · Prowadzący offline" (`6:3458`) (`warningSoft` box, `wifioff` icon, bold `"Jesteś offline"` title in `warning`, body text), formats `storedAt` (`Date | string`) into Polish `D.MM, H:MM` (e.g. `13.11, 8:02`) via a tested pure helper while also accepting custom `message` copy for online-only forms, handles missing or invalid timestamps gracefully, works in light and dark mode, and its tests plus `theme.test.ts` pass.
+  - Depends on: none
+- [ ] SCRUM-59.6 Component tests, manual light/dark check and section architecture update
+  - Files: `src/components/ui/__tests__/state-components.test.ts`, `src/hooks/__tests__/use-network-status.test.ts`, `docs/sections/app-shell/architecture.md`, `docs/sections/app-shell/app-shell_todo.md`
+  - Done when: tests verify all four `@/components/ui` exports (`EmptyState`, `LoadingState`, `ErrorState`, `OfflineBanner`), tapping `"Spróbuj ponownie"` runs `onRetry`, network status changes toggle offline visibility, `src/constants/__tests__/theme.test.ts` passes with zero hardcoded color literals, manual check in light and dark mode on mobile and desktop widths matches the Figma "Stany" row, `docs/sections/app-shell/architecture.md` lists the new state components and hook (and marks `ToggleSwitch` and theme persistence from SCRUM-65 as done), and `npx expo lint`, `npx tsc --noEmit` and `npm test` all pass.
+  - Depends on: SCRUM-59.1, SCRUM-59.2, SCRUM-59.3, SCRUM-59.4, SCRUM-59.5
+
+### F2 Desktop layout for web (navy side panel)
+No Jira ticket yet.
+
+### J1 Prototype sign-off
+No Jira ticket yet.
+
+## Open questions
+- [ ] Component test tooling: the repo currently runs `jest-expo` with pure-function tests only (`@testing-library/react-native` and `react-test-renderer` are not installed). Decide whether SCRUM-59 adds `@testing-library/react-native` via `npx expo install` to test rendered light/dark output and pressing `"Spróbuj ponownie"` directly, or sticks to pure-helper + React element tree assertions with zero new dev dependencies (user, SCRUM-59)
+- [ ] `expo-network` web SSR behavior: `app.json` configures `web.output: "server"`. Verify in Expo SDK 58 docs during SCRUM-59.1 whether `useNetworkState()` from `expo-network` is SSR-safe on web or needs a `use-network-status.web.ts` sibling using `useSyncExternalStore` and `navigator.onLine` / `online`–`offline` events (implementer, SCRUM-59)
+- [ ] Canonical Figma link: `docs/sections/app-shell/AGENTS.md` references file `1Ju7NTHc7zMWOCEHued379`, whereas SCRUM-59 links to `2psznqm4DbjKt1JHQhzV0C` (copy containing the "Stany" row). Confirm which URL should be kept in `docs/sections/app-shell/AGENTS.md` (team, SCRUM-58)
+- [ ] Follow-up UI cleanup from SCRUM-65 (out of scope for SCRUM-59): `SegmentedControl` radios have no `aria-checked` on web, and `AppearanceSection` can be removed once SCRUM-71 and SCRUM-77 switch to `SettingsScreen` (app-shell, separate follow-up ticket)
+
+## Handoff log
+### 2026-11-29 · bootstrap
+- Done: created `docs/sections/app-shell/app-shell_todo.md` with steps SCRUM-59.1–SCRUM-59.6 from Jira SCRUM-59 (epic SCRUM-58, ROADMAP F4), `docs/sections/app-shell/architecture.md`, and the Figma "Stany" row (`2psznqm4DbjKt1JHQhzV0C`). Confirmed branch `feat/SCRUM-59-state-components-network-status` is clean on top of PR #13 (`SCRUM-65`), baseline `npm test` passes (20 suites, 182 tests), `theme.ts` already defines `skeleton`, `warning`, `warningSoft`, `danger` and `dangerSoft` in both schemes, and `Icon` already has `wifioff` and `alert`.
+- Next conversation needs to know: start with SCRUM-59.1 (`npx expo install expo-network` after reading the Expo SDK 58 `expo-network` docs, paying attention to web SSR with `web.output: "server"`). Follow `AGENTS.md`: no color literals outside `theme.ts` (checked by `theme.test.ts`), Polish UI copy with English code/docs, React Compiler compatibility (no synchronous `setState` in `useEffect`), and UI primitives take everything through props without importing services or state providers. Existing `FormError` (`src/components/ui/form-error.tsx`) stays untouched for auth forms; individual screens (`NotificationInbox`, `student/plan.tsx`, lecturer forms) stay untouched in SCRUM-59.
+- Fragile / not covered: `@testing-library/react-native` and `react-test-renderer` are not installed yet (see Open questions); Figma Starter plan rate limit capped `get_design_context` after inspecting the five primary "Stany" frames (`6:2861`, `6:2994`, `6:3065`, `6:3260`, `6:3458`), while the remaining frames (`6:3523`, `6:3658`, `6:3706`) were verified via XML metadata and follow the same banner pattern.
