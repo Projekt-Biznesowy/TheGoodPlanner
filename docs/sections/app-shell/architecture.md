@@ -7,9 +7,10 @@ One visual system and one navigation shell for every role, so screens built by d
 ## Current state
 
 - Tokens: `src/constants/theme.ts` holds `Colors` for light and dark (PK navy `#003571`, semantic statuses, class-type badges `WYK`, `ĆW`, `LAB`, `PROJ`, `LEK`), Inter font helpers, `Spacing`, `Radius`, `MaxContentWidth`.
-- Primitives in `src/components/ui/`: `Button`, `TextField`, `SelectField`, `SegmentedControl`, `ClassCard`, `TypeBadge`, `StatusBadge`, `ScreenHeader`, `BackHeader`, `StepHeader`, `FormError`, `AppearanceSection`, `SignOutRow`.
+- Primitives in `src/components/ui/`: `Button`, `TextField`, `SelectField`, `SegmentedControl`, `FilterChip`, `ToggleSwitch`, `ClassCard`, `TypeBadge`, `StatusBadge`, `ScreenHeader`, `BackHeader`, `StepHeader`, `FormError`, `AppearanceSection`, `SignOutRow`, `LoadingState`, `EmptyState`, `ErrorState`, `OfflineBanner`.
+- Network status: `src/hooks/use-network-status.ts` exposes `useNetworkStatus` and `deriveNetworkStatus` on top of `expo-network` (`useNetworkState`), normalizing `isOffline`, `isConnected`, and `isInternetReachable`.
 - Shell: `PrototypeTabBar` and `AppTabs` (bottom tabs), `Icon`, `WeekGrid`, `ExportSheet`, `PocPlaceholderScreen`.
-- Appearance: `ThemePreferenceProvider` with Light / Dark / System. The choice is not persisted yet.
+- Appearance: `ThemePreferenceProvider` with Light / Dark / System, persisted on device via `src/services/preferences-storage.ts` (SCRUM-65).
 
 ## Structure
 
@@ -20,14 +21,12 @@ theme.ts (tokens)  →  ui/ primitives  →  shell components  →  screens in s
 ```
 
 - Dependencies point one way: a primitive imports only tokens and hooks, never services, state providers or routes.
+- Screens consume `useNetworkStatus` and pass connectivity state/props into `OfflineBanner`, keeping `ui/` primitives free of services and state providers.
 - Platform differences go into `*.web.tsx` / `*.web.ts` siblings, as with `use-color-scheme.web.ts`.
 
 ## Open work (from ROADMAP F2–F4 and the 18.11 table)
 
-- State components: loading skeleton, empty state, error state with retry, "Jesteś offline" banner.
-- Smaller controls: switches and toggles needed by settings screens.
 - Desktop layout for web: navy side panel and a multi-column view instead of a centered phone column.
-- Persisting the appearance choice once device storage for preferences exists (needs the schedule section's storage decision or `expo-secure-store` for a small value).
 - J1: team sign-off of the prototype for every role.
 
 ## Invariants
@@ -39,3 +38,5 @@ theme.ts (tokens)  →  ui/ primitives  →  shell components  →  screens in s
 ## Decisions
 
 - Theme tokens copied from Figma rather than a UI library, so the app matches the prototype exactly and has no extra dependency (SCRUM-37).
+- `useNetworkStatus` uses `expo-network`'s `useNetworkState()` directly without a `.web.ts` sibling (verified SSR-safe for `web.output: "server"` and backed by `window` `online`/`offline` events on web), and keeps unresolved initial readings (`undefined`/`null`) as `isOffline: false` to avoid mounting flash (SCRUM-59).
+- The four state primitives (`LoadingState`, `EmptyState`, `ErrorState`, `OfflineBanner`) stay pure and prop-driven so any section can reuse them without coupling to services or state providers (SCRUM-59).

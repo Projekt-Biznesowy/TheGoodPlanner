@@ -1,9 +1,14 @@
-import { describe, expect, jest, test } from '@jest/globals';
+import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { isValidElement, type ReactElement, type ReactNode } from 'react';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
+import { Icon } from '@/components/icon';
 import * as UI from '@/components/ui';
+import { Button } from '@/components/ui/button';
 import {
   DEFAULT_EMPTY_ICON,
   DEFAULT_EMPTY_TITLE,
+  EmptyState,
   type EmptyStateTone,
   resolveEmptyAction,
   resolveEmptyStateTone,
@@ -15,6 +20,7 @@ import {
   DEFAULT_ERROR_ICON,
   DEFAULT_ERROR_RETRY_LABEL,
   DEFAULT_ERROR_TITLE,
+  ErrorState,
   type ErrorStateVariant,
   resolveErrorRetryLabel,
   resolveErrorStateTokens,
@@ -26,6 +32,7 @@ import {
   clampSkeletonCount,
   DEFAULT_LOADING_LABEL,
   DEFAULT_SKELETON_COUNT,
+  LoadingState,
   MAX_SKELETON_COUNT,
   MIN_SKELETON_COUNT,
   resolveLoadingHint,
@@ -36,13 +43,101 @@ import {
   DEFAULT_OFFLINE_MESSAGE,
   DEFAULT_OFFLINE_TITLE,
   formatOfflineTimestamp,
+  OfflineBanner,
   resolveOfflineBannerTokens,
   resolveOfflineMessage,
   resolveOfflineTitle,
 } from '@/components/ui/offline-banner';
 import { Colors } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+
+let mockScheme: 'light' | 'dark' = 'light';
 
 jest.mock('@/global.css', () => ({}));
+jest.mock('@/hooks/use-theme', () => ({
+  useTheme: jest.fn(),
+}));
+
+const mockUseTheme = jest.mocked(useTheme);
+
+function flattenStyle(style: unknown): Record<string, unknown> {
+  if (!style) {
+    return {};
+  }
+  if (typeof style === 'function') {
+    return flattenStyle((style as (state: { pressed: boolean }) => unknown)({ pressed: false }));
+  }
+  if (Array.isArray(style)) {
+    return Object.assign({}, ...style.map((item) => flattenStyle(item)));
+  }
+  if (typeof style === 'object') {
+    return { ...(style as Record<string, unknown>) };
+  }
+  return {};
+}
+
+function findElements(
+  node: ReactNode,
+  predicate: (el: ReactElement<Record<string, unknown>>) => boolean,
+): ReactElement<Record<string, unknown>>[] {
+  const matches: ReactElement<Record<string, unknown>>[] = [];
+
+  function visit(current: ReactNode): void {
+    if (Array.isArray(current)) {
+      for (const child of current) {
+        visit(child);
+      }
+      return;
+    }
+    if (!isValidElement(current)) {
+      return;
+    }
+    const element = current as ReactElement<Record<string, unknown>>;
+    if (predicate(element)) {
+      matches.push(element);
+    }
+    if (element.props.children !== undefined) {
+      visit(element.props.children as ReactNode);
+    }
+  }
+
+  visit(node);
+  return matches;
+}
+
+function collectText(node: ReactNode): string[] {
+  const texts: string[] = [];
+
+  function visit(current: ReactNode): void {
+    if (typeof current === 'string' || typeof current === 'number') {
+      const value = String(current);
+      if (value.length > 0) {
+        texts.push(value);
+      }
+      return;
+    }
+    if (Array.isArray(current)) {
+      for (const child of current) {
+        visit(child);
+      }
+      return;
+    }
+    if (isValidElement(current)) {
+      const element = current as ReactElement<Record<string, unknown>>;
+      if (element.props.children !== undefined) {
+        visit(element.props.children as ReactNode);
+      }
+    }
+  }
+
+  visit(node);
+  return texts;
+}
+
+beforeEach(() => {
+  mockScheme = 'light';
+  mockUseTheme.mockImplementation(() => Colors[mockScheme]);
+});
 
 describe('LoadingState helpers and exports', () => {
   test('exposes Polish default loading label and skeleton count', () => {
@@ -313,5 +408,288 @@ describe('OfflineBanner helpers and exports', () => {
 
   test('exports OfflineBanner from the shared UI barrel', () => {
     expect(typeof UI.OfflineBanner).toBe('function');
+  });
+});
+
+describe('State component exports and element trees', () => {
+  test('barrel exports all four state components from @/components/ui', () => {
+    expect(UI.EmptyState).toBe(EmptyState);
+    expect(UI.LoadingState).toBe(LoadingState);
+    expect(UI.ErrorState).toBe(ErrorState);
+    expect(UI.OfflineBanner).toBe(OfflineBanner);
+  });
+
+  test('LoadingState renders skeleton schedule rows with theme tokens in light and dark mode', () => {
+    for (const scheme of ['light', 'dark'] as const) {
+      mockScheme = scheme;
+      const tree = LoadingState({ hint: 'Plan zapisze się w pamięci.' }) as ReactElement<
+        Record<string, unknown>
+      >;
+
+      expect(tree.props.accessibilityRole).toBe('progressbar');
+      expect(tree.props.accessibilityState).toEqual({ busy: true });
+      expect(tree.props.accessibilityLabel).toBe('Ładowanie…');
+
+      const indicators = findElements(tree, (el) => el.type === ActivityIndicator);
+      expect(indicators).toHaveLength(1);
+      expect(indicators[0].props.color).toBe(Colors[scheme].primary);
+
+      const texts = findElements(tree, (el) => el.type === Text);
+      expect(collectText(texts[0])).toEqual(['Ładowanie…']);
+      expect(flattenStyle(texts[0].props.style).color).toBe(Colors[scheme].textSecondary);
+      expect(collectText(texts[1])).toEqual(['Plan zapisze się w pamięci.']);
+      expect(flattenStyle(texts[1].props.style).color).toBe(Colors[scheme].textSecondary);
+
+      const cards = findElements(tree, (el) => {
+        if (el.type !== View) {
+          return false;
+        }
+        const style = flattenStyle(el.props.style);
+        return (
+          style.backgroundColor === Colors[scheme].surface &&
+          style.borderColor === Colors[scheme].border
+        );
+      });
+      expect(cards).toHaveLength(4);
+
+      const skeletonBars = findElements(
+        tree,
+        (el) => el.type === View && flattenStyle(el.props.style).backgroundColor === Colors[scheme].skeleton,
+      );
+      expect(skeletonBars).toHaveLength(20);
+    }
+  });
+
+  test('LoadingState supports cards variant, custom label, custom count, and omits blank hint', () => {
+    const tree = LoadingState({
+      label: '  Pobieranie powiadomień…  ',
+      count: 2,
+      variant: 'cards',
+      hint: '   ',
+    }) as ReactElement<Record<string, unknown>>;
+
+    expect(tree.props.accessibilityLabel).toBe('Pobieranie powiadomień…');
+    expect(collectText(tree)).toEqual(['Pobieranie powiadomień…']);
+
+    const cards = findElements(
+      tree,
+      (el) => el.type === View && flattenStyle(el.props.style).backgroundColor === Colors.light.surface,
+    );
+    expect(cards).toHaveLength(2);
+
+    const skeletonBars = findElements(
+      tree,
+      (el) => el.type === View && flattenStyle(el.props.style).backgroundColor === Colors.light.skeleton,
+    );
+    expect(skeletonBars).toHaveLength(6);
+  });
+
+  test('EmptyState renders themed icon circle, copy, optional hint, and CTA button in light and dark mode', () => {
+    for (const scheme of ['light', 'dark'] as const) {
+      mockScheme = scheme;
+      const onAction = jest.fn();
+      const tree = EmptyState({
+        description: 'Dodaj swoją grupę lub odśwież listę.',
+        actionLabel: 'Wybierz grupy',
+        onAction,
+        hint: 'Możesz zmienić wybór później w ustawieniach.',
+      });
+
+      const icons = findElements(tree, (el) => el.type === Icon);
+      expect(icons).toHaveLength(1);
+      expect(icons[0].props.name).toBe('inbox');
+      expect(icons[0].props.color).toBe(Colors[scheme].primaryInk);
+
+      const iconCircles = findElements(
+        tree,
+        (el) =>
+          el.type === View &&
+          flattenStyle(el.props.style).backgroundColor === Colors[scheme].primarySoft,
+      );
+      expect(iconCircles).toHaveLength(1);
+
+      const texts = findElements(tree, (el) => el.type === Text);
+      expect(texts.map((el) => collectText(el).join(''))).toEqual([
+        'Brak danych',
+        'Dodaj swoją grupę lub odśwież listę.',
+        'Możesz zmienić wybór później w ustawieniach.',
+      ]);
+      expect(flattenStyle(texts[0].props.style).color).toBe(Colors[scheme].text);
+      expect(flattenStyle(texts[1].props.style).color).toBe(Colors[scheme].textSecondary);
+      expect(flattenStyle(texts[2].props.style).color).toBe(Colors[scheme].textSecondary);
+
+      const buttons = findElements(tree, (el) => el.type === Button);
+      expect(buttons).toHaveLength(1);
+      expect(buttons[0].props.label).toBe('Wybierz grupy');
+      (buttons[0].props.onPress as () => void)();
+      expect(onAction).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  test('EmptyState applies custom tone tokens and omits CTA button when actionLabel or onAction is missing', () => {
+    mockScheme = 'dark';
+    const tree = EmptyState({
+      title: 'Brak zapisanego planu',
+      tone: 'warning',
+      actionLabel: 'Odśwież',
+    });
+
+    const icons = findElements(tree, (el) => el.type === Icon);
+    expect(icons[0].props.color).toBe(Colors.dark.warning);
+
+    const iconCircles = findElements(
+      tree,
+      (el) =>
+        el.type === View && flattenStyle(el.props.style).backgroundColor === Colors.dark.warningSoft,
+    );
+    expect(iconCircles).toHaveLength(1);
+    expect(findElements(tree, (el) => el.type === Button)).toHaveLength(0);
+    expect(collectText(tree)).toEqual(['Brak zapisanego planu']);
+  });
+
+  test('ErrorState banner renders alert styling in light and dark mode and invokes onRetry when Spróbuj ponownie is tapped', () => {
+    for (const scheme of ['light', 'dark'] as const) {
+      mockScheme = scheme;
+      const onRetry = jest.fn();
+      const tree = ErrorState({
+        description: 'Sprawdź połączenie z internetem.',
+        onRetry,
+      }) as ReactElement<Record<string, unknown>>;
+
+      expect(tree.props.accessibilityRole).toBe('alert');
+      expect(flattenStyle(tree.props.style).backgroundColor).toBe(Colors[scheme].dangerSoft);
+
+      const icons = findElements(tree, (el) => el.type === Icon);
+      expect(icons).toHaveLength(1);
+      expect(icons[0].props.name).toBe('alert');
+      expect(icons[0].props.color).toBe(Colors[scheme].danger);
+
+      const texts = findElements(tree, (el) => el.type === Text);
+      expect(texts.map((el) => collectText(el).join(''))).toEqual([
+        'Nie udało się załadować danych',
+        'Sprawdź połączenie z internetem.',
+        'Spróbuj ponownie',
+      ]);
+      expect(flattenStyle(texts[0].props.style).color).toBe(Colors[scheme].danger);
+      expect(flattenStyle(texts[1].props.style).color).toBe(Colors[scheme].text);
+      expect(flattenStyle(texts[2].props.style).color).toBe(Colors[scheme].danger);
+
+      const retryButtons = findElements(tree, (el) => el.type === Pressable);
+      expect(retryButtons).toHaveLength(1);
+      expect(retryButtons[0].props.accessibilityRole).toBe('button');
+      expect(retryButtons[0].props.accessibilityLabel).toBe('Spróbuj ponownie');
+      expect(flattenStyle(retryButtons[0].props.style)).toMatchObject({
+        backgroundColor: Colors[scheme].surface,
+        borderColor: Colors[scheme].danger,
+      });
+
+      (retryButtons[0].props.onPress as () => void)();
+      expect(onRetry).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  test('ErrorState banner disables duplicate taps while retrying and omits retry button without onRetry', () => {
+    const onRetry = jest.fn();
+    const retryingTree = ErrorState({ onRetry, retrying: true });
+    const retryButtons = findElements(retryingTree, (el) => el.type === Pressable);
+
+    expect(retryButtons).toHaveLength(1);
+    expect(retryButtons[0].props.disabled).toBe(true);
+    expect(retryButtons[0].props.accessibilityState).toEqual({ disabled: true, busy: true });
+    expect(findElements(retryingTree, (el) => el.type === ActivityIndicator)).toHaveLength(1);
+
+    (retryButtons[0].props.onPress as () => void)();
+    expect(onRetry).not.toHaveBeenCalled();
+
+    const staticTree = ErrorState({ title: 'Błąd serwera' });
+    expect(findElements(staticTree, (el) => el.type === Pressable)).toHaveLength(0);
+  });
+
+  test('ErrorState screen variant uses centered layout and primary Button in light and dark mode', () => {
+    for (const scheme of ['light', 'dark'] as const) {
+      mockScheme = scheme;
+      const onRetry = jest.fn();
+      const tree = ErrorState({
+        variant: 'screen',
+        description: 'Nie udało się pobrać planu zajęć.',
+        onRetry,
+        retrying: false,
+      }) as ReactElement<Record<string, unknown>>;
+
+      expect(tree.props.accessibilityRole).toBe('alert');
+
+      const iconCircles = findElements(
+        tree,
+        (el) =>
+          el.type === View &&
+          flattenStyle(el.props.style).backgroundColor === Colors[scheme].dangerSoft,
+      );
+      expect(iconCircles).toHaveLength(1);
+
+      const icons = findElements(tree, (el) => el.type === Icon);
+      expect(icons[0].props.name).toBe('alert');
+      expect(icons[0].props.color).toBe(Colors[scheme].danger);
+
+      const texts = findElements(tree, (el) => el.type === Text);
+      expect(flattenStyle(texts[0].props.style).color).toBe(Colors[scheme].text);
+      expect(flattenStyle(texts[1].props.style).color).toBe(Colors[scheme].textSecondary);
+
+      const buttons = findElements(tree, (el) => el.type === Button);
+      expect(buttons).toHaveLength(1);
+      expect(buttons[0].props.label).toBe('Spróbuj ponownie');
+      expect(buttons[0].props.variant).toBe('primary');
+      expect(buttons[0].props.loading).toBe(false);
+
+      (buttons[0].props.onPress as () => void)();
+      expect(onRetry).toHaveBeenCalledTimes(1);
+    }
+
+    const busyOnRetry = jest.fn();
+    const busyTree = ErrorState({ variant: 'screen', onRetry: busyOnRetry, retrying: true });
+    const busyButtons = findElements(busyTree, (el) => el.type === Button);
+    expect(busyButtons[0].props.loading).toBe(true);
+    (busyButtons[0].props.onPress as () => void)();
+    expect(busyOnRetry).not.toHaveBeenCalled();
+  });
+
+  test('OfflineBanner renders warning styling, formatted timestamp, and custom copy in light and dark mode', () => {
+    for (const scheme of ['light', 'dark'] as const) {
+      mockScheme = scheme;
+      const tree = OfflineBanner({
+        storedAt: new Date(2026, 10, 13, 8, 2),
+      }) as ReactElement<Record<string, unknown>>;
+
+      expect(tree.props.accessibilityRole).toBe('alert');
+      expect(tree.props.accessibilityLiveRegion).toBe('polite');
+      expect(flattenStyle(tree.props.style).backgroundColor).toBe(Colors[scheme].warningSoft);
+
+      const icons = findElements(tree, (el) => el.type === Icon);
+      expect(icons).toHaveLength(1);
+      expect(icons[0].props.name).toBe('wifioff');
+      expect(icons[0].props.color).toBe(Colors[scheme].warning);
+
+      const texts = findElements(tree, (el) => el.type === Text);
+      expect(texts.map((el) => collectText(el).join(''))).toEqual([
+        'Jesteś offline',
+        'Pokazujemy zapisane dane z 13.11, 8:02.',
+      ]);
+      expect(flattenStyle(texts[0].props.style).color).toBe(Colors[scheme].warning);
+      expect(flattenStyle(texts[1].props.style).color).toBe(Colors[scheme].text);
+    }
+
+    const customTree = OfflineBanner({
+      message: 'Wysyłanie zmian wymaga połączenia z siecią.',
+      storedAt: new Date(2026, 10, 13, 8, 2),
+    });
+    expect(collectText(customTree)).toEqual([
+      'Jesteś offline',
+      'Wysyłanie zmian wymaga połączenia z siecią.',
+    ]);
+
+    const fallbackTree = OfflineBanner({ storedAt: 'invalid-date' });
+    expect(collectText(fallbackTree)).toEqual([
+      'Jesteś offline',
+      'Pokazujemy zapisane dane z urządzenia.',
+    ]);
   });
 });
