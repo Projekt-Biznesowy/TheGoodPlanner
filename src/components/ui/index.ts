@@ -7,6 +7,11 @@ export {
   type EmptyStateProps,
   type EmptyStateTone,
 } from '@/components/ui/empty-state';
+export {
+  ErrorState,
+  type ErrorStateProps,
+  type ErrorStateVariant,
+} from '@/components/ui/error-state';
 export { FilterChip, type FilterChipProps } from '@/components/ui/filter-chip';
 export { FormError } from '@/components/ui/form-error';
 export {

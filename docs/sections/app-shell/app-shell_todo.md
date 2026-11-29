@@ -4,7 +4,7 @@ Epic: SCRUM-58 Role screens: every app screen working on mock data (ROADMAP F4; 
 Sources: SCRUM-59, SCRUM-58, SCRUM-34; ROADMAP F1–F4, J1; `docs/sections/app-shell/AGENTS.md` and `docs/sections/app-shell/architecture.md`; Figma prototype (`2psznqm4DbjKt1JHQhzV0C`, row "Stany": frames `6:2861`, `6:2994`, `6:3065`, `6:3260`, `6:3458`, `6:3523`, `6:3658`, `6:3706`, and page "Elementy UI" `21:2`).
 
 ## Current state
-Ticket in progress: SCRUM-59 · Branch: feat/SCRUM-59-state-components-network-status · Next step: SCRUM-59.4
+Ticket in progress: SCRUM-59 · Branch: feat/SCRUM-59-state-components-network-status · Next step: SCRUM-59.5
 
 ## Steps
 
@@ -25,7 +25,7 @@ All required color tokens (`skeleton`, `warning`, `warningSoft`, `danger`, `dang
   - Files: `src/components/ui/empty-state.tsx`, `src/components/ui/index.ts`, `src/components/ui/__tests__/state-components.test.ts`
   - Done when: `EmptyState` is exported from `@/components/ui`, matches the centered prototype layout (`6:2994`: 64×64 tinted icon circle with shared `Icon`, centered `20 px` bold title, optional description, optional CTA `Button`, optional caption `hint`), takes all copy, icon, tone and action via props without importing services or state, renders cleanly in light and dark mode, and its tests plus `theme.test.ts` pass.
   - Depends on: none
-- [ ] SCRUM-59.4 `ErrorState` component with retry action
+- [x] SCRUM-59.4 `ErrorState` component with retry action
   - Files: `src/components/ui/error-state.tsx`, `src/components/ui/index.ts`, `src/components/ui/__tests__/state-components.test.ts`
   - Done when: `ErrorState` is exported from `@/components/ui`, supports both the inline/banner layout from "Stan · Błąd odświeżania planu" (`6:3260`: `dangerSoft` container, `alert` icon, `danger` title, `text` body, outlined `danger` retry button) and the centered full-screen layout (`6:2994` structure with primary retry `Button`), defaults the retry label to `"Spróbuj ponownie"`, runs `onRetry` when tapped (ignoring duplicate taps while `retrying` is true), sets `accessibilityRole="alert"`, matches light and dark mode, and its tests plus `theme.test.ts` pass.
   - Depends on: none
@@ -69,4 +69,9 @@ No Jira ticket yet.
 ### 2026-11-29 · SCRUM-59.3
 - Done: added `EmptyState` (`src/components/ui/empty-state.tsx`) matching Figma frame `6:2994` (centered 64×64 tinted icon circle with shared `Icon`, centered 20 px bold title defaulting to `"Brak danych"`, optional description, optional CTA `Button`, optional caption `hint`, `EmptyStateTone` token mapping with `theme.ts` tokens only); exported `EmptyState`, `EmptyStateProps`, and `EmptyStateTone` from `src/components/ui/index.ts`; appended 6 unit tests in `src/components/ui/__tests__/state-components.test.ts`.
 - Next conversation needs to know: proceed with `SCRUM-59.4` (`ErrorState` in `src/components/ui/error-state.tsx`) and append its unit tests to `src/components/ui/__tests__/state-components.test.ts`.
+- Fragile / not covered: manual visual verification in light and dark mode on mobile and desktop widths remains pending until `SCRUM-59.6`.
+
+### 2026-11-29 · SCRUM-59.4
+- Done: added `ErrorState` (`src/components/ui/error-state.tsx`) supporting both `'banner'` (inline `dangerSoft` alert box with `alert` icon, `danger` title, `text` description, and outlined `danger` retry button matching `6:3260`) and `'screen'` (centered `6:2994` layout with primary `Button`), defaulting retry label to `"Spróbuj ponownie"`, ignoring duplicate taps while `retrying` is `true`, setting `accessibilityRole="alert"`, and using `theme.ts` tokens only; exported `ErrorState`, `ErrorStateProps`, and `ErrorStateVariant` from `src/components/ui/index.ts`; appended 7 unit tests in `src/components/ui/__tests__/state-components.test.ts`; verified `npx expo lint`, `npx tsc --noEmit`, and `npm test` (22 suites, 207 tests, including `theme.test.ts`).
+- Next conversation needs to know: proceed with `SCRUM-59.5` (`OfflineBanner` in `src/components/ui/offline-banner.tsx`) and append its unit tests to `src/components/ui/__tests__/state-components.test.ts`.
 - Fragile / not covered: manual visual verification in light and dark mode on mobile and desktop widths remains pending until `SCRUM-59.6`.
