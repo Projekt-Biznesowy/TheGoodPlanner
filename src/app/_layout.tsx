@@ -13,6 +13,7 @@ import { useEffect } from 'react';
 
 import { Colors } from '@/constants/theme';
 import { redirectTargetFor, routeAccessFor } from '@/state/home-route';
+import { NotificationsProvider } from '@/state/notifications';
 import { PreferencesProvider } from '@/state/preferences';
 import { ScheduleProvider } from '@/state/schedule-store';
 import { SessionProvider, useSession } from '@/state/session';
@@ -101,7 +102,9 @@ export default function RootLayout() {
       <ScheduleProvider>
         <SessionProvider>
           <PreferencesProvider>
-            <RootNavigator fontsReady={fontsReady} />
+            <NotificationsProvider>
+              <RootNavigator fontsReady={fontsReady} />
+            </NotificationsProvider>
           </PreferencesProvider>
         </SessionProvider>
       </ScheduleProvider>

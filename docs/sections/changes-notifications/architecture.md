@@ -7,8 +7,13 @@ When a lecturer changes a class, every affected user's plan updates and they are
 ## Current state (PoC on mock data)
 
 - Lecturer form `Zgłoś zmianę` with four kinds (`ChangeKind` = `room`, `time`, `cancellation`, `extra`) and two scopes (`occurrence`, `series`). `toNotice` in `src/data/change-form.ts` turns the form into a notice that updates the in-memory student plan.
+- Notification inbox (SCRUM-64) on the mock:
+  - Contract: `src/services/notifications-types.ts`, entry point `notifications.ts`, mock `notifications-mock.ts` with the prototype entries per role; read state is kept per user in memory.
+  - Logic: filters, unread count, labels and time labels live in `src/data/notifications.ts`.
+  - State: `NotificationsProvider` (`src/state/notifications.tsx`) in the root layout feeds the screens and the tab badge.
+  - Screen: `src/components/notification-inbox.tsx` is shared by every role; role variants pass filters, a banner and a footer note. The student screen uses it, and the lecturer screen (SCRUM-70) adds its variant.
 - Account settings (SCRUM-65): `src/components/settings-screen.tsx` is shared by every role, with the role variants in `src/data/settings.ts`; the notification switches and the reminder lead time live in `PreferencesProvider` (`src/state/preferences.tsx`) and are kept on the device through `src/services/preferences-storage*`. The reminders (C5) read the lead time from there.
-- Placeholder screens for room proposals, group message and notifications.
+- Placeholder screens for room proposals, group message and the lecturer's notifications.
 - No backend, no push, no reminders.
 
 ## Target
