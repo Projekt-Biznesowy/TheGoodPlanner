@@ -4,7 +4,7 @@ Epic: SCRUM-58 Role screens: every app screen working on mock data (ROADMAP P6, 
 Sources: SCRUM-66, SCRUM-58, SCRUM-64 (notifications contract on main), SCRUM-68 (room proposals, contract scaffolded here), SCRUM-60 (student plan card consumer); ROADMAP P6, J3; `docs/sections/schedule/AGENTS.md`, `docs/sections/schedule/architecture.md`, `docs/sections/changes-notifications/architecture.md`; Figma prototype (`2psznqm4DbjKt1JHQhzV0C`, frames `6:1204` "Prowadzący · Plan dnia i link Teams", `6:1380` "Prowadzący · Propozycje sal", and `6:344` student remote card).
 
 ## Current state
-Ticket in progress: SCRUM-66 · Branch: feat/SCRUM-66-lecturer-plan-teams-counters · Next step: SCRUM-66.2
+Ticket in progress: SCRUM-66 · Branch: feat/SCRUM-66-lecturer-plan-teams-counters · Next step: SCRUM-66.3
 
 ## Steps
 
@@ -13,7 +13,7 @@ Ticket in progress: SCRUM-66 · Branch: feat/SCRUM-66-lecturer-plan-teams-counte
   - Files: `src/data/teams-link.ts`, `src/data/__tests__/teams-link.test.ts`, `src/data/mock-schedule.ts`, `src/data/mock-lecturer.ts`, `src/data/schedule-changes.ts`, `src/data/__tests__/schedule-changes.test.ts`
   - Done when: pure `validateTeamsLink` accepts only `https://teams.microsoft.com/…` URLs (trimming whitespace, rejecting non-HTTPS, other/spoofed hosts, bare root or empty input with a Polish error message); `ScheduleClassItem` in `src/data/mock-schedule.ts` adds `remote?: boolean` and `teamsUrl?: string` and includes a remote class taught by `dr Anna Nowak` linked from `src/data/mock-lecturer.ts` (`later-hd` / `lect-hd`); pure immutable `setTeamsUrl(days, classId, url)` and `findClassTeamsUrl(days, classId)` in `src/data/schedule-changes.ts` are unit tested; `npx expo lint`, `npx tsc --noEmit`, and `npm test` pass.
   - Depends on: none
-- [ ] SCRUM-66.2 Save Teams link in ScheduleProvider
+- [x] SCRUM-66.2 Save Teams link in ScheduleProvider
   - Files: `src/state/schedule-store.tsx`
   - Done when: `ScheduleProvider` / `useSchedule()` exposes `setTeamsUrl(classId: string, url: string)` backed by the pure updater from `SCRUM-66.1`, so saving a link updates the shared plan read by both lecturer and student screens without mutating state; `npx expo lint`, `npx tsc --noEmit`, and `npm test` pass.
   - Depends on: SCRUM-66.1
@@ -46,3 +46,8 @@ Ticket in progress: SCRUM-66 · Branch: feat/SCRUM-66-lecturer-plan-teams-counte
 - Done: added `validateTeamsLink` in `src/data/teams-link.ts` (accepts only `https://teams.microsoft.com/…` with a non-empty path, normalizes scheme/host, returns Polish error messages), added `remote?: boolean` and `teamsUrl?: string` on `ScheduleClassItem` in `src/data/mock-schedule.ts` with `mon-4` (`Hurtownie danych`, 14:00–15:30, `dr Anna Nowak`, `remote: true`; displaced `Inżynieria oprogramowania` moved to `wed-3` 12:30–14:00), linked `lect-hd` and `later-hd` in `src/data/mock-lecturer.ts` via `studentClassId: 'mon-4'`, added `findClassTeamsUrl` and `setTeamsUrl` in `src/data/schedule-changes.ts`, and added unit tests in `src/data/__tests__/teams-link.test.ts` and `src/data/__tests__/schedule-changes.test.ts`. Verified `npx expo lint`, `npx tsc --noEmit`, and `npm test` (23 suites, 242 tests).
 - Next conversation needs to know: proceed with `SCRUM-66.2` (expose `setTeamsUrl(classId: string, url: string)` in `src/state/schedule-store.tsx` backed by `setTeamsUrl` from `src/data/schedule-changes.ts`) or `SCRUM-66.3` (no dependency on `SCRUM-66.2`). `validateTeamsLink(raw)` returns `{ ok: true; url: string } | { ok: false; error: string }`, and `LECTURER_LATER` items now carry `studentClassId: string | null` (`later-hd` → `'mon-4'`).
 - Fragile / not covered: `ScheduleProvider` does not expose `setTeamsUrl` yet (`SCRUM-66.2`), and the lecturer/student screens do not read or write `teamsUrl` yet (`SCRUM-66.4` and `SCRUM-60`).
+
+### 2026-11-30 · SCRUM-66.2
+- Done: exposed `setTeamsUrl(classId: string, url: string)` on `ScheduleProvider` / `useSchedule()` in `src/state/schedule-store.tsx` backed by `setTeamsUrl` from `src/data/schedule-changes.ts`, updating `days` immutably without mutating state. Verified `npx expo lint`, `npx tsc --noEmit`, and `npm test` (23 suites, 242 tests).
+- Next conversation needs to know: proceed with `SCRUM-66.3` for the minimal `room-proposals` contract, mock service, and state provider, then `SCRUM-66.4` to wire `useSchedule().setTeamsUrl` and live counters in the lecturer day plan.
+- Fragile / not covered: `ScheduleProvider` holds changes in memory only until offline storage (C3); the lecturer screen does not call `setTeamsUrl` or read `teamsUrl` yet until `SCRUM-66.4`, and `src/app/student/plan.tsx` remains for `SCRUM-60`.
