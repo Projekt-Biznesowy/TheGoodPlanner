@@ -6,17 +6,58 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '@/components/icon';
 import { ClassCard, ScreenHeader, TextField, TypeBadge } from '@/components/ui';
 import { font, MaxContentWidth } from '@/constants/theme';
+import {
+  bellAccessibilityLabel,
+  canRemoveTeamsLink,
+  proposalsCardAccessibilityLabel,
+  savedTeamsUrlFor,
+  submitTeamsEditor,
+  teamsButtonLabel,
+  type TeamsEditorState,
+  toggleTeamsEditor,
+  updateTeamsDraft,
+} from '@/data/lecturer-plan';
 import { LECTURER_HEADER, LECTURER_LATER, LECTURER_NOW } from '@/data/mock-lecturer';
+import { badgeFor } from '@/data/notifications';
+import { pendingProposalsSubtitle } from '@/data/room-proposals';
 import { useTheme } from '@/hooks/use-theme';
+import { useNotifications } from '@/state/notifications';
+import { useRoomProposals } from '@/state/room-proposals';
+import { useSchedule } from '@/state/schedule-store';
 
 /** Lecturer's plan from ProwadzacyPlan.dc.html (Figma "Prowadzący · Plan dnia i link Teams"). */
 export default function LecturerPlanScreen() {
   const theme = useTheme();
-  const [teamsEditing, setTeamsEditing] = useState(false);
-  const [teamsUrl, setTeamsUrl] = useState('');
-  const [teamsSaved, setTeamsSaved] = useState(false);
+  const { days, setTeamsUrl } = useSchedule();
+  const { unreadCount } = useNotifications();
+  const { items: proposals, pendingCount } = useRoomProposals();
+  const [teamsEditor, setTeamsEditor] = useState<TeamsEditorState | null>(null);
 
   const openChange = () => router.push('/lecturer/change');
+  const unreadBadge = badgeFor(unreadCount);
+  const proposalsSubtitle = pendingProposalsSubtitle(proposals);
+  const hasPendingProposals = pendingCount > 0;
+
+  const handleSaveTeams = (classId: string | null) => {
+    if (!teamsEditor) {
+      return;
+    }
+    const result = submitTeamsEditor(teamsEditor, classId);
+    if (!result.ok) {
+      setTeamsEditor(result.editor);
+      return;
+    }
+    setTeamsUrl(result.classId, result.url);
+    setTeamsEditor(null);
+  };
+
+  const handleRemoveTeams = (classId: string | null) => {
+    if (!classId) {
+      return;
+    }
+    setTeamsUrl(classId, '');
+    setTeamsEditor(null);
+  };
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
@@ -26,13 +67,16 @@ export default function LecturerPlanScreen() {
           title="Mój plan"
           right={
             <Pressable
-              accessibilityLabel="Powiadomienia, 2 nieprzeczytane"
+              accessibilityRole="button"
+              accessibilityLabel={bellAccessibilityLabel(unreadCount)}
               onPress={() => router.push('/lecturer/notifications')}
               style={[styles.bell, { backgroundColor: theme.primarySoft }]}>
               <Icon name="bell" size={22} color={theme.primaryInk} />
-              <View style={[styles.bellBadge, { backgroundColor: theme.danger }]}>
-                <Text style={[styles.bellBadgeText, { color: theme.badgeText }]}>2</Text>
-              </View>
+              {unreadBadge !== undefined ? (
+                <View style={[styles.bellBadge, { backgroundColor: theme.danger }]}>
+                  <Text style={[styles.bellBadgeText, { color: theme.badgeText }]}>{unreadBadge}</Text>
+                </View>
+              ) : null}
             </Pressable>
           }
         />
@@ -41,14 +85,30 @@ export default function LecturerPlanScreen() {
       <ScrollView contentContainerStyle={styles.main} showsVerticalScrollIndicator={false}>
         <Pressable
           accessibilityRole="link"
+          accessibilityLabel={proposalsCardAccessibilityLabel(pendingCount)}
           onPress={() => router.push('/lecturer/proposals')}
-          style={[styles.proposals, { backgroundColor: theme.warningSoft }]}>
-          <View style={[styles.proposalsCount, { backgroundColor: theme.warning }]}>
-            <Text style={[styles.proposalsCountText, { color: theme.onWarning }]}>2</Text>
+          style={[
+            styles.proposals,
+            hasPendingProposals
+              ? { backgroundColor: theme.warningSoft }
+              : [styles.proposalsEmpty, { backgroundColor: theme.surface, borderColor: theme.border }],
+          ]}>
+          <View
+            style={[
+              styles.proposalsCount,
+              { backgroundColor: hasPendingProposals ? theme.warning : theme.backgroundElement },
+            ]}>
+            <Text
+              style={[
+                styles.proposalsCountText,
+                { color: hasPendingProposals ? theme.onWarning : theme.textSecondary },
+              ]}>
+              {pendingCount}
+            </Text>
           </View>
           <View style={styles.flex}>
             <Text style={[styles.proposalsTitle, { color: theme.text }]}>Propozycje zmiany sali</Text>
-            <Text style={[styles.muted13, { color: theme.textSecondary }]}>Od starostów GL1 i GL7 · decydujesz Ty</Text>
+            <Text style={[styles.muted13, { color: theme.textSecondary }]}>{proposalsSubtitle}</Text>
           </View>
           <Icon name="right" size={20} color={theme.text} strokeWidth={2} />
         </Pressable>
@@ -77,55 +137,72 @@ export default function LecturerPlanScreen() {
           </View>
         </View>
 
-        {LECTURER_LATER.map((item) => (
-          <ClassCard
-            key={item.id}
-            startTime={item.from}
-            endTime={item.to}
-            kind={item.kind}
-            title={item.title}
-            meta={item.description}>
-            <View style={styles.laterActions}>
-              <Pressable onPress={openChange} style={[styles.smallAction, { backgroundColor: theme.backgroundElement }]}>
-                <Text style={[styles.action13, { color: theme.text }]}>Zgłoś zmianę</Text>
-              </Pressable>
-              {item.teams ? (
-                <Pressable
-                  onPress={() => setTeamsEditing((open) => !open)}
-                  style={[
-                    styles.smallAction,
-                    styles.teamsButton,
-                    { borderColor: teamsSaved ? theme.success : theme.border },
-                  ]}>
-                  <Text style={[styles.action13, { color: theme.primaryInk }]}>
-                    {teamsSaved ? 'Link Teams dodany · zmień' : '+ Link do Teams'}
-                  </Text>
+        {LECTURER_LATER.map((item) => {
+          const savedUrl = savedTeamsUrlFor(days, item);
+          const isEditing = teamsEditor?.itemId === item.id;
+
+          return (
+            <ClassCard
+              key={item.id}
+              startTime={item.from}
+              endTime={item.to}
+              kind={item.kind}
+              title={item.title}
+              meta={item.description}>
+              <View style={styles.laterActions}>
+                <Pressable onPress={openChange} style={[styles.smallAction, { backgroundColor: theme.backgroundElement }]}>
+                  <Text style={[styles.action13, { color: theme.text }]}>Zgłoś zmianę</Text>
                 </Pressable>
-              ) : null}
-            </View>
-            {item.teams && teamsEditing ? (
-              <View style={styles.teamsForm}>
-                <TextField
-                  compact
-                  label="Link do spotkania w Teams (opcjonalnie)"
-                  value={teamsUrl}
-                  onChangeText={setTeamsUrl}
-                  placeholder="https://teams.microsoft.com/l/meetup-join/…"
-                  keyboardType="url"
-                  autoCapitalize="none"
-                />
-                <Pressable
-                  onPress={() => {
-                    setTeamsSaved(true);
-                    setTeamsEditing(false);
-                  }}
-                  style={[styles.teamsSave, { backgroundColor: theme.primary }]}>
-                  <Text style={[styles.action13, { color: theme.primaryText }]}>Zapisz link</Text>
-                </Pressable>
+                {item.teams ? (
+                  <Pressable
+                    onPress={() => setTeamsEditor((current) => toggleTeamsEditor(current, item.id, savedUrl))}
+                    style={[
+                      styles.smallAction,
+                      styles.teamsButton,
+                      { borderColor: savedUrl ? theme.success : theme.border },
+                    ]}>
+                    <Text style={[styles.action13, { color: theme.primaryInk }]}>
+                      {teamsButtonLabel(savedUrl)}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
-            ) : null}
-          </ClassCard>
-        ))}
+              {item.teams && isEditing && teamsEditor ? (
+                <View style={styles.teamsForm}>
+                  <TextField
+                    compact
+                    label="Link do spotkania w Teams"
+                    value={teamsEditor.draft}
+                    onChangeText={(text) => setTeamsEditor((current) => updateTeamsDraft(current, text))}
+                    error={teamsEditor.error ?? undefined}
+                    placeholder="https://teams.microsoft.com/l/meetup-join/…"
+                    keyboardType="url"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    returnKeyType="done"
+                    onSubmitEditing={() => handleSaveTeams(item.studentClassId)}
+                  />
+                  <View style={styles.teamsFormActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => handleSaveTeams(item.studentClassId)}
+                      style={[styles.teamsAction, { backgroundColor: theme.primary }]}>
+                      <Text style={[styles.action13, { color: theme.primaryText }]}>Zapisz link</Text>
+                    </Pressable>
+                    {canRemoveTeamsLink(savedUrl, item.studentClassId) ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => handleRemoveTeams(item.studentClassId)}
+                        style={[styles.teamsAction, { backgroundColor: theme.dangerSoft }]}>
+                        <Text style={[styles.action13, { color: theme.danger }]}>Usuń link</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </View>
+              ) : null}
+            </ClassCard>
+          );
+        })}
       </ScrollView>
     </SafeAreaView>
   );
@@ -157,6 +234,7 @@ const styles = StyleSheet.create({
     minWidth: 18,
     height: 18,
     borderRadius: 9,
+    paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -177,6 +255,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+  },
+  proposalsEmpty: {
+    borderWidth: 1,
   },
   proposalsCount: {
     width: 40,
@@ -225,8 +306,8 @@ const styles = StyleSheet.create({
   },
   teamsButton: { borderWidth: 1, borderStyle: 'dashed', backgroundColor: 'transparent' },
   teamsForm: { gap: 8, marginTop: 4 },
-  teamsSave: {
-    alignSelf: 'flex-start',
+  teamsFormActions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  teamsAction: {
     height: 36,
     paddingHorizontal: 14,
     borderRadius: 10,
