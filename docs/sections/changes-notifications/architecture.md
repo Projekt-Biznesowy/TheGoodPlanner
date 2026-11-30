@@ -6,7 +6,10 @@ When a lecturer changes a class, every affected user's plan updates and they are
 
 ## Current state (PoC on mock data)
 
-- Lecturer form `Zgłoś zmianę` with four kinds (`ChangeKind` = `room`, `time`, `cancellation`, `extra`) and two scopes (`occurrence`, `series`). `toNotice` in `src/data/change-form.ts` turns the form into a notice that updates the in-memory student plan.
+- Lecturer change notice form `Zgłoś zmianę` (`src/app/lecturer/change.tsx`, SCRUM-38, SCRUM-67) on the mock:
+  - Contract: `src/services/change-notices-types.ts`, single entry point `src/services/change-notices.ts`, configurable mock `src/services/change-notices-mock.ts` (`createChangeNoticesMock` supports `delayMs`, `shouldFail`, `failNext`, `error` and succeeds by default for demos). Payload fields and error codes (`'unavailable' | 'not-allowed' | 'invalid-input'`) are provisional until aligned with the Phase 0 API contract (SCRUM-47).
+  - Logic: `src/data/change-form.ts` holds the four change kinds (`ChangeKind` = `room`, `time`, `cancellation`, `extra`), two scopes (`occurrence`, `series`), `toNotice` (updates the in-memory student plan only on `{ ok: true }`), `toSubmitInput`, Polish offline/error copy (`CHANGE_FORM_COPY`, `sendErrorMessage`), and `resolveChangeFormState` (offline takes precedence over send error and saving).
+  - Offline and send-error states: `useNetworkStatus()` shows `OfflineBanner` (`"Jesteś offline"`) and disables the footer `Button` with `"Wyślesz po połączeniu z internetem"` while preserving form content; a failed submit keeps all form fields filled, skips `applyChange`, scrolls to the top, and shows `ErrorState` (`variant="banner"`, `"Nie udało się zapisać zmiany"`, `"Spróbuj ponownie"`, `retrying={saving}`) whose retry action resends without retyping.
 - Notification inbox (SCRUM-64) on the mock:
   - Contract: `src/services/notifications-types.ts`, entry point `notifications.ts`, mock `notifications-mock.ts` with the prototype entries per role; read state is kept per user in memory.
   - Logic: filters, unread count, labels and time labels live in `src/data/notifications.ts`.
