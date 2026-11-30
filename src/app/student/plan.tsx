@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ExportSheet } from '@/components/export-sheet';
 import { Icon } from '@/components/icon';
-import { ClassCard, ScreenHeader, SegmentedControl } from '@/components/ui';
+import { ClassCard, ErrorState, LoadingState, ScreenHeader, SegmentedControl } from '@/components/ui';
 import { WeekGrid } from '@/components/week-grid';
 
 import { font, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -20,11 +20,13 @@ import {
   PLAN_TABS,
   USER_GROUPS_LABEL,
   WEEK_LABEL,
-  type PlanTabId,
   type ScheduleClassItem,
 } from '@/data/mock-schedule';
+import { classesForDay, filterFieldClasses, mergeAddedIntoDays, tabCardMeta } from '@/data/field-plan';
 import { groupsHeader } from '@/data/groups';
+import { useFieldPlan } from '@/hooks/use-field-plan';
 import { useTheme } from '@/hooks/use-theme';
+import { usePlanPersonalization } from '@/state/plan-personalization';
 import { useSession } from '@/state/session';
 import { useSchedule } from '@/state/schedule-store';
 
@@ -36,22 +38,38 @@ export default function PlanScreen() {
   const { user } = useSession();
   // Groups chosen at onboarding; the "KONTA DEMO" student keeps the default label.
   const groupsLabel = user?.groups ? groupsHeader(user.groups) : USER_GROUPS_LABEL;
-  const [activeTab, setActiveTab] = useState<PlanTabId>('main');
+  // "main", "labs" or the id of a tab saved in the plan browser.
+  const [activeTab, setActiveTab] = useState<string>('main');
   const [viewMode, setViewMode] = useState<ViewMode>('day');
   const [exportOpen, setExportOpen] = useState(false);
   const isWeek = viewMode === 'week';
   const [selectedDayId, setSelectedDayId] = useState<string>(days[0].id);
 
+  const { status: fieldStatus, classes: fieldClasses, reload: reloadFieldPlan } = useFieldPlan();
+  const { addedClassIds, tabs } = usePlanPersonalization();
+  // Classes added in the browser join the plan; the plan never waits for the field plan to load.
+  const planDays = mergeAddedIntoDays(
+    days,
+    fieldClasses.filter((item) => !item.mine && addedClassIds.includes(item.id)),
+  );
+  const savedTab = tabs.find((tab) => tab.id === activeTab);
+  // A saved tab that no longer exists (e.g. after the account was deleted) falls back to "Główny".
+  const showsLabs = activeTab === 'labs';
+
   const selectedDay =
-    days.find((day) => day.id === selectedDayId) ?? days[0];
+    planDays.find((day) => day.id === selectedDayId) ?? planDays[0];
 
   const filterClasses = (classes: ScheduleClassItem[]) =>
-    activeTab === 'labs' ? classes.filter((item) => item.kind === 'lab') : classes;
+    showsLabs ? classes.filter((item) => item.kind === 'lab') : classes;
 
   const visibleClasses = filterClasses(selectedDay.classes);
+  const savedTabClasses = savedTab
+    ? classesForDay(filterFieldClasses(fieldClasses, savedTab.filters), selectedDay.id)
+    : [];
   const currentClass = selectedDay.classes.find((c) => c.id === CURRENT_CLASS_BANNER.classId);
   const showHeroCard =
     viewMode === 'day' &&
+    !savedTab &&
     selectedDay.id === CURRENT_CLASS_BANNER.dayId &&
     currentClass !== undefined &&
     !currentClass.cancelled;
@@ -102,9 +120,12 @@ export default function PlanScreen() {
 
           {/* Plan tabs */}
           {!isWeek && (
-          <View style={styles.planTabsRow}>
-            {PLAN_TABS.map((tab) => {
-              const isActive = tab.id === activeTab;
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.planTabsRow}>
+            {[...PLAN_TABS, ...tabs].map((tab) => {
+              const isActive = tab.id === (savedTab?.id ?? (showsLabs ? 'labs' : 'main'));
               return (
                 <Pressable
                   key={tab.id}
@@ -142,7 +163,7 @@ export default function PlanScreen() {
                 + Zakładka
               </Text>
             </Pressable>
-          </View>
+          </ScrollView>
           )}
 
           {/* Day / Week segmented control */}
@@ -241,7 +262,34 @@ export default function PlanScreen() {
           )}
 
           {/* Schedule list: Day or Week */}
-          {viewMode === 'day' ? (
+          {viewMode === 'day' && savedTab ? (
+            <View style={styles.timelineList}>
+              {fieldStatus === 'loading' ? <LoadingState variant="cards" count={2} /> : null}
+              {fieldStatus === 'error' ? (
+                <ErrorState title="Nie udało się wczytać planu kierunku" onRetry={reloadFieldPlan} />
+              ) : null}
+              {fieldStatus === 'ready' && savedTabClasses.length === 0 ? (
+                <Text style={[styles.savedTabEmpty, { color: theme.textSecondary }]}>
+                  Brak zajęć z tej zakładki tego dnia
+                </Text>
+              ) : null}
+              {fieldStatus === 'ready'
+                ? savedTabClasses.map((item) => (
+                    <ClassCard
+                      key={item.id}
+                      startTime={item.startTime}
+                      endTime={item.endTime}
+                      kind={item.kind}
+                      title={item.title}
+                      meta={tabCardMeta(item)}
+                      changeNotice={item.changeNotice}
+                      changeKind={item.changeKind}
+                      cancelled={item.cancelled}
+                    />
+                  ))
+                : null}
+            </View>
+          ) : viewMode === 'day' ? (
             <View style={styles.timelineList}>
               {visibleClasses.map((item) => (
                 <ClassCard
@@ -250,7 +298,11 @@ export default function PlanScreen() {
                   endTime={item.endTime}
                   kind={item.kind}
                   title={item.title}
-                  meta={`${item.room} · ${item.lecturer}`}
+                  meta={
+                    item.groupLabel
+                      ? `${item.room} · ${item.groupLabel} · ${item.lecturer}`
+                      : `${item.room} · ${item.lecturer}`
+                  }
                   changeNotice={item.changeNotice}
                   changeKind={item.changeKind}
                   cancelled={item.cancelled}
@@ -258,7 +310,7 @@ export default function PlanScreen() {
               ))}
             </View>
           ) : (
-            <WeekGrid days={days} todayId={CURRENT_CLASS_BANNER.dayId} />
+            <WeekGrid days={planDays} todayId={CURRENT_CLASS_BANNER.dayId} />
           )}
         </View>
       </ScrollView>
@@ -300,8 +352,11 @@ const styles = StyleSheet.create({
   },
   planTabsRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: Spacing.two,
+  },
+  savedTabEmpty: {
+    paddingVertical: Spacing.four,
+    textAlign: 'center',
   },
   planTabPill: {
     paddingHorizontal: 16,
