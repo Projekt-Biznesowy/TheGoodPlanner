@@ -31,6 +31,9 @@ jobs:
       - name: Install app dependencies
         run: npm ci
 
+      - name: Generate Expo TypeScript types
+        run: npx expo customize tsconfig.json
+
       - name: Lint app
         run: npx expo lint
 
