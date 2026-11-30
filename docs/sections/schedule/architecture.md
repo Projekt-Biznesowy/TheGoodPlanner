@@ -10,6 +10,7 @@ Every user sees a plan built from their groups, with applied change notices, and
 - `src/data/groups.ts` defines the group model of the PoC: field of study, dean group (`GL1`…), lab and exercise subgroups, and the one-time choice saved through `authService.saveGroupChoice`.
 - Plan tabs (`main`, `labs`), week grid with week A/B, the `TERAZ` card, an `.ics` export sheet without a real export.
 - Nothing is stored on the device except the session.
+- Plan browser (SCRUM-63): the `field-plan` contract with a mock (`src/services/field-plan*`) plus the student's live plan make the field plan (`buildFieldPlan`); saved tabs (searches over the whole field) and classes added from the browser are kept per user on the device by `PlanPersonalizationProvider` and never change the official plan; the week grid places overlapping classes side by side (`dayLanes`).
 
 ## Target
 
