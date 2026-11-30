@@ -7,15 +7,16 @@ import { buildApp } from '../src/app.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
 
-type Ctx = { after: (fn: () => Promise<void>) => void };
+type Ctx = { after: (fn: () => Promise<void> | void) => void };
 
 const PASSWORD = 'correct-horse-battery';
 const EMAIL = 'jan@student.pk.edu.pl';
 
 async function setup(t: Ctx, logger?: { stream?: Writable }) {
-  const pool = await createMigratedTestDatabase(t);
+  const { pool } = await createMigratedTestDatabase(t);
   const calls: { storedHash: string; password: string }[] = [];
   const app = buildApp({
+    db: pool,
     sessionStore: createMemorySessionStore(),
     accounts: createAccountsRepo(pool),
     verifyPassword: (input) => {

@@ -30,7 +30,16 @@ screen ──► state provider ──► src/services/<domain>.ts (entry point)
 | Error format | one shape for all endpoints | this section |
 | Fixtures | real PK XLSX plans | plan-import (SCRUM-39) |
 
-The contract's format (for example OpenAPI) and location are chosen in the first step and recorded here.
+The contract format is **OpenAPI 3.1** (`contract/openapi.yaml`, to be created in SCRUM-49), paired with manual TypeScript contract types (`src/services/*-types.ts`) in the Expo app (decided in SCRUM-46).
+
+## Backend & infrastructure decisions (SCRUM-46, SCRUM-48)
+
+- **Runtime & framework:** Node.js 24, TypeScript, and Fastify v5 in `backend/` using the `buildApp(deps)` dependency-injection pattern for unit and integration testing.
+- **Database & migrations:** PostgreSQL 17 (run locally via `backend/docker-compose.yml` on `127.0.0.1:54330`), raw SQL via `pg`, and `node-pg-migrate` applying numbered `.sql` files in `backend/migrations/`.
+- **Test isolation:** Node's built-in `node:test` runner executes unit tests and PostgreSQL integration tests that provision throwaway databases from `TEST_DATABASE_URL` (validated not to match `DATABASE_URL`).
+- **XLSX parsing:** PK plan XLSX parsing runs on the backend.
+- **Demo hosting:** Neon (PostgreSQL 17) and Render (Web Service).
+- **CI:** GitHub Actions (`.github/workflows/ci.yml`) runs `npx expo lint`, `npx tsc --noEmit`, and `npm test` for the app, and `lint`, `typecheck`, `db:migrate`, and `test` against a `postgres:17` service for the backend.
 
 ## Integration order (C6)
 
@@ -38,6 +47,6 @@ login → plan → groups → change notices → push → export. Each switch ha
 
 ## Open questions
 
-- Backend stack and hosting for the demo (the Confluence technology table predates the Expo decision).
-- Contract format and whether frontend types are generated from it or written by hand.
-- CI provider setup (GitHub Actions is the natural fit for the GitHub repository; to be confirmed by the team).
+- ~~Backend stack and hosting for the demo (the Confluence technology table predates the Expo decision).~~ Decided 2026-11-30 (SCRUM-46): Node 24 + Fastify v5 + TypeScript + `pg` + `node-pg-migrate` + PostgreSQL 17; Neon + Render for demo hosting.
+- ~~Contract format and whether frontend types are generated from it or written by hand.~~ Decided 2026-11-30 (SCRUM-46): OpenAPI 3.1 (`contract/openapi.yaml`) with manual `*-types.ts` types in `src/services/`.
+- ~~CI provider setup (GitHub Actions is the natural fit for the GitHub repository; to be confirmed by the team).~~ Decided 2026-11-30 (SCRUM-48): GitHub Actions in `.github/workflows/ci.yml` (`app` and `backend` jobs). Branch protection / required checks on `main` are tracked in `contract-integration_todo.md`.

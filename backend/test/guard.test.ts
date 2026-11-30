@@ -6,15 +6,16 @@ import type { SessionStore } from '../src/session/session-store.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
 
-type Ctx = { after: (fn: () => Promise<void>) => void };
+type Ctx = { after: (fn: () => Promise<void> | void) => void };
 
 const UNAUTHORIZED = { error: 'unauthorized' };
 const FORBIDDEN = { error: 'forbidden' };
 const ANY_ROLE = ['student', 'starosta', 'lecturer', 'admin'] as const;
 
 async function setup(t: Ctx, sessionStore: SessionStore = createMemorySessionStore()) {
-  const pool = await createMigratedTestDatabase(t);
+  const { pool } = await createMigratedTestDatabase(t);
   const app = buildApp({
+    db: pool,
     sessionStore,
     accounts: createAccountsRepo(pool),
   });

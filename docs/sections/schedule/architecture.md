@@ -6,10 +6,15 @@ Every user sees a plan built from their groups, with applied change notices, and
 
 ## Current state (PoC on mock data)
 
-- `ScheduleProvider` holds the mock plan in memory; the lecturer's change form updates the student plan live (SCRUM-38).
+- `ScheduleProvider` (`src/state/schedule-store.tsx`) holds the mock plan in memory; the lecturer's change form updates the student plan live (SCRUM-38), and `setTeamsUrl(classId, url)` updates a class's Microsoft Teams link via the pure immutable helper in `src/data/schedule-changes.ts` (SCRUM-66).
+- `ScheduleClassItem` in `src/data/mock-schedule.ts` carries optional `remote?: boolean` and `teamsUrl?: string` (`mon-4` *Hurtownie danych* taught by `dr Anna Nowak`, linked from `src/data/mock-lecturer.ts` `lect-hd` / `later-hd`). URL validation (`https://teams.microsoft.com/…` only, Polish error messages) lives in `src/data/teams-link.ts`, and pure lecturer day-plan state/badge helpers live in `src/data/lecturer-plan.ts`.
+- Lecturer day plan (`src/app/lecturer/(tabs)/index.tsx`) and lecturer tab bar (`src/app/lecturer/(tabs)/_layout.tsx`) wire live unread notification counts from `useNotifications()` (`SCRUM-64`) and pending room proposals from `useRoomProposals()` (SCRUM-66).
+- Cross-section handoffs from SCRUM-66:
+  - `room-proposals` contract, entry point, mock service, and provider (`src/services/room-proposals-types.ts`, `room-proposals.ts`, `room-proposals-mock.ts`, `src/data/room-proposals.ts`, `src/data/mock-room-proposals.ts`, `src/state/room-proposals.tsx`, mounted in `src/app/_layout.tsx`) are scaffolded for `SCRUM-68` (`changes-notifications`), which will build `src/app/lecturer/(tabs)/proposals.tsx` and align field names with Phase 0 / `SCRUM-47`.
+  - Student-side rendering of `ClassCard` `remote` and `onPressTeams` from `ScheduleClassItem` in `src/app/student/plan.tsx` belongs to `SCRUM-60`.
 - `src/data/groups.ts` defines the group model of the PoC: field of study, dean group (`GL1`…), lab and exercise subgroups, and the one-time choice saved through `authService.saveGroupChoice`.
 - Plan tabs (`main`, `labs`), week grid with week A/B, the `TERAZ` card, an `.ics` export sheet without a real export.
-- Nothing is stored on the device except the session.
+- Schedule data and saved Teams links remain in memory only; nothing is stored on the device except the session and user preferences until offline plan storage (C3).
 
 ## Target
 

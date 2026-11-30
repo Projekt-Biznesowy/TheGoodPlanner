@@ -1,5 +1,4 @@
 import type { FastifyInstance } from 'fastify';
-import type { AccountsRepo } from './accounts-repo.ts';
 import { normalizeEmail, roleForEmail } from './email-domains.ts';
 import { effectiveRole } from './effective-role.ts';
 import { getDummyHash, hashPassword, verifyPassword as defaultVerifyPassword } from './password.ts';

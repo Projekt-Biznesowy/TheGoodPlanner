@@ -7,11 +7,12 @@ import { buildApp } from '../src/app.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
 
-type Ctx = { after: (fn: () => Promise<void>) => void };
+type Ctx = { after: (fn: () => Promise<void> | void) => void };
 
 async function setup(t: Ctx, logger?: { stream?: Writable }) {
-  const pool = await createMigratedTestDatabase(t);
+  const { pool } = await createMigratedTestDatabase(t);
   const app = buildApp({
+    db: pool,
     sessionStore: createMemorySessionStore(),
     accounts: createAccountsRepo(pool),
     ...(logger ? { logger } : {}),
@@ -191,6 +192,7 @@ test('a body above the size limit is a client error and not a 500', async (t) =>
 
 test('a repository failure answers 500 internal without leaking details', async (t) => {
   const app = buildApp({
+    db: { query: async () => ({}) },
     sessionStore: createMemorySessionStore(),
     accounts: {
       findByEmail: async () => undefined,

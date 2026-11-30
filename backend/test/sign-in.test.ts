@@ -6,13 +6,13 @@ import type { SessionStore } from '../src/session/session-store.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
 
-type Ctx = { after: (fn: () => Promise<void>) => void };
+type Ctx = { after: (fn: () => Promise<void> | void) => void };
 
 const PASSWORD = 'correct-horse-battery';
 const EMAIL = 'jan@student.pk.edu.pl';
 
 async function setup(t: Ctx) {
-  const pool = await createMigratedTestDatabase(t);
+  const { pool } = await createMigratedTestDatabase(t);
   const base = createMemorySessionStore();
   const issued: string[] = [];
   const sessionStore: SessionStore = {
@@ -22,7 +22,7 @@ async function setup(t: Ctx) {
       return base.issue(userId);
     },
   };
-  const app = buildApp({ sessionStore, accounts: createAccountsRepo(pool) });
+  const app = buildApp({ db: pool, sessionStore, accounts: createAccountsRepo(pool) });
   t.after(() => app.close());
   const signUp = (email: string, password = PASSWORD) =>
     app.inject({ method: 'POST', url: '/auth/sign-up', payload: { email, password } });

@@ -1,50 +1,81 @@
 import { randomBytes } from 'node:crypto';
 import type { Pool } from 'pg';
-import { loadConfig } from '../../src/config.ts';
+import { runMigrations, silentMigrationLogger } from '../../scripts/migrate.ts';
+import { loadTestDatabaseUrl } from '../../src/config.ts';
 import { createPool } from '../../src/db.ts';
-import { runMigrations } from '../../scripts/migrate.ts';
+import { loadLocalEnv } from '../../src/env.ts';
 
-const env = {
-  PGHOST: process.env.PGHOST ?? '127.0.0.1',
-  PGPORT: process.env.PGPORT ?? '54330',
-  PGUSER: process.env.PGUSER ?? 'planner',
-  PGPASSWORD: process.env.PGPASSWORD ?? 'planner-dev-only',
-  PGDATABASE: 'postgres',
-};
+export interface CleanupContext {
+  after: (fn: () => Promise<void> | void) => void;
+}
 
-type Cleanup = { after: (fn: () => Promise<void>) => void };
+export interface ThrowawayDatabase {
+  pool: Pool;
+  databaseUrl: string;
+  databaseName: string;
+}
 
-export async function createThrowawayDatabase(t: Cleanup): Promise<Pool> {
-  const admin = createPool(loadConfig(env).db);
-  const name = `planner_test_${randomBytes(6).toString('hex')}`;
+function buildAdminDatabaseUrl(testDatabaseUrl: string): string {
+  const url = new URL(testDatabaseUrl);
+  url.pathname = '/postgres';
+  return url.toString();
+}
+
+function buildThrowawayDatabaseName(testDatabaseUrl: string): string {
+  const url = new URL(testDatabaseUrl);
+  const rawBase = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
+  const sanitized = rawBase.replace(/[^a-zA-Z0-9_]/g, '_') || 'planner_test';
+  const prefix = sanitized.slice(0, 40);
+  return `${prefix}_${randomBytes(6).toString('hex')}`;
+}
+
+function buildThrowawayDatabaseUrl(testDatabaseUrl: string, databaseName: string): string {
+  const url = new URL(testDatabaseUrl);
+  url.pathname = `/${databaseName}`;
+  return url.toString();
+}
+
+export async function createThrowawayDatabase(t: CleanupContext): Promise<ThrowawayDatabase> {
+  loadLocalEnv();
+  const baseTestUrl = loadTestDatabaseUrl();
+  const adminUrl = buildAdminDatabaseUrl(baseTestUrl);
+  const databaseName = buildThrowawayDatabaseName(baseTestUrl);
+  const databaseUrl = buildThrowawayDatabaseUrl(baseTestUrl, databaseName);
+
+  const adminPool = createPool(adminUrl);
   try {
-    await admin.query(`CREATE DATABASE ${name}`);
+    await adminPool.query(`CREATE DATABASE "${databaseName}"`);
   } catch (error) {
-    await admin.end();
+    await adminPool.end();
     throw error;
   }
-  const pool = createPool({ ...loadConfig(env).db, database: name });
+
+  const pool = createPool(databaseUrl);
   const disconnected: Promise<void>[] = [];
   pool.on('connect', (client) => {
     disconnected.push(new Promise((resolve) => client.once('end', () => resolve())));
   });
+
   t.after(async () => {
     try {
-      await pool.end();
+      if (!pool.ended) {
+        await pool.end();
+      }
       await Promise.all(disconnected);
     } finally {
       try {
-        await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);
+        await adminPool.query(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`);
       } finally {
-        await admin.end();
+        await adminPool.end();
       }
     }
   });
-  return pool;
+
+  return { pool, databaseUrl, databaseName };
 }
 
-export async function createMigratedTestDatabase(t: Cleanup): Promise<Pool> {
-  const pool = await createThrowawayDatabase(t);
-  await runMigrations(pool);
-  return pool;
+export async function createMigratedTestDatabase(t: CleanupContext): Promise<ThrowawayDatabase> {
+  const db = await createThrowawayDatabase(t);
+  await runMigrations(db.databaseUrl, { logger: silentMigrationLogger });
+  return db;
 }

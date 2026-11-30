@@ -2,8 +2,27 @@ export { AppearanceSection } from '@/components/ui/appearance-section';
 export { BackHeader } from '@/components/ui/back-header';
 export { Button, type ButtonVariant } from '@/components/ui/button';
 export { ClassCard, type ClassCardProps } from '@/components/ui/class-card';
+export {
+  EmptyState,
+  type EmptyStateProps,
+  type EmptyStateTone,
+} from '@/components/ui/empty-state';
+export {
+  ErrorState,
+  type ErrorStateProps,
+  type ErrorStateVariant,
+} from '@/components/ui/error-state';
 export { FilterChip, type FilterChipProps } from '@/components/ui/filter-chip';
 export { FormError } from '@/components/ui/form-error';
+export {
+  LoadingState,
+  type LoadingStateProps,
+  type LoadingStateVariant,
+} from '@/components/ui/loading-state';
+export {
+  OfflineBanner,
+  type OfflineBannerProps,
+} from '@/components/ui/offline-banner';
 export { ScreenHeader, type ScreenHeaderProps } from '@/components/ui/screen-header';
 export { SegmentedControl, type SegmentedControlProps, type SegmentedOption } from '@/components/ui/segmented-control';
 export { SelectField, type SelectOption } from '@/components/ui/select-field';

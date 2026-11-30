@@ -7,7 +7,7 @@ import { buildApp } from '../src/app.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
 
-type Ctx = { after: (fn: () => Promise<void>) => void };
+type Ctx = { after: (fn: () => Promise<void> | void) => void };
 
 const PASSWORD = 'correct-horse-battery';
 const WRONG = 'wrong-password-123';
@@ -15,10 +15,11 @@ const EMAIL = 'jan@student.pk.edu.pl';
 const MINUTE = 60_000;
 
 async function setup(t: Ctx, sessionStore = createMemorySessionStore()) {
-  const pool = await createMigratedTestDatabase(t);
+  const { pool } = await createMigratedTestDatabase(t);
   let time = 5_000_000;
   let verifies = 0;
   const app = buildApp({
+    db: pool,
     sessionStore,
     accounts: createAccountsRepo(pool),
     attemptLimiter: createAttemptLimiter({ now: () => time }),
@@ -175,8 +176,8 @@ test('the app error handler keeps a 429 raised by a plugin as 429', async (t) =>
 });
 
 test('buildApp without an injected limiter still limits sign-in', async (t) => {
-  const pool = await createMigratedTestDatabase(t);
-  const app = buildApp({ sessionStore: createMemorySessionStore(), accounts: createAccountsRepo(pool) });
+  const { pool } = await createMigratedTestDatabase(t);
+  const app = buildApp({ db: pool, sessionStore: createMemorySessionStore(), accounts: createAccountsRepo(pool) });
   t.after(() => app.close());
   let last = 0;
   for (let i = 0; i < 6; i++) {

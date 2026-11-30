@@ -1,12 +1,18 @@
 import pg from 'pg';
-import type { Config } from './config.ts';
 
-export function createPool(db: Config['db']): pg.Pool {
-  return new pg.Pool({
-    host: db.host,
-    port: db.port,
-    user: db.user,
-    password: db.password,
-    database: db.database,
-  });
+export interface Queryable {
+  query(sql: string, values?: unknown[]): Promise<unknown>;
+}
+
+export function createPool(databaseUrl: string): pg.Pool {
+  return new pg.Pool({ connectionString: databaseUrl });
+}
+
+export async function checkDatabaseConnection(db: Queryable): Promise<boolean> {
+  try {
+    await db.query('SELECT 1');
+    return true;
+  } catch {
+    return false;
+  }
 }

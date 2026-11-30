@@ -1,57 +1,64 @@
-import { readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Pool } from 'pg';
+import { runner } from 'node-pg-migrate';
 import { loadConfig } from '../src/config.ts';
-import { createPool } from '../src/db.ts';
+import { loadLocalEnv } from '../src/env.ts';
 
-export const defaultMigrationsDir = fileURLToPath(new URL('../migrations/', import.meta.url));
+export type AppliedMigration = Awaited<ReturnType<typeof runner>>[number];
 
-const LOCK_KEY = 42042;
+export const DEFAULT_MIGRATIONS_DIR = path.resolve(import.meta.dirname, '..', 'migrations');
+export const MIGRATIONS_TABLE = 'pgmigrations';
 
-export async function runMigrations(pool: Pool, dir: string = defaultMigrationsDir): Promise<string[]> {
-  const files = (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort();
-  const client = await pool.connect();
-  const applied: string[] = [];
-  try {
-    await client.query('SELECT pg_advisory_lock($1)', [LOCK_KEY]);
-    await client.query(
-      'CREATE TABLE IF NOT EXISTS schema_migration (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())',
-    );
-    for (const name of files) {
-      const done = await client.query('SELECT 1 FROM schema_migration WHERE name = $1', [name]);
-      if (done.rowCount !== 0) continue;
-      const sql = await readFile(`${dir}/${name}`, 'utf8');
-      try {
-        await client.query('BEGIN');
-        await client.query(sql);
-        await client.query('INSERT INTO schema_migration (name) VALUES ($1)', [name]);
-        await client.query('COMMIT');
-        applied.push(name);
-      } catch (error) {
-        try {
-          await client.query('ROLLBACK');
-        } catch {
-          // keep the original error
-        }
-        throw error;
-      }
-    }
-  } finally {
-    try {
-      await client.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]);
-    } finally {
-      client.release();
-    }
-  }
-  return applied;
+export interface MigrationLogger {
+  info: (msg: string) => void;
+  warn: (msg: string) => void;
+  error: (msg: string) => void;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const pool = createPool(loadConfig().db);
+export const silentMigrationLogger: MigrationLogger = {
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+};
+
+export interface RunMigrationsOptions {
+  dir?: string;
+  logger?: MigrationLogger;
+}
+
+export async function runMigrations(
+  databaseUrl: string,
+  options: RunMigrationsOptions = {},
+): Promise<AppliedMigration[]> {
+  return runner({
+    databaseUrl,
+    dir: options.dir ?? DEFAULT_MIGRATIONS_DIR,
+    migrationsTable: MIGRATIONS_TABLE,
+    direction: 'up',
+    checkOrder: true,
+    singleTransaction: true,
+    ignorePattern: '(?!.*\\.sql$).*',
+    logger: options.logger ?? console,
+  });
+}
+
+function isExecutedDirectly(): boolean {
+  return Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+}
+
+if (isExecutedDirectly()) {
+  loadLocalEnv();
   try {
-    const applied = await runMigrations(pool);
-    console.log(applied.length > 0 ? `applied: ${applied.join(', ')}` : 'nothing to apply');
-  } finally {
-    await pool.end();
+    const config = loadConfig();
+    const applied = await runMigrations(config.databaseUrl);
+    console.log(
+      applied.length > 0
+        ? `Applied migrations: ${applied.map((m) => m.name).join(', ')}`
+        : 'No pending migrations.',
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`db:migrate failed: ${message}`);
+    process.exit(1);
   }
 }

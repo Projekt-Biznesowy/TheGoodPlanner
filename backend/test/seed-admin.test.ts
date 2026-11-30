@@ -10,7 +10,7 @@ import { seedAdmin } from '../scripts/seed-admin.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
 
-type Ctx = { after: (fn: () => Promise<void>) => void };
+type Ctx = { after: (fn: () => Promise<void> | void) => void };
 
 const EMAIL = 'admin@pk.edu.pl';
 const PASSWORD = 'seed-admin-password-1';
@@ -18,8 +18,8 @@ const SCRIPT = fileURLToPath(new URL('../scripts/seed-admin.ts', import.meta.url
 const run = promisify(execFile);
 
 async function setup(t: Ctx) {
-  const pool = await createMigratedTestDatabase(t);
-  const seed = (overrides: Partial<Parameters<typeof seedAdmin>[1]> = {}) =>
+  const { pool } = await createMigratedTestDatabase(t);
+  const seed =(overrides: Partial<Parameters<typeof seedAdmin>[1]> = {}) =>
     seedAdmin(pool, { email: EMAIL, password: PASSWORD, ...overrides });
   return { pool, seed };
 }
@@ -30,16 +30,8 @@ async function counts(pool: Pool) {
   return { users: users.rows[0].n, assignments: assignments.rows[0].n };
 }
 
-function cliEnv(pool: Pool, extra: Record<string, string>) {
-  return {
-    ...process.env,
-    PGHOST: process.env.PGHOST ?? '127.0.0.1',
-    PGPORT: process.env.PGPORT ?? '54330',
-    PGUSER: process.env.PGUSER ?? 'planner',
-    PGPASSWORD: process.env.PGPASSWORD ?? 'planner-dev-only',
-    PGDATABASE: (pool.options as { database: string }).database,
-    ...extra,
-  };
+function cliEnv(databaseUrl: string, extra: Record<string, string>) {
+  return { ...process.env, DATABASE_URL: databaseUrl, ...extra };
 }
 
 test('seeding creates a verified account with one active admin assignment from the seed', async (t) => {
@@ -167,6 +159,7 @@ test('the seeded admin signs in and reaches an admin-only route', async (t) => {
   const { pool, seed } = await setup(t);
   await seed();
   const app = buildApp({
+    db: pool,
     sessionStore: createMemorySessionStore(),
     accounts: createAccountsRepo(pool),
   });
@@ -189,8 +182,8 @@ test('the seeded admin signs in and reaches an admin-only route', async (t) => {
 });
 
 test('the CLI reads the environment, never prints the password and is idempotent', async (t) => {
-  const pool = await createMigratedTestDatabase(t);
-  const env = cliEnv(pool, { ADMIN_EMAIL: EMAIL, ADMIN_PASSWORD: PASSWORD });
+  const { pool, databaseUrl } = await createMigratedTestDatabase(t);
+  const env = cliEnv(databaseUrl, { ADMIN_EMAIL: EMAIL, ADMIN_PASSWORD: PASSWORD });
   const first = await run(process.execPath, ['--import', 'tsx', SCRIPT], { env });
   const second = await run(process.execPath, ['--import', 'tsx', SCRIPT], { env });
   for (const out of [first.stdout, first.stderr, second.stdout, second.stderr]) {
@@ -201,8 +194,8 @@ test('the CLI reads the environment, never prints the password and is idempotent
 });
 
 test('the CLI exits with code 1 and does not print the password when it is too short', async (t) => {
-  const pool = await createMigratedTestDatabase(t);
-  const env = cliEnv(pool, { ADMIN_EMAIL: EMAIL, ADMIN_PASSWORD: 'tiny-pw' });
+  const { pool, databaseUrl } = await createMigratedTestDatabase(t);
+  const env = cliEnv(databaseUrl, { ADMIN_EMAIL: EMAIL, ADMIN_PASSWORD: 'tiny-pw' });
   await assert.rejects(run(process.execPath, ['--import', 'tsx', SCRIPT], { env }), (error: {
     code?: number;
     stdout: string;

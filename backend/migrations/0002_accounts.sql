@@ -1,3 +1,4 @@
+-- Up Migration
 CREATE TABLE app_user (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   email text NOT NULL,
@@ -22,3 +23,7 @@ CREATE TABLE role_assignment (
 CREATE INDEX role_assignment_user_idx ON role_assignment (user_id) WHERE active;
 
 CREATE UNIQUE INDEX role_assignment_active_key ON role_assignment (user_id, role, scope) NULLS NOT DISTINCT WHERE active;
+
+-- Down Migration
+DROP TABLE IF EXISTS role_assignment;
+DROP TABLE IF EXISTS app_user;

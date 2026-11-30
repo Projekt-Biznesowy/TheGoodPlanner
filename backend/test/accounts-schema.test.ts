@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Pool } from 'pg';
-import { runMigrations } from '../scripts/migrate.ts';
-import { createThrowawayDatabase } from './support/test-db.ts';
+import { createMigratedTestDatabase } from './support/test-db.ts';
 
 async function rejects(pool: Pool, sql: string, params: unknown[], code: string) {
   await assert.rejects(pool.query(sql, params), (e: { code?: string }) => e.code === code);
@@ -12,8 +11,7 @@ const insertUser = 'INSERT INTO app_user (email, password_hash, base_role) VALUE
 const insertAssignment = 'INSERT INTO role_assignment (user_id, role) VALUES ($1, $2)';
 
 test('migration creates app_user and role_assignment with the expected columns', async (t) => {
-  const pool = await createThrowawayDatabase(t);
-  await runMigrations(pool);
+  const { pool } = await createMigratedTestDatabase(t);
   const { rows } = await pool.query(
     `SELECT table_name, column_name FROM information_schema.columns
      WHERE table_schema = 'public' AND table_name IN ('app_user', 'role_assignment')`,
@@ -28,31 +26,20 @@ test('migration creates app_user and role_assignment with the expected columns',
   ]);
 });
 
-test('running migrations twice applies nothing the second time', async (t) => {
-  const pool = await createThrowawayDatabase(t);
-  assert.deepEqual(await runMigrations(pool), ['001_accounts.sql']);
-  assert.deepEqual(await runMigrations(pool), []);
-  const { rows } = await pool.query('SELECT name FROM schema_migration');
-  assert.deepEqual(rows, [{ name: '001_accounts.sql' }]);
-});
-
 test('a duplicate e-mail in another letter case is rejected', async (t) => {
-  const pool = await createThrowawayDatabase(t);
-  await runMigrations(pool);
+  const { pool } = await createMigratedTestDatabase(t);
   await pool.query(insertUser, ['Jan@student.pk.edu.pl', 'h', 'student']);
   await rejects(pool, insertUser, ['jan@STUDENT.pk.edu.pl', 'h', 'student'], '23505');
 });
 
 test('a base role other than student or lecturer is rejected', async (t) => {
-  const pool = await createThrowawayDatabase(t);
-  await runMigrations(pool);
+  const { pool } = await createMigratedTestDatabase(t);
   await rejects(pool, insertUser, ['a@pk.edu.pl', 'h', 'admin'], '23514');
   await rejects(pool, insertUser, ['b@pk.edu.pl', 'h', 'starosta'], '23514');
 });
 
 test('a role assignment other than starosta or admin is rejected', async (t) => {
-  const pool = await createThrowawayDatabase(t);
-  await runMigrations(pool);
+  const { pool } = await createMigratedTestDatabase(t);
   const { rows } = await pool.query(insertUser, ['a@pk.edu.pl', 'h', 'lecturer']);
   await pool.query(insertAssignment, [rows[0].id, 'starosta']);
   await pool.query(insertAssignment, [rows[0].id, 'admin']);
@@ -61,14 +48,12 @@ test('a role assignment other than starosta or admin is rejected', async (t) => 
 });
 
 test('a role assignment for an unknown user is rejected', async (t) => {
-  const pool = await createThrowawayDatabase(t);
-  await runMigrations(pool);
+  const { pool } = await createMigratedTestDatabase(t);
   await rejects(pool, insertAssignment, ['00000000-0000-0000-0000-000000000000', 'admin'], '23503');
 });
 
 test('a new role assignment is active and a new user is unverified by default', async (t) => {
-  const pool = await createThrowawayDatabase(t);
-  await runMigrations(pool);
+  const { pool } = await createMigratedTestDatabase(t);
   const { rows } = await pool.query(insertUser, ['a@pk.edu.pl', 'h', 'student']);
   await pool.query(insertAssignment, [rows[0].id, 'starosta']);
   const user = await pool.query('SELECT verified_at, created_at FROM app_user');
@@ -79,8 +64,7 @@ test('a new role assignment is active and a new user is unverified by default', 
 });
 
 test('a second active identical role assignment is rejected but an inactive duplicate is allowed', async (t) => {
-  const pool = await createThrowawayDatabase(t);
-  await runMigrations(pool);
+  const { pool } = await createMigratedTestDatabase(t);
   const { rows } = await pool.query(insertUser, ['a@pk.edu.pl', 'h', 'student']);
   await pool.query(insertAssignment, [rows[0].id, 'starosta']);
   await rejects(pool, insertAssignment, [rows[0].id, 'starosta'], '23505');
@@ -89,8 +73,7 @@ test('a second active identical role assignment is rejected but an inactive dupl
 });
 
 test('deleting a user who assigned a role is rejected', async (t) => {
-  const pool = await createThrowawayDatabase(t);
-  await runMigrations(pool);
+  const { pool } = await createMigratedTestDatabase(t);
   const admin = await pool.query(insertUser, ['admin@pk.edu.pl', 'h', 'lecturer']);
   const user = await pool.query(insertUser, ['u@pk.edu.pl', 'h', 'student']);
   await pool.query('INSERT INTO role_assignment (user_id, role, assigned_by) VALUES ($1, $2, $3)', [user.rows[0].id, 'starosta', admin.rows[0].id]);

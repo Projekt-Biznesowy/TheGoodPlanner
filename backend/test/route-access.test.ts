@@ -17,7 +17,8 @@ const accounts: AccountsRepo = {
 };
 
 function build(t: Ctx) {
-  const app = buildApp({ sessionStore: createMemorySessionStore(), accounts });
+  const db = { query: async () => ({}) };
+  const app = buildApp({ db, sessionStore: createMemorySessionStore(), accounts });
   t.after(() => app.close());
   return app;
 }

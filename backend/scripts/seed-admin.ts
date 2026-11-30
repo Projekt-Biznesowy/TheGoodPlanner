@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
 import { loadConfig } from '../src/config.ts';
 import { createPool } from '../src/db.ts';
+import { loadLocalEnv } from '../src/env.ts';
 import { normalizeEmail, roleForEmail } from '../src/accounts/email-domains.ts';
 import { hashPassword } from '../src/accounts/password.ts';
 
@@ -77,8 +78,9 @@ export async function seedAdmin(pool: Pool, input: SeedAdminInput): Promise<Seed
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  loadLocalEnv();
   try {
-    const pool = createPool(loadConfig().db);
+    const pool = createPool(loadConfig().databaseUrl);
     try {
       const result = await seedAdmin(pool, {
         email: process.env.ADMIN_EMAIL,

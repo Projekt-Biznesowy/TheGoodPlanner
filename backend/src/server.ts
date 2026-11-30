@@ -3,6 +3,7 @@ import { getDummyHash } from './accounts/password.ts';
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { createPool } from './db.ts';
+import { loadLocalEnv } from './env.ts';
 import type { SessionStore } from './session/session-store.ts';
 
 const notWiredYet = async (): Promise<never> => {
@@ -14,12 +15,23 @@ const placeholderSessionStore: SessionStore = {
   revoke: notWiredYet,
 };
 
-const config = loadConfig();
-const pool = createPool(config.db);
+loadLocalEnv();
+
+let config: ReturnType<typeof loadConfig>;
+try {
+  config = loadConfig();
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(`Invalid configuration: ${message}`);
+  process.exit(1);
+}
+
+const pool = createPool(config.databaseUrl);
 const app = buildApp({
+  db: pool,
   sessionStore: placeholderSessionStore,
   accounts: createAccountsRepo(pool),
-  logger: {},
+  logger: true,
 });
 
 pool.on('error', (error) => {
@@ -36,6 +48,7 @@ async function shutdown(): Promise<void> {
     await pool.end();
   }
 }
+
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(signal, () => {
     shutdown().then(
@@ -45,5 +58,11 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   });
 }
 
-await getDummyHash();
-await app.listen({ port: config.port, host: '0.0.0.0' });
+try {
+  await getDummyHash();
+  await app.listen({ port: config.port, host: '0.0.0.0' });
+} catch (error) {
+  app.log.error({ err: error }, 'failed to start server');
+  await pool.end();
+  process.exit(1);
+}

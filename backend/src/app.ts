@@ -5,14 +5,16 @@ import type { AttemptLimiter } from './accounts/attempt-limiter.ts';
 import type { PasswordVerifier } from './accounts/password.ts';
 import { accountRoutes } from './accounts/routes.ts';
 import { registerGuard } from './auth/guard.ts';
+import { checkDatabaseConnection, type Queryable } from './db.ts';
 import type { SessionStore } from './session/session-store.ts';
 
 export interface AppDeps {
+  db: Queryable;
   sessionStore: SessionStore;
   accounts: AccountsRepo;
   verifyPassword?: PasswordVerifier;
   attemptLimiter?: AttemptLimiter;
-  logger?: false | { stream?: Writable };
+  logger?: boolean | { stream?: Writable };
 }
 
 const REDACT = [
@@ -27,11 +29,18 @@ const REDACT = [
 ];
 
 export function buildApp(deps: AppDeps): FastifyInstance {
-  const logger = deps.logger ?? false;
+  const loggerConfig = deps.logger
+    ? {
+        level: 'info',
+        redact: REDACT,
+        ...(typeof deps.logger === 'object' && deps.logger.stream
+          ? { stream: deps.logger.stream }
+          : {}),
+      }
+    : false;
+
   const app = Fastify({
-    logger: logger
-      ? { level: 'info', redact: REDACT, ...(logger.stream ? { stream: logger.stream } : {}) }
-      : false,
+    logger: loggerConfig,
     ajv: { customOptions: { coerceTypes: false } },
   });
 
@@ -50,7 +59,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   registerGuard(app, deps);
 
-  app.get('/health', { config: { access: 'public' } }, async () => ({ status: 'ok' }));
+  app.get('/health', { config: { access: 'public' } }, async (_request, reply) => {
+    const ok = await checkDatabaseConnection(deps.db);
+    if (!ok) {
+      return reply.code(503).send({ status: 'error', database: 'unreachable' });
+    }
+    return reply.code(200).send({ status: 'ok', database: 'ok' });
+  });
   accountRoutes(app, deps);
 
   return app;
