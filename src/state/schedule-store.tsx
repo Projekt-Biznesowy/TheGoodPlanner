@@ -1,16 +1,17 @@
 import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
 
 import { SCHEDULE_DAYS, type ScheduleDay } from '@/data/mock-schedule';
-import { applyChange, type ChangeNotice } from '@/data/schedule-changes';
+import { applyChange, type ChangeNotice, setTeamsUrl } from '@/data/schedule-changes';
 
 interface ScheduleValue {
   days: ScheduleDay[];
   applyChange: (notice: ChangeNotice) => void;
+  setTeamsUrl: (classId: string, url: string) => void;
 }
 
 const ScheduleContext = createContext<ScheduleValue | null>(null);
 
-/** In-memory mock plan shared by the student plan and the lecturer's change form. */
+/** In-memory mock plan shared by the student plan and lecturer screens. */
 export function ScheduleProvider({ children }: { children: ReactNode }) {
   const [days, setDays] = useState<ScheduleDay[]>(SCHEDULE_DAYS);
 
@@ -18,6 +19,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     () => ({
       days,
       applyChange: (notice) => setDays((current) => applyChange(current, notice)),
+      setTeamsUrl: (classId, url) => setDays((current) => setTeamsUrl(current, classId, url)),
     }),
     [days],
   );

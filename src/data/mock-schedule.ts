@@ -25,6 +25,10 @@ export interface ScheduleClassItem {
   changeKind?: ChangeKind;
   /** Cancelled classes stay in the plan, crossed out. */
   cancelled?: boolean;
+  /** True for online classes taught remotely (e.g. via Microsoft Teams). */
+  remote?: boolean;
+  /** Optional saved Microsoft Teams meeting URL. */
+  teamsUrl?: string;
 }
 
 export interface ScheduleDay {
@@ -106,10 +110,11 @@ export const SCHEDULE_DAYS: ScheduleDay[] = [
         id: 'mon-4',
         startTime: '14:00',
         endTime: '15:30',
-        kind: 'lab',
-        title: 'Inżynieria oprogramowania',
-        room: 's. 2.08',
-        lecturer: 'dr inż. Tomasz Kowalczyk',
+        kind: 'lecture',
+        title: 'Hurtownie danych',
+        room: 'Zdalnie',
+        lecturer: 'dr Anna Nowak',
+        remote: true,
       },
     ],
   },
@@ -174,6 +179,15 @@ export const SCHEDULE_DAYS: ScheduleDay[] = [
         title: 'Systemy operacyjne',
         room: 's. 2.11',
         lecturer: 'dr hab. Marek Wójcik',
+      },
+      {
+        id: 'wed-3',
+        startTime: '12:30',
+        endTime: '14:00',
+        kind: 'lab',
+        title: 'Inżynieria oprogramowania',
+        room: 's. 2.08',
+        lecturer: 'dr inż. Tomasz Kowalczyk',
       },
     ],
   },
