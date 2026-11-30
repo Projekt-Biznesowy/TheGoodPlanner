@@ -4,14 +4,14 @@ Epic: SCRUM-45 Phase 0: Shared groundwork, API contract and backend skeleton · 
 Sources: SCRUM-48, SCRUM-46, SCRUM-45; `origin/feat/SCRUM-42-role-based-sign-in` (Kamil Klimas's backend skeleton reference); `ROADMAP.md` Phase 0, C1, C6; `docs/sections/contract-integration/AGENTS.md` and `docs/sections/contract-integration/architecture.md`.
 
 ## Current state
-Ticket in progress: SCRUM-48 · Branch: feat/SCRUM-48-backend-skeleton-PostgreSQL-migrations-CI · Next step: SCRUM-48.1
+Ticket in progress: SCRUM-48 · Branch: feat/SCRUM-48-backend-skeleton-PostgreSQL-migrations-CI · Next step: SCRUM-48.2
 
 ## Steps
 
 ### SCRUM-48 Backend skeleton with PostgreSQL, migrations and CI
 Backend directory and tooling aligned with SCRUM-46 decisions (PostgreSQL 17, Fastify v5 + TypeScript on Node 24, raw SQL with `pg` + `node-pg-migrate`, Neon + Render demo hosting) and built on the `backend/` conventions from Kamil Klimas's unmerged `origin/feat/SCRUM-42-role-based-sign-in` branch (without pulling in unfinished auth/accounts code).
 
-- [ ] SCRUM-48.1 Backend project skeleton, Docker Compose, ESLint and root exclusions
+- [x] SCRUM-48.1 Backend project skeleton, Docker Compose, ESLint and root exclusions
   - Files: `eslint.config.js`, `tsconfig.json`, `package.json`, `backend/package.json`, `backend/package-lock.json`, `backend/tsconfig.json`, `backend/eslint.config.js`, `backend/.gitignore`, `backend/.env.example`, `backend/docker-compose.yml`
   - Done when: `backend/` has Node 24 + TS + Fastify 5 + `pg` + `node-pg-migrate` + ESLint 9 configured and installed with `npm install`; `backend/docker-compose.yml` starts PostgreSQL 17 on `127.0.0.1:54330` reading `POSTGRES_PASSWORD` from `.env` with no hardcoded password; `backend/.env.example` contains placeholder values only; root `npx expo lint`, `npx tsc --noEmit`, and `npm test` pass and skip `backend/`.
   - Depends on: none
@@ -50,3 +50,8 @@ Steps will be added when those tickets start.
 - Done: created `docs/sections/contract-integration/contract-integration_todo.md` with steps `SCRUM-48.1`–`SCRUM-48.5` from Jira `SCRUM-48` (epic `SCRUM-45`), the `SCRUM-46` architecture decisions, and Kamil Klimas's `backend/` skeleton conventions on `origin/feat/SCRUM-42-role-based-sign-in`.
 - Next conversation needs to know: start with `SCRUM-48.1` (exclude `backend/` in root `eslint.config.js`, `tsconfig.json`, `package.json`, and scaffold `backend/` with `package.json`, `tsconfig.json`, `eslint.config.js`, `.gitignore`, `.env.example`, `docker-compose.yml`). Do not import auth/accounts modules from `origin/feat/SCRUM-42-role-based-sign-in`.
 - Fragile / not covered: `origin/feat/SCRUM-42-role-based-sign-in` already contains an earlier `backend/` skeleton with a custom SQL migrator and hardcoded `planner-dev-only` defaults; after `SCRUM-48` merges to `main`, Kamil will merge `main` into `feat/SCRUM-42-role-based-sign-in` and reconcile `package.json`, `app.ts`, `server.ts`, and `001_accounts.sql` naming (`0002_accounts.sql` or compatible ordering with `node-pg-migrate`). On Windows, Docker Compose and loopback DB checks may require running outside the sandbox if Docker config access is blocked.
+
+### 2026-11-30 · SCRUM-48.1
+- Done: excluded `backend/` in root `eslint.config.js`, `tsconfig.json`, and `package.json` (`jest.testPathIgnorePatterns` and `jest.modulePathIgnorePatterns`); created `backend/package.json`, `backend/package-lock.json`, `backend/tsconfig.json`, `backend/eslint.config.js`, `backend/.gitignore`, `backend/.env.example` (placeholders only), and `backend/docker-compose.yml` (`postgres:17` on `127.0.0.1:54330`, reading `POSTGRES_PASSWORD` from `.env` with no hardcoded password); installed `fastify@^5.12.8`, `pg@^8.23.1`, `node-pg-migrate@^9.0.0`, `typescript@^6.0.3`, `tsx@^4.23.15`, `@types/node`, `@types/pg`, `eslint@^10.16.0`, `@eslint/js`, and `typescript-eslint`; verified `npx expo lint`, `npx tsc --noEmit`, `npm test` (22 suites, 227 tests), `npm --prefix backend run lint`, and `docker compose -f backend/docker-compose.yml --env-file backend/.env.example config --quiet`.
+- Next conversation needs to know: proceed with `SCRUM-48.2` (`backend/src/env.ts`, `backend/src/config.ts`, `backend/src/db.ts`, `backend/src/app.ts`, `backend/src/server.ts`, and `backend/test/config.test.ts`). Note that `npm --prefix backend run typecheck` is not checked yet because `backend/src/`, `scripts/`, and `test/` have no `.ts` files until `SCRUM-48.2`.
+- Fragile / not covered: live PostgreSQL container startup and `GET /health` DB checks happen in `SCRUM-48.3`/`SCRUM-48.5`. On Windows, `npx expo lint` required running outside the sandbox because `@expo/cli` writes telemetry under `%USERPROFILE%\.expo`.

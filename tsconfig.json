@@ -20,6 +20,7 @@
   "exclude": [
     "example",
     "spikes",
+    "backend",
     "node_modules"
   ]
 }
