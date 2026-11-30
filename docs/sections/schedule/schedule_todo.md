@@ -4,7 +4,7 @@ Epic: SCRUM-58 Role screens: every app screen working on mock data (ROADMAP P6, 
 Sources: SCRUM-66, SCRUM-58, SCRUM-64 (notifications contract on main), SCRUM-68 (room proposals, contract scaffolded here), SCRUM-60 (student plan card consumer); ROADMAP P6, J3; `docs/sections/schedule/AGENTS.md`, `docs/sections/schedule/architecture.md`, `docs/sections/changes-notifications/architecture.md`; Figma prototype (`2psznqm4DbjKt1JHQhzV0C`, frames `6:1204` "Prowadzący · Plan dnia i link Teams", `6:1380` "Prowadzący · Propozycje sal", and `6:344` student remote card).
 
 ## Current state
-Ticket in progress: SCRUM-66 · Branch: feat/SCRUM-66-lecturer-plan-teams-counters · Next step: SCRUM-66.3
+Ticket in progress: SCRUM-66 · Branch: feat/SCRUM-66-lecturer-plan-teams-counters · Next step: SCRUM-66.4
 
 ## Steps
 
@@ -17,7 +17,7 @@ Ticket in progress: SCRUM-66 · Branch: feat/SCRUM-66-lecturer-plan-teams-counte
   - Files: `src/state/schedule-store.tsx`
   - Done when: `ScheduleProvider` / `useSchedule()` exposes `setTeamsUrl(classId: string, url: string)` backed by the pure updater from `SCRUM-66.1`, so saving a link updates the shared plan read by both lecturer and student screens without mutating state; `npx expo lint`, `npx tsc --noEmit`, and `npm test` pass.
   - Depends on: SCRUM-66.1
-- [ ] SCRUM-66.3 Minimal room-proposals contract, mock service, and state provider (for SCRUM-68)
+- [x] SCRUM-66.3 Minimal room-proposals contract, mock service, and state provider (for SCRUM-68)
   - Files: `src/services/room-proposals-types.ts`, `src/data/mock-room-proposals.ts`, `src/data/room-proposals.ts`, `src/services/room-proposals-mock.ts`, `src/services/room-proposals.ts`, `src/state/room-proposals.tsx`, `src/app/_layout.tsx`, `src/data/__tests__/room-proposals.test.ts`, `src/services/__tests__/room-proposals-mock.test.ts`
   - Done when: follows the one-API-client-layer pattern (`*-types.ts`, `*-mock.ts`, entry point, provider mounted in `src/app/_layout.tsx` guarding stale user responses like `NotificationsProvider`); mock starts with the 2 waiting lecturer proposals from Figma `6:1380` (GL1 Ola Mróz `2.14 → 3.12`, GL7 Bartek Lis `2.14 → 1.07`); pure helpers compute `countPendingProposals` and dynamic Polish subtitle; tests verify deciding 1 of 2 waiting proposals (`accepted` or `rejected`) lowers the pending count to 1 and deciding both lowers it to 0; `npx expo lint`, `npx tsc --noEmit`, and `npm test` pass.
   - Depends on: none
@@ -51,3 +51,8 @@ Ticket in progress: SCRUM-66 · Branch: feat/SCRUM-66-lecturer-plan-teams-counte
 - Done: exposed `setTeamsUrl(classId: string, url: string)` on `ScheduleProvider` / `useSchedule()` in `src/state/schedule-store.tsx` backed by `setTeamsUrl` from `src/data/schedule-changes.ts`, updating `days` immutably without mutating state. Verified `npx expo lint`, `npx tsc --noEmit`, and `npm test` (23 suites, 242 tests).
 - Next conversation needs to know: proceed with `SCRUM-66.3` for the minimal `room-proposals` contract, mock service, and state provider, then `SCRUM-66.4` to wire `useSchedule().setTeamsUrl` and live counters in the lecturer day plan.
 - Fragile / not covered: `ScheduleProvider` holds changes in memory only until offline storage (C3); the lecturer screen does not call `setTeamsUrl` or read `teamsUrl` yet until `SCRUM-66.4`, and `src/app/student/plan.tsx` remains for `SCRUM-60`.
+
+### 2026-11-30 · SCRUM-66.3
+- Done: created the room-proposals contract (`src/services/room-proposals-types.ts`), single entry point (`src/services/room-proposals.ts`), and in-memory mock (`src/services/room-proposals-mock.ts`) backed by the 2 waiting lecturer proposals from Figma `6:1380` (`rp-1` GL1 Ola Mróz `2.14` → `3.12`, `rp-2` GL7 Bartek Lis `2.14` → `1.07`) in `src/data/mock-room-proposals.ts`, pure helpers (`countPendingProposals`, `decideProposal`, `pendingProposalsSubtitle`, `pendingProposalsLabel`) in `src/data/room-proposals.ts`, and `RoomProposalsProvider` / `useRoomProposals()` in `src/state/room-proposals.tsx` mounted in `src/app/_layout.tsx` (guarding stale user responses like `NotificationsProvider`). Added unit tests in `src/data/__tests__/room-proposals.test.ts` and `src/services/__tests__/room-proposals-mock.test.ts`. Verified `npx expo lint`, `npx tsc --noEmit`, and `npm test` (25 suites, 265 tests).
+- Next conversation needs to know: proceed with `SCRUM-66.4` to wire `useSchedule().setTeamsUrl` + `validateTeamsLink`, `useNotifications()` bell badge, and `useRoomProposals()` (`pendingCount`, `pendingProposalsSubtitle`, `badgeFor`) in `src/app/lecturer/(tabs)/index.tsx` and `src/app/lecturer/(tabs)/_layout.tsx`. `SCRUM-68` should reuse `useRoomProposals()` / `roomProposalsService` (`decide(id, 'accepted' | 'rejected')`) and align `RoomProposal` field names with Phase 0 / `SCRUM-47` once agreed.
+- Fragile / not covered: `src/app/lecturer/(tabs)/index.tsx` and `src/app/lecturer/(tabs)/_layout.tsx` still use fixed counters until `SCRUM-66.4`; `src/app/lecturer/(tabs)/proposals.tsx` remains a placeholder until `SCRUM-68`; deciding a proposal (`decide`) does not yet apply the accepted room change to `ScheduleProvider` (belongs to `SCRUM-68`).
