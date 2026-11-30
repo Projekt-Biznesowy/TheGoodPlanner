@@ -1,10 +1,10 @@
 # changes-notifications todo
 
 Epic: SCRUM-58 Role screens: every app screen working on mock data · Created 2026-11-27.
-Sources: SCRUM-64, SCRUM-70 (lecturer variant, uses the inbox built here), SCRUM-65, SCRUM-71 and SCRUM-77 (lecturer and admin settings, use the screen built here); Figma "Student · Skrzynka powiadomień" (frame 6:912) and "Ustawienia" (frame 6:1072); `StudentPowiadomienia.dc.html` and `StudentKonto.dc.html` in the prototype.
+Sources: SCRUM-64, SCRUM-70 (lecturer variant, uses the inbox built here), SCRUM-65, SCRUM-71 and SCRUM-77 (lecturer and admin settings, use the screen built here), SCRUM-67 (uses SCRUM-59 merged on `main`, ROADMAP J3); Figma "Student · Skrzynka powiadomień" (frame 6:912), "Ustawienia" (frame 6:1072), and "Stany" (`2psznqm4DbjKt1JHQhzV0C`, frames `6:3458` "Stan · Prowadzący offline" and `6:3523` "Stan · Błąd wysyłania zmiany"); `StudentPowiadomienia.dc.html` and `StudentKonto.dc.html` in the prototype.
 
 ## Current state
-Ticket in progress: SCRUM-65 (all steps done, pull request pending; SCRUM-64 merged to main) · Branch: feat/SCRUM-65-account-settings · Next step: none in SCRUM-65; SCRUM-70 adds the lecturer notifications variant, SCRUM-71 and SCRUM-77 add the lecturer and admin settings
+Ticket in progress: SCRUM-67 · Branch: feat/SCRUM-67-change-notice-offline-error · Next step: SCRUM-67.1 (SCRUM-64, SCRUM-65 and dependency SCRUM-59 are merged to main)
 
 ## Steps
 
@@ -60,10 +60,31 @@ Ticket in progress: SCRUM-65 (all steps done, pull request pending; SCRUM-64 mer
   - Done when: the student tab shows the settings from the prototype, changes survive a reload, and deleting the account signs out with default settings.
   - Depends on: SCRUM-65.5
 
+### SCRUM-67 Change notice form: offline and send error states
+- [ ] SCRUM-67.1 Change-notices API client contract and mock service
+  - Files: `src/services/change-notices-types.ts`, `src/services/change-notices-mock.ts`, `src/services/change-notices.ts`, `src/services/__tests__/change-notices-mock.test.ts`
+  - Done when: follows the one-API-client-layer rule (`*-types.ts`, `*-mock.ts`, single entry point `change-notices.ts`) with `submit(input)` returning `{ ok: true; id: string } | { ok: false; error: ChangeNoticeSubmitError }`; `createChangeNoticesMock` supports configurable `delayMs` and deterministic failure simulation (`shouldFail` / `failNext`) while succeeding by default for normal demos; unit tests verify success, simulated error return, and retry succeeding on the next attempt; `npx expo lint`, `npx tsc --noEmit`, and `npm test` pass.
+  - Depends on: none
+- [ ] SCRUM-67.2 Pure form submission state, payload builder, and Polish copy helpers
+  - Files: `src/data/change-form.ts`, `src/data/__tests__/change-form.test.ts`
+  - Done when: pure helpers in `src/data/change-form.ts` (with no runtime imports from `theme.ts`) define the Polish offline/error copy (`"Jesteś offline"`, `"Bez internetu zmiana nie trafi do planu studentów…"`, `"Wyślesz po połączeniu z internetem"`, `"Nie udało się zapisać zmiany"`, `"Spróbuj ponownie"`), build `SubmitChangeNoticeInput` from the form values and comment, and resolve submission view state (`banner: 'offline' | 'error' | 'none'`, button label, disabled, loading, variant, `canSubmit`); unit tests verify offline precedence over send error, disabled offline button label, cancellation vs standard button labels/variants, retrying while error banner is shown, and preserving identical payload across retry; `npx expo lint`, `npx tsc --noEmit`, and `npm test` pass.
+  - Depends on: SCRUM-67.1
+- [ ] SCRUM-67.3 Wire offline and send-error states in the lecturer change notice screen
+  - Files: `src/app/lecturer/change.tsx`
+  - Done when: `ChangeNoticeScreen` reads `useNetworkStatus()` and shows `OfflineBanner` from `@/components/ui` when offline, disables the footer `Button` with `"Wyślesz po połączeniu z internetem"`, blocks submission while offline, and keeps all form fields intact (AC1); submits via `changeNoticesService.submit(...)` instead of raw `setTimeout`, applies `applyChange(notice)` only on `{ ok: true }`, guards against duplicate in-flight submits and unmounted state updates, and on `{ ok: false }` or thrown error keeps form content intact, scrolls to the top, and renders `ErrorState` (`variant="banner"`, `"Nie udało się zapisać zmiany"`, `"Spróbuj ponownie"`, `retrying={saving}`) whose retry button re-sends without retyping (AC2); `theme.test.ts`, `npx expo lint`, `npx tsc --noEmit`, and `npm test` pass.
+  - Depends on: SCRUM-67.1, SCRUM-67.2
+- [ ] SCRUM-67.4 End-to-end verification, light/dark check, and section docs update
+  - Files: `docs/sections/changes-notifications/architecture.md`, `docs/sections/changes-notifications/changes-notifications_todo.md`
+  - Done when: AC1 (offline banner, disabled `"Wyślesz po połączeniu z internetem"` button, preserved form content under DevTools Offline / airplane mode) and AC2 (mock error shows `"Nie udało się zapisać zmiany"` banner without updating student plan, `"Spróbuj ponownie"` resends without retyping) are verified in light and dark mode on mobile and web widths against Figma `6:3458` and `6:3523`; `docs/sections/changes-notifications/architecture.md` documents `change-notices` service and the offline/send-error states; `changes-notifications_todo.md` is ticked with handoff log; `npx expo lint`, `npx tsc --noEmit`, and `npm test` pass.
+  - Depends on: SCRUM-67.1, SCRUM-67.2, SCRUM-67.3
+
 ## Open questions
 - [ ] Field names of the notification contract follow the MVP data model (SCRUM-47); align them once its draft exists (team, SCRUM-47)
-- [ ] Empty, loading and error views come from the state components of SCRUM-59; until they are on `main`, the inbox shows plain text (team, SCRUM-59)
+- [ ] Empty, loading and error views come from the state components of SCRUM-59; ~~until they are on `main`, the inbox shows plain text~~ (2026-11-30: SCRUM-59 is now merged on `main`; inbox integration remains a separate follow-up) (team, SCRUM-59)
 - [ ] Whether the eHMS / USOS row comes back in Settings depends on the team's eHMS decision (team)
+- [ ] Verify exact Polish body copy after the ellipsis in Figma "Stany" frames `6:3458` ("Stan · Prowadzący offline") and `6:3523` ("Stan · Błąd wysyłania zmiany") before finalizing strings in `SCRUM-67.2`; Figma MCP hit the Starter plan rate limit during bootstrap (implementer, SCRUM-67)
+- [ ] Confirm whether QA wants a deterministic in-app trigger to simulate a mock send error for AC2 (without adding non-prototype UI controls), or if unit/service tests with `createChangeNoticesMock({ shouldFail })` plus temporary local testing suffice (team, SCRUM-67)
+- [ ] Align `src/services/change-notices-types.ts` payload and error code names with the Phase 0 MVP API contract once drafted (team, SCRUM-47)
 
 ## Handoff log
 ### 2026-11-27 · SCRUM-64.1–SCRUM-64.6
@@ -75,3 +96,8 @@ Ticket in progress: SCRUM-65 (all steps done, pull request pending; SCRUM-64 mer
 - Done: settings variants for student, lecturer and admin in `src/data/settings.ts`; preference parsing in `src/data/preferences.ts`; device storage in `src/services/preferences-storage*` (secure-store on the phone, localStorage on the web); the theme choice now persists in `ThemePreferenceProvider`; `PreferencesProvider` keeps the notification switches and the reminder lead time; the `account` contract with a mock that lets only students and starostowie delete their account; `ToggleSwitch`; the shared `SettingsScreen`; the student settings screen.
 - Next conversation needs to know: SCRUM-71 renders `<SettingsScreen variant={LECTURER_SETTINGS} />` and SCRUM-77 `<SettingsScreen variant={ADMIN_SETTINGS} />`; both variants are already defined and tested. The reminder lead time and the switches are read with `usePreferences()` (reminders, SCRUM C5). Export opens `ExportSheet`, so the real `.ics` file from SCRUM-61 works here without changes. The auth contract was not touched (SCRUM-54).
 - Fragile / not covered: deleting an account on the mock clears this device's settings and signs out, but the demo account can sign in again; the eHMS / USOS row is hidden until the team decides on eHMS; `AppearanceSection` still exists for the placeholder screens and should go once SCRUM-71 and SCRUM-77 use `SettingsScreen`; `SegmentedControl` radios have no `aria-checked` on the web (app-shell).
+
+### 2026-11-30 · SCRUM-67 bootstrap
+- Done: added `SCRUM-67` (`SCRUM-67.1`–`SCRUM-67.4`) to `docs/sections/changes-notifications/changes-notifications_todo.md` on branch `feat/SCRUM-67-change-notice-offline-error` from Jira `SCRUM-67` (Epic `SCRUM-58`, uses `SCRUM-59`, ROADMAP `J3`), `docs/sections/changes-notifications/AGENTS.md`, and `docs/sections/changes-notifications/architecture.md`. Confirmed `SCRUM-59` (`OfflineBanner`, `ErrorState`, `useNetworkStatus`) is already on `main` and baseline `npm test` passes (26 suites, 285 tests).
+- Next conversation needs to know: start with `SCRUM-67.1` to introduce `src/services/change-notices-{types,mock,}.ts` so `src/app/lecturer/change.tsx` stops using a raw `setTimeout` and satisfies the one-API-client-layer rule plus AC2 error simulation. Keep tests outside `src/app/` (Expo Router routes only), avoid runtime imports from `theme.ts` in `src/data/` modules tested by Jest, use `OfflineBanner` + `ErrorState` from `@/components/ui` and `useNetworkStatus` from `@/hooks/use-network-status`, pass `disabled={isOffline}` and `loading={saving}` to `Button`, keep `ErrorState` mounted with `retrying={saving}` during retry to avoid layout jumps, and guard async completion against unmount and duplicate submits.
+- Fragile / not covered: Figma MCP Starter plan rate limit prevented reading exact full copy after `…` in frames `6:3458` and `6:3523` (check directly in Figma during `SCRUM-67.2`); empty-room form validation is intentionally out of scope for `SCRUM-67`; no production code was changed in this bootstrap step.
