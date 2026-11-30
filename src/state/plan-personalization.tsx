@@ -3,8 +3,10 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { ClassKindLabels } from '@/constants/theme';
 import { type FieldFilters, tabLabel } from '@/data/field-plan';
 import {
+  addedClassIds,
   EMPTY_PERSONALIZATION,
   parsePersonalizationStore,
+  personalizationKey,
   type PersonalizationStore,
   PERSONALIZATION_STORAGE_KEY,
   saveTab,
@@ -13,14 +15,20 @@ import {
   setTabAutoAdd,
   toggleAddedClass,
   type UserPlanPersonalization,
+  userData,
+  withoutUser,
+  withUser,
 } from '@/data/plan-personalization';
+import type { FieldClass } from '@/services/field-plan';
 import { loadStoredValue, saveStoredValue } from '@/services/preferences-storage';
 import { useSession } from '@/state/session';
 
 interface PlanPersonalizationValue {
+  /** Saved copies of added classes; the plan prefers the fresh field-plan data when it is loaded. */
+  addedClasses: FieldClass[];
   addedClassIds: string[];
   tabs: SavedTab[];
-  toggleAdded: (classId: string) => void;
+  toggleAdded: (item: FieldClass) => void;
   saveTab: (filters: FieldFilters, autoAdd: boolean) => void;
   setTabAutoAdd: (tabId: string, autoAdd: boolean) => void;
   /** Removes the signed-in user's tabs and added classes (used when the account is deleted). */
@@ -35,7 +43,7 @@ const PlanPersonalizationContext = createContext<PlanPersonalizationValue | null
  */
 export function PlanPersonalizationProvider({ children }: { children: ReactNode }) {
   const { user } = useSession();
-  const userId = user?.id ?? null;
+  const userKey = user ? personalizationKey(user) : null;
   const [store, setStore] = useState<PersonalizationStore>({});
   const latest = useRef<PersonalizationStore>({});
   const changedBeforeLoad = useRef(false);
@@ -63,36 +71,36 @@ export function PlanPersonalizationProvider({ children }: { children: ReactNode 
 
   const update = useCallback(
     (change: (current: UserPlanPersonalization) => UserPlanPersonalization) => {
-      if (!userId) {
+      if (!userKey) {
         return;
       }
-      const current = latest.current[userId] ?? EMPTY_PERSONALIZATION;
+      const current = userData(latest.current, userKey);
       const next = change(current);
       if (next !== current) {
-        write({ ...latest.current, [userId]: next });
+        write(withUser(latest.current, userKey, next));
       }
     },
-    [userId, write],
+    [userKey, write],
   );
 
-  const mine = (userId ? store[userId] : undefined) ?? EMPTY_PERSONALIZATION;
+  const mine = userKey ? userData(store, userKey) : EMPTY_PERSONALIZATION;
 
   const value = useMemo<PlanPersonalizationValue>(
     () => ({
-      addedClassIds: mine.addedClassIds,
+      addedClasses: mine.addedClasses,
+      addedClassIds: addedClassIds(mine),
       tabs: mine.tabs,
-      toggleAdded: (classId) => update((current) => toggleAddedClass(current, classId)),
+      toggleAdded: (item) => update((current) => toggleAddedClass(current, item)),
       saveTab: (filters, autoAdd) =>
         update((current) => saveTab(current, filters, autoAdd, tabLabel(filters, ClassKindLabels))),
       setTabAutoAdd: (tabId, autoAdd) => update((current) => setTabAutoAdd(current, tabId, autoAdd)),
       clearForCurrentUser: async () => {
-        if (!userId) {
-          return;
+        if (userKey) {
+          write(withoutUser(latest.current, userKey));
         }
-        write(Object.fromEntries(Object.entries(latest.current).filter(([id]) => id !== userId)));
       },
     }),
-    [mine, update, userId, write],
+    [mine, update, userKey, write],
   );
 
   return <PlanPersonalizationContext.Provider value={value}>{children}</PlanPersonalizationContext.Provider>;

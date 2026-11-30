@@ -1,16 +1,26 @@
 import { describe, expect, test } from '@jest/globals';
 
 import { EMPTY_FILTERS, INITIAL_FILTERS } from '@/data/field-plan';
+import { OTHER_GROUP_CLASSES } from '@/data/mock-field-plan';
 import {
+  addedClassIds,
   EMPTY_PERSONALIZATION,
   findTab,
   parsePersonalizationStore,
   PERSONALIZATION_STORAGE_KEY,
+  personalizationKey,
+  plannedAdditions,
   saveTab,
   serializePersonalizationStore,
   setTabAutoAdd,
   toggleAddedClass,
+  userData,
+  withoutUser,
+  withUser,
 } from '@/data/plan-personalization';
+
+const lab = OTHER_GROUP_CLASSES[0];
+const exercise = OTHER_GROUP_CLASSES[1];
 
 describe('parsePersonalizationStore', () => {
   test('missing or broken data starts empty', () => {
@@ -22,43 +32,78 @@ describe('parsePersonalizationStore', () => {
 
   test('keeps valid fields and drops broken ones', () => {
     const raw = JSON.stringify({
-      'u-1': {
-        addedClassIds: ['field-gl2-l5-db', 7],
+      'u-1|kasia.w@student.pk.edu.pl': {
+        addedClasses: [lab, { ...exercise, kind: 'zly' }, { id: 'bez-pol' }],
         tabs: [
           { id: 'tab-1', label: 'dr Anna Nowak', filters: INITIAL_FILTERS, autoAdd: true },
           { id: 'tab-2', label: 'Bez filtrów' },
           { id: 'tab-3', label: 'Zły typ', filters: { ...EMPTY_FILTERS, kind: 'zly' }, autoAdd: false },
         ],
       },
-      'u-4': { addedClassIds: 'x', tabs: 'x' },
+      'u-4|marek.z@student.pk.edu.pl': { addedClassIds: ['field-gl2-l5-db'], tabs: 'x' },
     });
 
     expect(parsePersonalizationStore(raw)).toEqual({
-      'u-1': {
-        addedClassIds: ['field-gl2-l5-db'],
+      'u-1|kasia.w@student.pk.edu.pl': {
+        addedClasses: [lab],
         tabs: [{ id: 'tab-1', label: 'dr Anna Nowak', filters: INITIAL_FILTERS, autoAdd: true }],
       },
-      'u-4': EMPTY_PERSONALIZATION,
+      'u-4|marek.z@student.pk.edu.pl': EMPTY_PERSONALIZATION,
     });
   });
 
   test('saved data reads back the same for each user', () => {
     const store = {
-      'u-1': { addedClassIds: ['a'], tabs: [{ id: 'tab-1', label: 'GL2', filters: { ...EMPTY_FILTERS, group: 'GL2' }, autoAdd: false }] },
-      'u-4': EMPTY_PERSONALIZATION,
+      'u-1|a@student.pk.edu.pl': {
+        addedClasses: [lab],
+        tabs: [{ id: 'tab-1', label: 'GL2', filters: { ...EMPTY_FILTERS, group: 'GL2' }, autoAdd: false }],
+      },
+      'u-4|b@student.pk.edu.pl': EMPTY_PERSONALIZATION,
     };
     expect(parsePersonalizationStore(serializePersonalizationStore(store))).toEqual(store);
   });
 });
 
-describe('actions', () => {
-  test('toggling a class adds it and then removes it', () => {
-    const added = toggleAddedClass(EMPTY_PERSONALIZATION, 'field-gl2-l5-db');
-    expect(added.addedClassIds).toEqual(['field-gl2-l5-db']);
-    expect(toggleAddedClass(added, 'field-gl2-l5-db').addedClassIds).toEqual([]);
-    expect(EMPTY_PERSONALIZATION.addedClassIds).toEqual([]);
+describe('users', () => {
+  test('the key joins the id and the e-mail, so a reused mock id does not share data', () => {
+    expect(personalizationKey({ id: 'u-5', email: 'ala@student.pk.edu.pl' })).toBe('u-5|ala@student.pk.edu.pl');
+    expect(personalizationKey({ id: 'u-5', email: 'bartek@student.pk.edu.pl' })).not.toBe(
+      personalizationKey({ id: 'u-5', email: 'ala@student.pk.edu.pl' }),
+    );
   });
 
+  test('reading, writing and clearing touch only one user', () => {
+    const ala = toggleAddedClass(EMPTY_PERSONALIZATION, lab);
+    const bartek = saveTab(EMPTY_PERSONALIZATION, INITIAL_FILTERS, false, 'dr Anna Nowak');
+    const store = withUser(withUser({}, 'ala', ala), 'bartek', bartek);
+
+    expect(userData(store, 'ala')).toBe(ala);
+    expect(userData(store, 'nikt')).toBe(EMPTY_PERSONALIZATION);
+    expect(withoutUser(store, 'ala')).toEqual({ bartek });
+    expect(store).toHaveProperty('ala');
+  });
+});
+
+describe('added classes', () => {
+  test('toggling a class keeps a copy of it and then removes it', () => {
+    const added = toggleAddedClass(EMPTY_PERSONALIZATION, lab);
+    expect(added.addedClasses).toEqual([lab]);
+    expect(addedClassIds(added)).toEqual(['field-gl2-l5-db']);
+    expect(toggleAddedClass(added, lab).addedClasses).toEqual([]);
+    expect(EMPTY_PERSONALIZATION.addedClasses).toEqual([]);
+  });
+
+  test('the plan shows the saved copy until the field plan loads, then the fresh class', () => {
+    const saved = [lab, exercise];
+    const fresh = [{ ...lab, room: 's. 3.12', roomCode: '3.12' }];
+
+    expect(plannedAdditions(saved, [])).toEqual(saved);
+    expect(plannedAdditions(saved, fresh)).toEqual([fresh[0], exercise]);
+    expect(plannedAdditions([{ ...lab, mine: true }], [])).toEqual([]);
+  });
+});
+
+describe('tabs', () => {
   test('saving filters creates one tab per filter set', () => {
     const once = saveTab(EMPTY_PERSONALIZATION, INITIAL_FILTERS, true, 'dr Anna Nowak');
     const twice = saveTab(once, INITIAL_FILTERS, false, 'dr Anna Nowak');
@@ -72,7 +117,10 @@ describe('actions', () => {
   });
 
   test('tab ids stay unique after a tab with a high number', () => {
-    const start = { addedClassIds: [], tabs: [{ id: 'tab-7', label: 'GL3', filters: { ...EMPTY_FILTERS, group: 'GL3' }, autoAdd: false }] };
+    const start = {
+      addedClasses: [],
+      tabs: [{ id: 'tab-7', label: 'GL3', filters: { ...EMPTY_FILTERS, group: 'GL3' }, autoAdd: false }],
+    };
     expect(saveTab(start, INITIAL_FILTERS, false, 'dr Anna Nowak').tabs[1].id).toBe('tab-8');
   });
 

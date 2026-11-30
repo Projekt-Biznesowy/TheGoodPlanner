@@ -24,6 +24,7 @@ import {
 } from '@/data/mock-schedule';
 import { classesForDay, filterFieldClasses, mergeAddedIntoDays, tabCardMeta } from '@/data/field-plan';
 import { groupsHeader } from '@/data/groups';
+import { plannedAdditions } from '@/data/plan-personalization';
 import { useFieldPlan } from '@/hooks/use-field-plan';
 import { useTheme } from '@/hooks/use-theme';
 import { usePlanPersonalization } from '@/state/plan-personalization';
@@ -46,12 +47,10 @@ export default function PlanScreen() {
   const [selectedDayId, setSelectedDayId] = useState<string>(days[0].id);
 
   const { status: fieldStatus, classes: fieldClasses, reload: reloadFieldPlan } = useFieldPlan();
-  const { addedClassIds, tabs } = usePlanPersonalization();
-  // Classes added in the browser join the plan; the plan never waits for the field plan to load.
-  const planDays = mergeAddedIntoDays(
-    days,
-    fieldClasses.filter((item) => !item.mine && addedClassIds.includes(item.id)),
-  );
+  const { addedClasses, tabs } = usePlanPersonalization();
+  // Classes added in the browser join the plan from their saved copies, refreshed once the field plan loads,
+  // so the plan never waits for the network.
+  const planDays = mergeAddedIntoDays(days, plannedAdditions(addedClasses, fieldClasses));
   const savedTab = tabs.find((tab) => tab.id === activeTab);
   // A saved tab that no longer exists (e.g. after the account was deleted) falls back to "Główny".
   const showsLabs = activeTab === 'labs';

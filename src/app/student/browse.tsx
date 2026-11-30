@@ -121,7 +121,7 @@ export default function BrowseScreen() {
                     key={item.id}
                     item={item}
                     inPlan={item.mine || addedClassIds.includes(item.id)}
-                    onToggle={item.mine ? undefined : () => toggleAdded(item.id)}
+                    onToggle={item.mine ? undefined : () => toggleAdded(item)}
                   />
                 ))}
               </View>

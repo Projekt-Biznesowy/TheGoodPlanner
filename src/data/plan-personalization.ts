@@ -1,5 +1,6 @@
 import { type FieldFilters, sameFilters } from '@/data/field-plan';
 import type { ClassKind } from '@/data/mock-schedule';
+import type { FieldClass } from '@/services/field-plan-types';
 
 /** A plan tab saved from the browser: a search over the whole field shown next to "Główny" and "Tylko laby". */
 export interface SavedTab {
@@ -12,13 +13,14 @@ export interface SavedTab {
 
 /** What one user built on top of the official plan; kept on the device. */
 export interface UserPlanPersonalization {
-  addedClassIds: string[];
+  /** Copies of classes added from the browser, so the plan shows them without the network. */
+  addedClasses: FieldClass[];
   tabs: SavedTab[];
 }
 
 export type PersonalizationStore = Record<string, UserPlanPersonalization>;
 
-export const EMPTY_PERSONALIZATION: UserPlanPersonalization = { addedClassIds: [], tabs: [] };
+export const EMPTY_PERSONALIZATION: UserPlanPersonalization = { addedClasses: [], tabs: [] };
 
 export const PERSONALIZATION_STORAGE_KEY = 'thegoodplanner.plan-personalization.v1';
 
@@ -55,15 +57,42 @@ function parseTab(value: unknown): SavedTab | null {
   return { id: value.id, label: value.label, filters, autoAdd: value.autoAdd === true };
 }
 
+const STRING_FIELDS = ['id', 'dayId', 'startTime', 'endTime', 'title', 'room', 'roomCode', 'lecturer', 'groupLabel'] as const;
+
+function parseFieldClass(value: unknown): FieldClass | null {
+  if (!isRecord(value) || STRING_FIELDS.some((key) => typeof value[key] !== 'string')) {
+    return null;
+  }
+  const kind = KINDS.find((candidate) => candidate === value.kind);
+  const deanGroups = Array.isArray(value.deanGroups) ? value.deanGroups : null;
+  if (!kind || !deanGroups || deanGroups.some((group) => typeof group !== 'string')) {
+    return null;
+  }
+  return {
+    id: value.id as string,
+    dayId: value.dayId as string,
+    startTime: value.startTime as string,
+    endTime: value.endTime as string,
+    kind,
+    title: value.title as string,
+    room: value.room as string,
+    roomCode: value.roomCode as string,
+    lecturer: value.lecturer as string,
+    groupLabel: value.groupLabel as string,
+    deanGroups: deanGroups as string[],
+    mine: false,
+  };
+}
+
 function parseUser(value: unknown): UserPlanPersonalization {
   if (!isRecord(value)) {
     return EMPTY_PERSONALIZATION;
   }
-  const addedClassIds = Array.isArray(value.addedClassIds)
-    ? value.addedClassIds.filter((id): id is string => typeof id === 'string')
+  const addedClasses = Array.isArray(value.addedClasses)
+    ? value.addedClasses.map(parseFieldClass).filter((item): item is FieldClass => item !== null)
     : [];
   const tabs = Array.isArray(value.tabs) ? value.tabs.map(parseTab).filter((tab): tab is SavedTab => tab !== null) : [];
-  return { addedClassIds, tabs };
+  return addedClasses.length === 0 && tabs.length === 0 ? EMPTY_PERSONALIZATION : { addedClasses, tabs };
 }
 
 /** Reads the saved store; anything missing, broken or from an older shape starts empty. */
@@ -86,15 +115,46 @@ export function serializePersonalizationStore(store: PersonalizationStore): stri
   return JSON.stringify(store);
 }
 
-/** Adds a class from the browser to the plan, or removes it when it is already there. */
-export function toggleAddedClass(personalization: UserPlanPersonalization, classId: string): UserPlanPersonalization {
-  const has = personalization.addedClassIds.includes(classId);
+/**
+ * Store key of a user. Joins the id and the e-mail: the auth mock hands out `u-5`, `u-6`… again after a reload,
+ * so the id alone could show one person's tabs to someone who signs up later.
+ */
+export function personalizationKey(user: { id: string; email: string }): string {
+  return `${user.id}|${user.email}`;
+}
+
+export function userData(store: PersonalizationStore, key: string): UserPlanPersonalization {
+  return store[key] ?? EMPTY_PERSONALIZATION;
+}
+
+export function withUser(store: PersonalizationStore, key: string, data: UserPlanPersonalization): PersonalizationStore {
+  return { ...store, [key]: data };
+}
+
+/** The store without one user's data (used when the account is deleted). */
+export function withoutUser(store: PersonalizationStore, key: string): PersonalizationStore {
+  return Object.fromEntries(Object.entries(store).filter(([candidate]) => candidate !== key));
+}
+
+export function addedClassIds(personalization: UserPlanPersonalization): string[] {
+  return personalization.addedClasses.map((item) => item.id);
+}
+
+/** Adds a copy of a class from the browser to the plan, or removes it when it is already there. */
+export function toggleAddedClass(personalization: UserPlanPersonalization, item: FieldClass): UserPlanPersonalization {
+  const has = personalization.addedClasses.some((added) => added.id === item.id);
   return {
     ...personalization,
-    addedClassIds: has
-      ? personalization.addedClassIds.filter((id) => id !== classId)
-      : [...personalization.addedClassIds, classId],
+    addedClasses: has
+      ? personalization.addedClasses.filter((added) => added.id !== item.id)
+      : [...personalization.addedClasses, { ...item, deanGroups: [...item.deanGroups], mine: false }],
   };
+}
+
+/** Added classes for the plan: the fresh class from the field plan when it is loaded, the saved copy otherwise. */
+export function plannedAdditions(saved: FieldClass[], fresh: FieldClass[]): FieldClass[] {
+  const freshById = new Map(fresh.map((item) => [item.id, item]));
+  return saved.filter((item) => !item.mine).map((item) => freshById.get(item.id) ?? item);
 }
 
 export function findTab(personalization: UserPlanPersonalization, filters: FieldFilters): SavedTab | undefined {
