@@ -4,7 +4,7 @@ Epic: SCRUM-58 Role screens: every app screen working on mock data · Created 20
 Sources: SCRUM-64, SCRUM-70 (lecturer variant, uses the inbox built here), SCRUM-65, SCRUM-71 and SCRUM-77 (lecturer and admin settings, use the screen built here), SCRUM-67 (uses SCRUM-59 merged on `main`, ROADMAP J3); Figma "Student · Skrzynka powiadomień" (frame 6:912), "Ustawienia" (frame 6:1072), and "Stany" (`2psznqm4DbjKt1JHQhzV0C`, frames `6:3458` "Stan · Prowadzący offline" and `6:3523` "Stan · Błąd wysyłania zmiany"); `StudentPowiadomienia.dc.html` and `StudentKonto.dc.html` in the prototype.
 
 ## Current state
-Ticket in progress: SCRUM-67 · Branch: feat/SCRUM-67-change-notice-offline-error · Next step: SCRUM-67.1 (SCRUM-64, SCRUM-65 and dependency SCRUM-59 are merged to main)
+Ticket in progress: SCRUM-67 · Branch: feat/SCRUM-67-change-notice-offline-error · Next step: SCRUM-67.2 (SCRUM-64, SCRUM-65 and dependency SCRUM-59 are merged to main)
 
 ## Steps
 
@@ -61,7 +61,7 @@ Ticket in progress: SCRUM-67 · Branch: feat/SCRUM-67-change-notice-offline-erro
   - Depends on: SCRUM-65.5
 
 ### SCRUM-67 Change notice form: offline and send error states
-- [ ] SCRUM-67.1 Change-notices API client contract and mock service
+- [x] SCRUM-67.1 Change-notices API client contract and mock service
   - Files: `src/services/change-notices-types.ts`, `src/services/change-notices-mock.ts`, `src/services/change-notices.ts`, `src/services/__tests__/change-notices-mock.test.ts`
   - Done when: follows the one-API-client-layer rule (`*-types.ts`, `*-mock.ts`, single entry point `change-notices.ts`) with `submit(input)` returning `{ ok: true; id: string } | { ok: false; error: ChangeNoticeSubmitError }`; `createChangeNoticesMock` supports configurable `delayMs` and deterministic failure simulation (`shouldFail` / `failNext`) while succeeding by default for normal demos; unit tests verify success, simulated error return, and retry succeeding on the next attempt; `npx expo lint`, `npx tsc --noEmit`, and `npm test` pass.
   - Depends on: none
@@ -101,3 +101,8 @@ Ticket in progress: SCRUM-67 · Branch: feat/SCRUM-67-change-notice-offline-erro
 - Done: added `SCRUM-67` (`SCRUM-67.1`–`SCRUM-67.4`) to `docs/sections/changes-notifications/changes-notifications_todo.md` on branch `feat/SCRUM-67-change-notice-offline-error` from Jira `SCRUM-67` (Epic `SCRUM-58`, uses `SCRUM-59`, ROADMAP `J3`), `docs/sections/changes-notifications/AGENTS.md`, and `docs/sections/changes-notifications/architecture.md`. Confirmed `SCRUM-59` (`OfflineBanner`, `ErrorState`, `useNetworkStatus`) is already on `main` and baseline `npm test` passes (26 suites, 285 tests).
 - Next conversation needs to know: start with `SCRUM-67.1` to introduce `src/services/change-notices-{types,mock,}.ts` so `src/app/lecturer/change.tsx` stops using a raw `setTimeout` and satisfies the one-API-client-layer rule plus AC2 error simulation. Keep tests outside `src/app/` (Expo Router routes only), avoid runtime imports from `theme.ts` in `src/data/` modules tested by Jest, use `OfflineBanner` + `ErrorState` from `@/components/ui` and `useNetworkStatus` from `@/hooks/use-network-status`, pass `disabled={isOffline}` and `loading={saving}` to `Button`, keep `ErrorState` mounted with `retrying={saving}` during retry to avoid layout jumps, and guard async completion against unmount and duplicate submits.
 - Fragile / not covered: Figma MCP Starter plan rate limit prevented reading exact full copy after `…` in frames `6:3458` and `6:3523` (check directly in Figma during `SCRUM-67.2`); empty-room form validation is intentionally out of scope for `SCRUM-67`; no production code was changed in this bootstrap step.
+
+### 2026-11-30 · SCRUM-67.1
+- Done: added the change-notices API client contract (`src/services/change-notices-types.ts`), configurable mock (`src/services/change-notices-mock.ts` with `delayMs`, `shouldFail`, `failNext`, and `error`), single entry point (`src/services/change-notices.ts`), and unit tests (`src/services/__tests__/change-notices-mock.test.ts`).
+- Next conversation needs to know: `SCRUM-67.2` builds `SubmitChangeNoticeInput` from `ChangeFormValues` + `comment` and adds pure offline/error copy and submission view-state helpers in `src/data/change-form.ts`; check Figma frames `6:3458` and `6:3523` for the exact Polish body copy after the ellipsis. `changeNoticesService` defaults to `delayMs: 900` and succeeds for normal demos.
+- Fragile / not covered: payload and `ChangeNoticeSubmitError` codes (`'unavailable' | 'not-allowed' | 'invalid-input'`) are provisional until aligned with the Phase 0 API contract (SCRUM-47); mock does not persist submitted notices in memory yet because `SCRUM-67.3` still updates the local demo schedule via `applyChange` on `{ ok: true }`.
