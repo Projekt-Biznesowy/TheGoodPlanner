@@ -27,8 +27,8 @@ const signInSchema = {
     required: ['email', 'password'],
     additionalProperties: false,
     properties: {
-      email: { type: 'string', maxLength: MAX_EMAIL_LENGTH },
-      password: { type: 'string', maxLength: MAX_PASSWORD_LENGTH },
+      email: { type: 'string', minLength: 1, maxLength: MAX_EMAIL_LENGTH },
+      password: { type: 'string', minLength: 1, maxLength: MAX_PASSWORD_LENGTH },
     },
   },
 } as const;
@@ -44,6 +44,7 @@ export function accountRoutes(
     { schema: signInSchema, config: { access: 'public' } },
     async (request, reply) => {
       const email = normalizeEmail(request.body.email);
+      if (!email) return reply.code(400).send({ error: 'invalid-input' });
       const ip = request.ip;
       const decision = attemptLimiter.attempt(email, ip);
       if (!decision.allowed) {

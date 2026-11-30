@@ -46,7 +46,6 @@ test('unknown, wrong-password and malformed e-mails give the same 401 and a byte
     { email: 'jan@gmail.com', password: PASSWORD },
     { email: `${'a'.repeat(230)}@student.pk.edu.pl`, password: PASSWORD },
     { email: 'a\u0000b@student.pk.edu.pl', password: PASSWORD },
-    { email: '', password: PASSWORD },
   ];
   const responses = [];
   for (const payload of attempts) responses.push(await signIn(payload));
@@ -118,6 +117,30 @@ test('a non-string e-mail still gets 400 invalid-input from the schema without a
   assert.equal(response.statusCode, 400);
   assert.deepEqual(response.json(), { error: 'invalid-input' });
   assert.equal(calls.length, 0);
+});
+
+const EMPTY_FIELDS = [
+  { email: '', password: PASSWORD },
+  { email: '   ', password: PASSWORD },
+  { email: EMAIL, password: '' },
+  { email: '', password: '' },
+];
+
+test('an empty or blank e-mail or an empty password gets 400 invalid-input without a verify', async (t) => {
+  const { calls, signIn } = await setup(t);
+  for (const payload of EMPTY_FIELDS) {
+    const response = await signIn(payload);
+    assert.equal(response.statusCode, 400, JSON.stringify(payload));
+    assert.deepEqual(response.json(), { error: 'invalid-input' });
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('empty sign-in fields do not count toward the attempt limit', async (t) => {
+  const { signIn } = await setup(t);
+  for (let i = 0; i < 20; i++) for (const payload of EMPTY_FIELDS) await signIn(payload);
+  const response = await signIn({ email: EMAIL, password: PASSWORD });
+  assert.equal(response.statusCode, 401);
 });
 
 test('the sign-in password never appears in log output', async (t) => {
