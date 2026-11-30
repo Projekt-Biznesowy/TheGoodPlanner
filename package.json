@@ -57,10 +57,12 @@
     "preset": "jest-expo",
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "/spikes/"
+      "/spikes/",
+      "/backend/"
     ],
     "modulePathIgnorePatterns": [
-      "/spikes/"
+      "/spikes/",
+      "/backend/"
     ]
   },
   "allowScripts": {
