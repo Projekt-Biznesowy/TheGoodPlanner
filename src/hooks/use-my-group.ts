@@ -38,6 +38,7 @@ export function useMyGroup() {
   const userRef = useRef<AuthUser | null>(user);
   const updateUserRef = useRef(updateUser);
   const sendingRef = useRef(false);
+  const cancellingRef = useRef(false);
   const userId = user?.id ?? null;
 
   useEffect(() => {
@@ -56,6 +57,7 @@ export function useMyGroup() {
     if (!current || current.id !== userId) {
       return;
     }
+    setCancelError(null);
     try {
       const mine = await groupChangesService.getMyGroups(current);
       if (!mine.ok) {
@@ -108,13 +110,17 @@ export function useMyGroup() {
 
   const cancel = async (requestId: string): Promise<void> => {
     const current = userRef.current;
-    if (!current) {
+    if (!current || cancellingRef.current) {
       return;
     }
+    cancellingRef.current = true;
     setCancelling(true);
     const ok = await cancelOutcome(() => groupChangesService.cancelRequest(current, requestId));
     setCancelError(ok ? null : CANCEL_ERROR_MESSAGE);
-    await load();
+    if (ok) {
+      await load();
+    }
+    cancellingRef.current = false;
     setCancelling(false);
   };
 
