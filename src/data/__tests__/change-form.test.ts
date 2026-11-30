@@ -83,9 +83,14 @@ describe('toNotice', () => {
 describe('CHANGE_FORM_COPY and sendErrorMessage', () => {
   test('exposes required Polish offline and error banner copy', () => {
     expect(CHANGE_FORM_COPY.offlineTitle).toBe('Jesteś offline');
-    expect(CHANGE_FORM_COPY.offlineMessage.startsWith('Bez internetu zmiana nie trafi do planu studentów')).toBe(true);
+    expect(CHANGE_FORM_COPY.offlineMessage).toBe(
+      'Bez internetu zmiana nie trafi do planu studentów. Formularz zostanie zachowany, wyślesz go po połączeniu.',
+    );
     expect(CHANGE_FORM_COPY.offlineButtonLabel).toBe('Wyślesz po połączeniu z internetem');
     expect(CHANGE_FORM_COPY.errorTitle).toBe('Nie udało się zapisać zmiany');
+    expect(CHANGE_FORM_COPY.errorDescription).toBe(
+      'Serwer nie odpowiedział. Plan studentów się nie zmienił i nikt nie dostał powiadomienia. Dane w formularzu zostały, spróbuj ponownie.',
+    );
     expect(CHANGE_FORM_COPY.retryLabel).toBe('Spróbuj ponownie');
   });
 

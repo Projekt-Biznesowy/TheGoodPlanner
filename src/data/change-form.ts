@@ -85,10 +85,10 @@ export function toNotice(cls: LecturerClass, form: ChangeFormValues): ChangeNoti
 
 export const CHANGE_FORM_COPY = {
   offlineTitle: 'Jesteś offline',
-  offlineMessage: 'Bez internetu zmiana nie trafi do planu studentów. Formularz zachowa wpisane dane do czasu połączenia.',
+  offlineMessage: 'Bez internetu zmiana nie trafi do planu studentów. Formularz zostanie zachowany, wyślesz go po połączeniu.',
   offlineButtonLabel: 'Wyślesz po połączeniu z internetem',
   errorTitle: 'Nie udało się zapisać zmiany',
-  errorDescription: 'Zmiana nie trafiła do planu studentów. Wpisane dane pozostały w formularzu — spróbuj ponownie.',
+  errorDescription: 'Serwer nie odpowiedział. Plan studentów się nie zmienił i nikt nie dostał powiadomienia. Dane w formularzu zostały, spróbuj ponownie.',
   errorNotAllowedDescription: 'Brak uprawnień do zgłoszenia zmiany dla tych zajęć. Wpisane dane pozostały w formularzu.',
   errorInvalidInputDescription: 'Sprawdź poprawność pól formularza i spróbuj ponownie. Wpisane dane pozostały w formularzu.',
   retryLabel: 'Spróbuj ponownie',
