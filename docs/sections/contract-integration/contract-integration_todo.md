@@ -4,7 +4,7 @@ Epic: SCRUM-45 Phase 0: Shared groundwork, API contract and backend skeleton · 
 Sources: SCRUM-48, SCRUM-46, SCRUM-45; `origin/feat/SCRUM-42-role-based-sign-in` (Kamil Klimas's backend skeleton reference); `ROADMAP.md` Phase 0, C1, C6; `docs/sections/contract-integration/AGENTS.md` and `docs/sections/contract-integration/architecture.md`.
 
 ## Current state
-Ticket in progress: SCRUM-48 · Branch: feat/SCRUM-48-backend-skeleton-PostgreSQL-migrations-CI · Next step: SCRUM-48.5
+Ticket in progress: SCRUM-48 (all steps complete; ready for PR) · Branch: feat/SCRUM-48-backend-skeleton-PostgreSQL-migrations-CI · Next step: SCRUM-49 (API contract)
 
 ## Steps
 
@@ -27,7 +27,7 @@ Backend directory and tooling aligned with SCRUM-46 decisions (PostgreSQL 17, Fa
   - Files: `.github/workflows/ci.yml`
   - Done when: `.github/workflows/ci.yml` runs on `pull_request` and pushes to `main` with two jobs: `app` (`npx expo lint`, `npx tsc --noEmit`, `npm test`) and `backend` (`postgres:17` service using `POSTGRES_HOST_AUTH_METHOD: trust` with no password in the workflow, running `npm run lint`, `npm run typecheck`, `npm run db:migrate`, and `npm test` against a separate `TEST_DATABASE_URL`); YAML syntax is valid and contains zero secrets.
   - Depends on: SCRUM-48.3
-- [ ] SCRUM-48.5 Backend README, `AGENTS.md` repository map and end-to-end verification
+- [x] SCRUM-48.5 Backend README, `AGENTS.md` repository map and end-to-end verification
   - Files: `backend/README.md`, `AGENTS.md`, `docs/sections/contract-integration/architecture.md`, `docs/sections/contract-integration/contract-integration_todo.md`
   - Done when: `backend/README.md` goes from a fresh clone to PostgreSQL up and `GET /health` returning `200` in fewer than 5 commands and documents all scripts and env vars; root `AGENTS.md` lists `backend/`, its commands, backend DoD checks, and epic `SCRUM-45`; `docs/sections/contract-integration/architecture.md` records SCRUM-46 decisions; live check verifies the <5-command quick start, `dev` + `GET /health`, missing-config startup refusal, secret scan (no passwords/keys outside `.env.example` placeholder), and all root + backend DoD commands pass.
   - Depends on: SCRUM-48.4
@@ -70,3 +70,8 @@ Steps will be added when those tickets start.
 - Done: created `.github/workflows/ci.yml` triggering on `pull_request` and `push` to `main` with `permissions: contents: read` and two jobs: `app` (Node 24, `npm ci`, `npx expo lint`, `npx tsc --noEmit`, `npm test`) and `backend` (`postgres:17` service with `POSTGRES_USER: postgres`, `POSTGRES_DB: planner`, `POSTGRES_HOST_AUTH_METHOD: trust`, Node 24, `npm ci`, `npm run lint`, `npm run typecheck`, `npm run db:migrate` against `DATABASE_URL`, and `npm test` against separate `TEST_DATABASE_URL`); verified YAML syntax, zero secret/password literals in workflow, root `npx expo lint`, `npx tsc --noEmit`, `npm test` (22 suites, 227 tests), and backend `lint`, `typecheck`, `test` (21/21 tests).
 - Next conversation needs to know: proceed with `SCRUM-48.5` (`backend/README.md`, root `AGENTS.md` repository map + backend commands + epic `SCRUM-45`, `docs/sections/contract-integration/architecture.md` recording SCRUM-46 decisions, and live end-to-end verification of the <5-command fresh-clone flow, `dev` + `GET /health`, missing-config startup refusal, and secret scan).
 - Fragile / not covered: `.github/workflows/ci.yml` has not been executed on a GitHub runner yet; actual runner verification happens when the `SCRUM-48` PR is opened (also remember the open question to confirm required CI status checks on `main` once the PR run is green).
+
+### 2026-11-30 · SCRUM-48.5
+- Done: created `backend/README.md` (4-command fresh-clone quick start to PostgreSQL 17 healthy + `GET /health` `200`, env vars table, scripts reference, migration & throwaway test DB notes); updated root `AGENTS.md` (exists vs planned, repository map with `backend/` and `.github/workflows/ci.yml`, backend commands, backend DoD checks, and epic `SCRUM-45` in the sections table); updated `docs/sections/contract-integration/architecture.md` with SCRUM-46 and SCRUM-48 decisions; ran end-to-end verification: `docker compose -f backend/docker-compose.yml up -d --wait`, `npm --prefix backend run dev` + `GET http://127.0.0.1:3000/health` (`200 {"status":"ok","database":"ok"}`), missing-config startup refusal (`exit 1`), secret scan across tracked files (only `.env.example` `change-me` placeholder and synthetic test fixtures), `db:migrate`, `db:seed`, `db:reset`, `npm --prefix backend run lint`, `npm --prefix backend run typecheck`, `npm --prefix backend test` (21/21), `npx expo lint`, `npx tsc --noEmit`, and `npm test` (22 suites, 227 tests).
+- Next conversation needs to know: all steps of `SCRUM-48` (`SCRUM-48.1`–`SCRUM-48.5`) are complete; once the `SCRUM-48` PR runs CI green and merges to `main`, start `SCRUM-49` (OpenAPI 3.1 contract in `contract/openapi.yaml`) and confirm branch protection / required checks on `main`.
+- Fragile / not covered: `.github/workflows/ci.yml` still needs its first live GitHub Actions run on the `SCRUM-48` PR; on Windows, `npx expo lint`, Docker Compose, and loopback PostgreSQL/HTTP checks (`127.0.0.1:54330` / `:3000`) require running outside the sandbox.
