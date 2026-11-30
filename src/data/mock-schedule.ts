@@ -25,6 +25,8 @@ export interface ScheduleClassItem {
   changeKind?: ChangeKind;
   /** Cancelled classes stay in the plan, crossed out. */
   cancelled?: boolean;
+  /** Set on classes added from the plan browser, e.g. "GL2 · L5". */
+  groupLabel?: string;
 }
 
 export interface ScheduleDay {
