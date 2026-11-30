@@ -4,7 +4,7 @@ Epic: SCRUM-45 Phase 0: Shared groundwork, API contract and backend skeleton · 
 Sources: SCRUM-48, SCRUM-46, SCRUM-45; `origin/feat/SCRUM-42-role-based-sign-in` (Kamil Klimas's backend skeleton reference); `ROADMAP.md` Phase 0, C1, C6; `docs/sections/contract-integration/AGENTS.md` and `docs/sections/contract-integration/architecture.md`.
 
 ## Current state
-Ticket in progress: SCRUM-48 (all steps complete; ready for PR) · Branch: feat/SCRUM-48-backend-skeleton-PostgreSQL-migrations-CI · Next step: SCRUM-49 (API contract)
+Ticket in progress: SCRUM-50 (all steps complete; ready for PR) · Branch: feat/SCRUM-50-university-schedule-groups-schema · Next step: SCRUM-49 (API contract)
 
 ## Steps
 
@@ -32,8 +32,22 @@ Backend directory and tooling aligned with SCRUM-46 decisions (PostgreSQL 17, Fa
   - Done when: `backend/README.md` goes from a fresh clone to PostgreSQL up and `GET /health` returning `200` in fewer than 5 commands and documents all scripts and env vars; root `AGENTS.md` lists `backend/`, its commands, backend DoD checks, and epic `SCRUM-45`; `docs/sections/contract-integration/architecture.md` records SCRUM-46 decisions; live check verifies the <5-command quick start, `dev` + `GET /health`, missing-config startup refusal, secret scan (no passwords/keys outside `.env.example` placeholder), and all root + backend DoD commands pass.
   - Depends on: SCRUM-48.4
 
-### SCRUM-49 / SCRUM-50 API contract and mock API
-Steps will be added when those tickets start.
+### SCRUM-49 API contract and mock API
+Steps will be added when that ticket starts.
+
+### SCRUM-50 University, schedule, groups and import schema with demo plan seed
+- [x] SCRUM-50.1 Migrations `0004_university_schedule.sql` and `0005_groups.sql`
+  - Files: `backend/migrations/0004_university_schedule.sql`, `backend/migrations/0005_groups.sql`
+  - Done when: `db:reset` + `db:migrate` runs clean; constraint tests pass
+  - Depends on: SCRUM-48
+- [x] SCRUM-50.2 Demo plan seed (`seed-plan.ts`) matching `mock-schedule.ts`
+  - Files: `backend/scripts/seed-plan.ts`, `backend/package.json`
+  - Done when: querying GL1+L3 plan returns same 14 classes as `src/data/mock-schedule.ts`
+  - Depends on: SCRUM-50.1
+- [x] SCRUM-50.3 Constraint and seed integration tests
+  - Files: `backend/test/university-schema.test.ts`, `backend/test/groups-schema.test.ts`, `backend/test/seed-plan.test.ts`, `backend/test/db-scripts.test.ts`
+  - Done when: `npm --prefix backend test` passes all constraint and seed cases against PostgreSQL 17
+  - Depends on: SCRUM-50.1, SCRUM-50.2
 
 ### C1 API client layer and C6 feature-by-feature integration
 Steps will be added when those tickets start.
@@ -80,3 +94,8 @@ Steps will be added when those tickets start.
 - Done: added `npx expo customize tsconfig.json` (`Generate Expo TypeScript types`) to the `app` job in `.github/workflows/ci.yml` after the first PR run failed on `npx tsc --noEmit` with `TS2882: Cannot find module or type declarations for side-effect import of '@/global.css'` because `expo-env.d.ts` and `.expo/types/router.d.ts` are gitignored on fresh clones.
 - Next conversation needs to know: re-push `feat/SCRUM-48-backend-skeleton-PostgreSQL-migrations-CI` and confirm both `CI / App` and `CI / Backend` pass on the PR.
 - Fragile / not covered: fresh clones running `npx tsc --noEmit` locally before running `npx expo start` or `npx expo customize tsconfig.json` will hit the same missing `expo-env.d.ts`.
+
+### 2026-12-01 · SCRUM-50
+- Done: created `backend/migrations/0004_university_schedule.sql` (faculty, field_of_study, cohort with `UNIQUE NULLS NOT DISTINCT`, student_group, subject, room, lecturer, plan_import, class_series with `cohort_id` + partial unique `source_key`, class_occurrence) and `backend/migrations/0005_groups.sql` (group_membership with composite FK + unique `(user_id, cohort_id, group_kind)`, group_change_request, plan_entry); created idempotent `backend/scripts/seed-plan.ts` + `db:seed-plan` script in `backend/package.json` matching `src/data/mock-schedule.ts` (14 classes for CS year 2, GL1–GL3 + GL7, L1–L4, C1–C2); created `backend/test/university-schema.test.ts`, `backend/test/groups-schema.test.ts`, `backend/test/seed-plan.test.ts`, and updated `backend/test/db-scripts.test.ts` expected migrations list; verified `db:reset`, `db:seed-plan`, `npm --prefix backend run lint`, `npm --prefix backend run typecheck`, and `npm --prefix backend test` (212/212 passing) against PostgreSQL 17.
+- Next conversation needs to know: all steps of `SCRUM-50` are complete; open PR to `main` and proceed with `SCRUM-49` (OpenAPI 3.1 contract).
+- Fragile / not covered: `db:seed` still seeds only `app_meta`, while the demo plan seed runs via `db:seed-plan`; `db:seed` / `db:seed-plan` integration can be unified later if needed.
