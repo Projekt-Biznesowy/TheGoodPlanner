@@ -1,7 +1,8 @@
 import { describe, expect, test } from '@jest/globals';
 
+import { LECTURER_CLASSES, LECTURER_LATER } from '@/data/mock-lecturer';
 import { SCHEDULE_DAYS, type ScheduleDay } from '@/data/mock-schedule';
-import { applyChange, toMinutes } from '@/data/schedule-changes';
+import { applyChange, findClassTeamsUrl, setTeamsUrl, toMinutes } from '@/data/schedule-changes';
 
 const clone = (days: ScheduleDay[]): ScheduleDay[] => JSON.parse(JSON.stringify(days));
 const day = (days: ScheduleDay[], id: string) => days.find((d) => d.id === id)!;
@@ -78,6 +79,62 @@ describe('applyChange', () => {
     const before = clone(SCHEDULE_DAYS);
     applyChange(SCHEDULE_DAYS, { classId: 'mon-2', kind: 'time', scope: 'series', dayId: 'thu-12', startTime: '12:15' });
     applyChange(SCHEDULE_DAYS, { classId: 'mon-2', kind: 'cancellation', scope: 'occurrence' });
+    expect(SCHEDULE_DAYS).toEqual(before);
+  });
+});
+
+describe('findClassTeamsUrl', () => {
+  test('returns undefined when the class has no Teams link or does not exist', () => {
+    expect(findClassTeamsUrl(SCHEDULE_DAYS, 'mon-4')).toBeUndefined();
+    expect(findClassTeamsUrl(SCHEDULE_DAYS, 'missing-class')).toBeUndefined();
+  });
+
+  test('returns the saved URL after setTeamsUrl updates the linked remote class', () => {
+    const url = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting/0';
+    const updated = setTeamsUrl(SCHEDULE_DAYS, 'mon-4', url);
+    expect(findClassTeamsUrl(updated, 'mon-4')).toBe(url);
+  });
+});
+
+describe('setTeamsUrl', () => {
+  test('saves a Teams link on the linked remote class while keeping remote and other fields', () => {
+    const lecturerPlanItem = LECTURER_LATER.find((entry) => entry.id === 'later-hd')!;
+    const lecturerClass = LECTURER_CLASSES.find((entry) => entry.id === 'lect-hd')!;
+    expect(lecturerPlanItem.studentClassId).toBe('mon-4');
+    expect(lecturerClass.studentClassId).toBe('mon-4');
+
+    const url = 'https://teams.microsoft.com/l/meetup-join/hd-wyk/0';
+    const updated = setTeamsUrl(SCHEDULE_DAYS, lecturerPlanItem.studentClassId!, url);
+    const remoteClass = item(updated, 'mon-9', 'mon-4')!;
+    expect(remoteClass.remote).toBe(true);
+    expect(remoteClass.teamsUrl).toBe(url);
+    expect(remoteClass.title).toBe('Hurtownie danych');
+    expect(remoteClass.lecturer).toBe('dr Anna Nowak');
+  });
+
+  test('replaces an existing Teams link when edited', () => {
+    const first = setTeamsUrl(SCHEDULE_DAYS, 'mon-4', 'https://teams.microsoft.com/l/meetup-join/first/0');
+    const second = setTeamsUrl(first, 'mon-4', 'https://teams.microsoft.com/l/meetup-join/second/0');
+    expect(findClassTeamsUrl(second, 'mon-4')).toBe('https://teams.microsoft.com/l/meetup-join/second/0');
+  });
+
+  test('trims surrounding whitespace and clears to undefined on blank string', () => {
+    const saved = setTeamsUrl(SCHEDULE_DAYS, 'mon-4', '  https://teams.microsoft.com/meet/123  ');
+    expect(findClassTeamsUrl(saved, 'mon-4')).toBe('https://teams.microsoft.com/meet/123');
+    const cleared = setTeamsUrl(saved, 'mon-4', '   ');
+    expect(findClassTeamsUrl(cleared, 'mon-4')).toBeUndefined();
+  });
+
+  test('returns days unchanged for an unknown classId or when the URL is already identical', () => {
+    expect(setTeamsUrl(SCHEDULE_DAYS, 'unknown-id', 'https://teams.microsoft.com/meet/123')).toBe(SCHEDULE_DAYS);
+    const url = 'https://teams.microsoft.com/meet/123';
+    const saved = setTeamsUrl(SCHEDULE_DAYS, 'mon-4', url);
+    expect(setTeamsUrl(saved, 'mon-4', url)).toBe(saved);
+  });
+
+  test('does not mutate its input', () => {
+    const before = clone(SCHEDULE_DAYS);
+    setTeamsUrl(SCHEDULE_DAYS, 'mon-4', 'https://teams.microsoft.com/meet/123');
     expect(SCHEDULE_DAYS).toEqual(before);
   });
 });
