@@ -15,13 +15,15 @@ interface SelectFieldProps<T> {
   value: T;
   options: SelectOption<T>[];
   onChange: (value: T) => void;
+  /** Highlights the field, e.g. a filter that narrows the results. */
+  active?: boolean;
 }
 
 /**
  * Select field styled like Figma "Elementy UI · Pola formularza" (48 high, 12 radius).
  * Opens a sheet with the options, so it behaves the same on phones and on the web.
  */
-export function SelectField<T>({ label, value, options, onChange }: SelectFieldProps<T>) {
+export function SelectField<T>({ label, value, options, onChange, active = false }: SelectFieldProps<T>) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
   const current = options.find((option) => option.value === value);
@@ -33,7 +35,12 @@ export function SelectField<T>({ label, value, options, onChange }: SelectFieldP
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${current?.label ?? ''}`}
         onPress={() => setOpen(true)}
-        style={[styles.field, { borderColor: theme.border, backgroundColor: theme.surface }]}>
+        style={[
+          styles.field,
+          active
+            ? { borderColor: theme.primary, backgroundColor: theme.primarySoft }
+            : { borderColor: theme.border, backgroundColor: theme.surface },
+        ]}>
         <Text numberOfLines={1} style={[styles.value, { color: theme.text }]}>
           {current?.label}
         </Text>
