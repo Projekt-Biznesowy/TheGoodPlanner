@@ -8,6 +8,7 @@ import { ClassCard, ScreenHeader, TextField, TypeBadge } from '@/components/ui';
 import { font, MaxContentWidth } from '@/constants/theme';
 import {
   bellAccessibilityLabel,
+  canRemoveTeamsLink,
   proposalsCardAccessibilityLabel,
   savedTeamsUrlFor,
   submitTeamsEditor,
@@ -47,6 +48,14 @@ export default function LecturerPlanScreen() {
       return;
     }
     setTeamsUrl(result.classId, result.url);
+    setTeamsEditor(null);
+  };
+
+  const handleRemoveTeams = (classId: string | null) => {
+    if (!classId) {
+      return;
+    }
+    setTeamsUrl(classId, '');
     setTeamsEditor(null);
   };
 
@@ -162,7 +171,7 @@ export default function LecturerPlanScreen() {
                 <View style={styles.teamsForm}>
                   <TextField
                     compact
-                    label="Link do spotkania w Teams (opcjonalnie)"
+                    label="Link do spotkania w Teams"
                     value={teamsEditor.draft}
                     onChangeText={(text) => setTeamsEditor((current) => updateTeamsDraft(current, text))}
                     error={teamsEditor.error ?? undefined}
@@ -173,11 +182,22 @@ export default function LecturerPlanScreen() {
                     returnKeyType="done"
                     onSubmitEditing={() => handleSaveTeams(item.studentClassId)}
                   />
-                  <Pressable
-                    onPress={() => handleSaveTeams(item.studentClassId)}
-                    style={[styles.teamsSave, { backgroundColor: theme.primary }]}>
-                    <Text style={[styles.action13, { color: theme.primaryText }]}>Zapisz link</Text>
-                  </Pressable>
+                  <View style={styles.teamsFormActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => handleSaveTeams(item.studentClassId)}
+                      style={[styles.teamsAction, { backgroundColor: theme.primary }]}>
+                      <Text style={[styles.action13, { color: theme.primaryText }]}>Zapisz link</Text>
+                    </Pressable>
+                    {canRemoveTeamsLink(savedUrl, item.studentClassId) ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => handleRemoveTeams(item.studentClassId)}
+                        style={[styles.teamsAction, { backgroundColor: theme.dangerSoft }]}>
+                        <Text style={[styles.action13, { color: theme.danger }]}>Usuń link</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
                 </View>
               ) : null}
             </ClassCard>
@@ -286,8 +306,8 @@ const styles = StyleSheet.create({
   },
   teamsButton: { borderWidth: 1, borderStyle: 'dashed', backgroundColor: 'transparent' },
   teamsForm: { gap: 8, marginTop: 4 },
-  teamsSave: {
-    alignSelf: 'flex-start',
+  teamsFormActions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  teamsAction: {
     height: 36,
     paddingHorizontal: 14,
     borderRadius: 10,

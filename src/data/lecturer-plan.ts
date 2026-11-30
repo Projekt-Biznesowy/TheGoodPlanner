@@ -27,6 +27,10 @@ export function teamsButtonLabel(savedUrl: string | undefined): string {
   return savedUrl ? 'Link Teams dodany · zmień' : '+ Link do Teams';
 }
 
+export function canRemoveTeamsLink(savedUrl: string | undefined, classId: string | null): boolean {
+  return Boolean(savedUrl && classId);
+}
+
 /** Toggles the inline Teams link editor, pre-filling any saved link when opening. */
 export function toggleTeamsEditor(
   current: TeamsEditorState | null,

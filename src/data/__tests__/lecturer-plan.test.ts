@@ -2,6 +2,7 @@ import { describe, expect, test } from '@jest/globals';
 
 import {
   bellAccessibilityLabel,
+  canRemoveTeamsLink,
   proposalsCardAccessibilityLabel,
   savedTeamsUrlFor,
   submitTeamsEditor,
@@ -31,12 +32,34 @@ describe('savedTeamsUrlFor', () => {
 
     expect(savedTeamsUrlFor(updatedDays, remoteItem)).toBe(url);
   });
+
+  test('returns undefined and reverts the button label after clearing a saved link', () => {
+    const savedDays = setTeamsUrl(SCHEDULE_DAYS, 'mon-4', 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_hd/0');
+    const clearedDays = setTeamsUrl(savedDays, 'mon-4', '');
+    const remoteItem = LECTURER_LATER.find((item) => item.id === 'later-hd')!;
+    const savedUrl = savedTeamsUrlFor(clearedDays, remoteItem);
+
+    expect(savedUrl).toBeUndefined();
+    expect(teamsButtonLabel(savedUrl)).toBe('+ Link do Teams');
+  });
 });
 
 describe('teamsButtonLabel', () => {
   test('returns the add label when no link is saved and the edit label when saved', () => {
     expect(teamsButtonLabel(undefined)).toBe('+ Link do Teams');
     expect(teamsButtonLabel('https://teams.microsoft.com/l/meetup-join/1')).toBe('Link Teams dodany · zmień');
+  });
+});
+
+describe('canRemoveTeamsLink', () => {
+  test('returns false when no link is saved or the item is not linked to a class', () => {
+    expect(canRemoveTeamsLink(undefined, 'mon-4')).toBe(false);
+    expect(canRemoveTeamsLink('', 'mon-4')).toBe(false);
+    expect(canRemoveTeamsLink('https://teams.microsoft.com/l/meetup-join/1', null)).toBe(false);
+  });
+
+  test('returns true when a link is saved on a linked class', () => {
+    expect(canRemoveTeamsLink('https://teams.microsoft.com/l/meetup-join/1', 'mon-4')).toBe(true);
   });
 });
 
