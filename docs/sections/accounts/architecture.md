@@ -69,6 +69,16 @@ Passwords are hashed with argon2id (`backend/src/accounts/password.ts`, constant
 - Accepted MVP risks: anyone can lock out a known e-mail on purpose with 5 bad passwords, and renew it every 15 minutes. A softer measure (CAPTCHA or an e-mail code instead of a hard block) is for later. The IP limit does not stop distributed spraying (botnet, IPv6 /64 pools; later: key IPv6 by /64); only the e-mail limit does.
 - Store: two maps in server memory; expired keys are swept lazily, at most once a minute, on the next attempt, and a key holds at most its limit in timestamps. The number of keys has no hard cap; it is bounded only by the failures inside one window. The counters are lost on restart and are per instance, so with several instances the real limits multiply by the instance count; the MVP runs one. Moving to Postgres or Redis means a new implementation of the same interface. `request.ip` is the socket address; behind a reverse proxy it needs `trustProxy`, otherwise all users share one IP counter.
 
+## Session table
+
+`backend/migrations/0003_session.sql`. The store that uses it is not built yet. SCRUM-49 also lists this table; it was written under SCRUM-42 because the store cannot be tested without it.
+
+- Only a hash of the token is stored, so a leaked database does not hand out usable sessions. SHA-256 is enough here, unlike for passwords: the token is 32 random bytes, so there is nothing to guess and no need for a slow hash, and the lookup runs on every request.
+- `token_hash` is `bytea` of exactly 32 bytes. This stops a token stored as text by mistake; it cannot tell a raw 32-byte token from its hash.
+- `expires_at` holds the current sliding expiry. The 90-day cap is computed from `created_at` by the store, not by a database constraint, because the store takes an injected clock in tests and day intervals on `timestamptz` depend on the time zone setting.
+- `revoked_at` marks a signed-out session instead of deleting the row. Nothing removes old rows yet.
+- Sources: [OWASP Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) (expiry and server-side invalidation).
+
 ## Data (Confluence ERD)
 
 - `uzytkownik`: e-mail (PK domain), account type, theme preference; no phone number (meeting 28.10).

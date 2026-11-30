@@ -40,7 +40,7 @@ Exists (the app runs on mock data only and does not call the backend yet):
 - PoC screens on mock data: student plan and week grid, lecturer change notice form, admin panel and XLSX import screen that only checks the file type (SCRUM-38).
 - Jest unit tests (`jest-expo`) next to the code in `__tests__/` folders.
 - Backend skeleton in `backend/` (Node 24, TypeScript, Fastify v5, PostgreSQL 17 in Docker Compose, `node-pg-migrate` `.sql` migrations, `GET /health`, `node:test` unit and integration tests) and GitHub Actions CI in `.github/workflows/ci.yml` (SCRUM-48).
-- Backend accounts (SCRUM-42, unfinished): `POST /auth/sign-up`, `POST /auth/sign-in`, `GET /auth/me`, argon2id password hashing, sign-in attempt limit, route guard with default deny, `app_user` and `role_assignment` schema, first-admin seed script. What does not work yet is listed in `backend/README.md`.
+- Backend accounts (SCRUM-42, unfinished): `POST /auth/sign-up`, `POST /auth/sign-in`, `GET /auth/me`, argon2id password hashing, sign-in attempt limit, route guard with default deny, `app_user`, `role_assignment` and `session` schema (no session store yet), first-admin seed script. What does not work yet is listed in `backend/README.md`.
 
 Planned, does not exist yet: the Phase 0 API contract and mock API, the server-side session store and sign-out, e-mail verification and password reset, the central permission module, backend domain endpoints and database schema other than accounts, plan parsing, offline storage of the plan, sync, push notifications, change notices on a server, export. Do not search for them, import them or describe them as existing. Their status is in Jira and in the section todo files.
 

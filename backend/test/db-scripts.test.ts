@@ -11,7 +11,7 @@ test('runMigrations applies SQL migrations and is idempotent on repeat runs', as
   const firstRun = await runMigrations(databaseUrl, { logger: silentMigrationLogger });
   assert.deepEqual(
     firstRun.map((migration) => migration.name),
-    ['0001_init', '0002_accounts'],
+    ['0001_init', '0002_accounts', '0003_session'],
   );
 
   const secondRun = await runMigrations(databaseUrl, { logger: silentMigrationLogger });
@@ -20,7 +20,11 @@ test('runMigrations applies SQL migrations and is idempotent on repeat runs', as
   const migrationRows = await pool.query<{ name: string }>(
     `SELECT name FROM public.${MIGRATIONS_TABLE} ORDER BY id`,
   );
-  assert.deepEqual(migrationRows.rows, [{ name: '0001_init' }, { name: '0002_accounts' }]);
+  assert.deepEqual(migrationRows.rows, [
+    { name: '0001_init' },
+    { name: '0002_accounts' },
+    { name: '0003_session' },
+  ]);
 
   const tableCheck = await pool.query<{ table_name: string | null }>(
     "SELECT to_regclass('public.app_meta') AS table_name",
@@ -52,7 +56,7 @@ test('resetDatabase drops and recreates the public schema and reapplies migratio
   });
   assert.deepEqual(
     applied.map((migration) => migration.name),
-    ['0001_init', '0002_accounts'],
+    ['0001_init', '0002_accounts', '0003_session'],
   );
 
   const extraTable = await pool.query<{ table_name: string | null }>(

@@ -6,7 +6,7 @@ Sources: SCRUM-36, SCRUM-41, SCRUM-42, SCRUM-33, SCRUM-31; Confluence "atrybuty 
 ## Current state
 ~~Ticket in progress: SCRUM-41 (all steps done, findings await team acceptance) · Branch: spike/SCRUM-41-auth-approach (created 2026-11-24 from `chore/agent-workflow-and-english-names`, because the section docs are not on `main` yet) · Next step: the user posts `spikes/SCRUM-41-auth/findings.md` to Jira; SCRUM-42 steps are written after the team accepts it~~ (2026-11-24: superseded, the user started SCRUM-42 locally before the team accepted the findings, to meet the deadline)
 
-Ticket in progress: SCRUM-42 · Branch: feat/SCRUM-42-role-based-sign-in (pushed, draft PR #14, `main` with SCRUM-48 merged in on 2026-11-30) · Next step: SCRUM-42.12, after agreeing with Kacper Korpacki whether SCRUM-42 or SCRUM-49 creates the `session` table. The ticket (updated 2026-11-27) confirms the server-side session and moves the e-mail code (SCRUM-42.11) to SCRUM-52.
+Ticket in progress: SCRUM-42 · Branch: feat/SCRUM-42-role-based-sign-in (pushed, draft PR #14, `main` with SCRUM-48 merged in on 2026-11-30) · Next step: SCRUM-42.12 (session store and sign-out) on the `session` table from SCRUM-42.14. The user decided on 2026-11-30 to write that table here; Kacper Korpacki, who has SCRUM-49, still needs to be told. The ticket (updated 2026-11-27) confirms the server-side session and moves the e-mail code (SCRUM-42.11) to SCRUM-52.
 
 ~~Ticket in progress: SCRUM-42 · Branch: feat/SCRUM-42-role-based-sign-in (created 2026-11-24 from `chore/agent-workflow-and-english-names`; local only, nothing is pushed until PR #10 is merged) · Next step: SCRUM-42.11 and SCRUM-42.12, both blocked until the team accepts the SCRUM-41 findings; SCRUM-42.13 after them. SCRUM-41 is done but its findings (PR #11, draft) are not accepted yet; steps that need them say so in "Depends on".~~ (2026-11-30: outdated, see above)
 
@@ -106,13 +106,21 @@ Order: steps .1–.10 do not depend on the team's decision on the SCRUM-41 findi
   - Done when: sign-up sends a one-time code through the `Mailer` interface (development: `console-mailer` writes it to the log, never in production); only a hash of the code is stored, with an expiry and an attempt counter; `POST /auth/verify` with `{ email, code }` sets `verified_at`; a wrong, expired or used code gives one general error; after verification, sign-in from SCRUM-42.6 passes without editing the database.
   - Depends on: SCRUM-42.4, the team's acceptance of the SCRUM-41 findings (the code step widens AC1) and the mail-provider question
 - [ ] SCRUM-42.12 Server-side session in PostgreSQL behind `SessionStore` and sign-out
-  - Files: `backend/migrations/003_session.sql`, `backend/src/session/pg-session-store.ts`, `backend/src/server.ts`, `backend/src/accounts/routes.ts`, `backend/test/pg-session-store.test.ts`, `backend/test/sign-out.test.ts`
+  - Files: ~~`backend/migrations/003_session.sql`~~ (2026-11-30: done in SCRUM-42.14), `backend/src/session/pg-session-store.ts`, `backend/src/server.ts`, `backend/src/accounts/routes.ts`, `backend/test/pg-session-store.test.ts`, `backend/test/sign-out.test.ts`
   - Done when: the token is 32 random bytes and the `session` table holds only its SHA-256 hash; a session lasts 30 days sliding (extended at most once a day) with a 90-day cap, with the clock injected in tests; `POST /auth/sign-out` revokes the token and the next request with it gets 401; an expired token gets 401; `server.ts` wires `pg-session-store` and no other file imports it; the SCRUM-42.6 and SCRUM-42.9 tests pass unchanged with the Postgres store.
   - Depends on: SCRUM-42.5, SCRUM-42.9, the team's acceptance of the SCRUM-41 findings (server session instead of the ticket's JWT default; lifetimes)
 - [ ] SCRUM-42.13 API description for the contract and a draft Jira comment
   - Files: `docs/sections/accounts/architecture.md`
   - Done when: `architecture.md` lists every auth endpoint with its request, response and error codes, maps them to `AuthService` and `AuthResult`, and lists the differences that the contract-integration section must resolve (no code step and a role field in `SignUpInput` in the app's contract); the user has a paste-ready comment for SCRUM-42 that checks each acceptance criterion against a named test. `src/` is not changed.
   - Depends on: SCRUM-42.11, SCRUM-42.12
+- [x] SCRUM-42.14 Session table (split out of SCRUM-42.12 on 2026-11-30 at the user's request)
+  - Files: `backend/migrations/0003_session.sql`, `backend/test/session-schema.test.ts`, `backend/test/db-scripts.test.ts`; `docs/sections/accounts/architecture.md`
+  - Done when: `db:migrate` creates `session` (token hash of 32 bytes, unique; user; created, last used, expiry and revoked times); deleting a user deletes the sessions; the migration rolls back and applies again.
+  - Depends on: SCRUM-42.2
+- [x] SCRUM-42.15 Reject empty sign-in fields (review finding on PR #14)
+  - Files: `backend/src/accounts/routes.ts`, `backend/test/sign-in-errors.test.ts`
+  - Done when: an empty or blank e-mail or an empty password gets 400 `invalid-input`, runs no password verify and does not count toward the attempt limit. This narrows SCRUM-42.7, where an empty e-mail got 401: the answer does not depend on any account, so it reveals nothing.
+  - Depends on: SCRUM-42.8
 
 ### K2 Admin assigns and revokes the starosta role
 No Jira ticket yet.
@@ -225,3 +233,8 @@ No Jira ticket yet.
 - Done: the accounts code now sits on the SCRUM-48 skeleton. Taken from `main`: config (`DATABASE_URL`, `backend/.env`, `TEST_DATABASE_URL`), pool, `node-pg-migrate` runner, test database helper, Compose file, lint and CI. `app.ts` and `server.ts` merged by hand: `AppDeps` needs `db`, `accounts` and `sessionStore`, and `/health` declares `access: 'public'`. `001_accounts.sql` became `0002_accounts.sql` with Up and Down sections; `migrate.test.ts` became `accounts-schema.test.ts` (the runner is covered by `db-scripts.test.ts`). Two SCRUM-48 tests changed: `db-scripts.test.ts` expects both migrations, `health.test.ts` and `config.test.ts` pass account stubs from `test/support/app-stubs.ts`. Lint, typecheck, `db:migrate` and 170 backend tests pass on a fresh PostgreSQL 17.
 - Next conversation needs to know: tests need `TEST_DATABASE_URL`; the CLI tests set `DATABASE_URL` so a local `backend/.env` cannot point the seed at the development database. A development database from before the merge needs `npm run db:reset`, which deletes its data. SCRUM-49 asks for `email_verified_at`, a database rule against upper-case e-mails, an `email_domain_role` table (with `doktorant.pk.edu.pl`) and the `session` table; this branch has none of these.
 - Fragile / not covered: no test starts `server.ts` (checked by hand: `/health` 200, `/auth/me` 401, sign-in 500 from the placeholder session store). Review finding still open: an empty e-mail and password on sign-in reach the password verify.
+
+### 2026-11-30 · SCRUM-42.14 and SCRUM-42.15
+- Done: `0003_session.sql` with its schema tests (design reasons in `architecture.md`, "Session table"); sign-in rejects empty or blank fields with 400 before the limiter and argon2, which closes the review finding noted in the entry above. 179 backend tests, lint and typecheck pass; `0003` was rolled back and applied again.
+- Next conversation needs to know: SCRUM-42.12 stores `sha256(token)` as 32 raw bytes, passes `created_at`, `last_used_at` and `expires_at` from its injected clock, enforces the 90-day cap itself, and needs a way to revoke all sessions of a user for sign-out-all. Every new migration also changes the expected list in `db-scripts.test.ts` (a SCRUM-48 test).
+- Fragile / not covered: nothing deletes expired or revoked sessions.

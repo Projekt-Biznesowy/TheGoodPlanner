@@ -118,7 +118,7 @@ Every route declares who may call it; a route without a declaration stops the se
 
 ## Not working yet
 
-- There is no PostgreSQL session store, so a successful sign-in on a running server answers `500`.
+- There is no PostgreSQL session store yet (the `session` table exists), so a successful sign-in on a running server answers `500`.
 - Sign-out and sign-out from all devices are not implemented.
 - There is no e-mail verification step, so accounts are verified only by the admin seed or by hand in the database.
 
