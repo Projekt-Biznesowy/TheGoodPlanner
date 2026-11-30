@@ -1,5 +1,6 @@
 import type { LecturerClass } from '@/data/mock-lecturer';
 import type { ChangeKind, ChangeNotice } from '@/data/schedule-changes';
+import type { ChangeNoticeSubmitError, SubmitChangeNoticeInput } from '@/services/change-notices-types';
 
 /** Days of the mock week (9–13.11.2026); a moved or extra class can only land in this week. */
 export interface DateOption {
@@ -79,5 +80,121 @@ export function toNotice(cls: LecturerClass, form: ChangeFormValues): ChangeNoti
     room: form.room,
     dayId: form.date.dayId,
     startTime: form.time,
+  };
+}
+
+export const CHANGE_FORM_COPY = {
+  offlineTitle: 'Jesteś offline',
+  offlineMessage: 'Bez internetu zmiana nie trafi do planu studentów. Formularz zachowa wpisane dane do czasu połączenia.',
+  offlineButtonLabel: 'Wyślesz po połączeniu z internetem',
+  errorTitle: 'Nie udało się zapisać zmiany',
+  errorDescription: 'Zmiana nie trafiła do planu studentów. Wpisane dane pozostały w formularzu — spróbuj ponownie.',
+  errorNotAllowedDescription: 'Brak uprawnień do zgłoszenia zmiany dla tych zajęć. Wpisane dane pozostały w formularzu.',
+  errorInvalidInputDescription: 'Sprawdź poprawność pól formularza i spróbuj ponownie. Wpisane dane pozostały w formularzu.',
+  retryLabel: 'Spróbuj ponownie',
+  submitLabel: 'Zapisz zmianę w planie',
+  cancelSubmitLabel: 'Odwołaj zajęcia',
+  savingLabel: 'Zapisywanie…',
+} as const;
+
+export type ChangeFormBanner = 'offline' | 'error' | 'none';
+export type ChangeFormButtonVariant = 'primary' | 'danger';
+
+export interface ChangeFormSubmissionInput {
+  kind: ChangeKind;
+  isOffline: boolean;
+  saving: boolean;
+  submitError?: ChangeNoticeSubmitError | null;
+}
+
+export interface ChangeFormSubmissionState {
+  banner: ChangeFormBanner;
+  buttonLabel: string;
+  buttonVariant: ChangeFormButtonVariant;
+  buttonDisabled: boolean;
+  buttonLoading: boolean;
+  canSubmit: boolean;
+  errorRetrying: boolean;
+}
+
+/** Polish banner description for a failed change-notice submission. */
+export function sendErrorMessage(error?: ChangeNoticeSubmitError | null): string {
+  switch (error) {
+    case 'not-allowed':
+      return CHANGE_FORM_COPY.errorNotAllowedDescription;
+    case 'invalid-input':
+      return CHANGE_FORM_COPY.errorInvalidInputDescription;
+    case 'unavailable':
+    case null:
+    case undefined:
+      return CHANGE_FORM_COPY.errorDescription;
+  }
+}
+
+/** Builds the change-notice submission payload from current form values and optional comment. */
+export function toSubmitInput(
+  cls: LecturerClass,
+  form: ChangeFormValues,
+  comment?: string,
+): SubmitChangeNoticeInput {
+  const input: SubmitChangeNoticeInput = {
+    classId: cls.id,
+    kind: form.kind,
+    scope: form.scope,
+  };
+
+  if (form.kind === 'room' || form.kind === 'extra') {
+    const trimmedRoom = form.room.trim();
+    if (trimmedRoom) {
+      input.room = trimmedRoom;
+    }
+  }
+
+  if (form.kind === 'time' || form.kind === 'extra') {
+    input.dayId = form.date.dayId;
+    input.startTime = form.time;
+  }
+
+  const trimmedComment = comment?.trim();
+  if (trimmedComment) {
+    input.comment = trimmedComment;
+  }
+
+  return input;
+}
+
+/** Resolves banner visibility and submit-button state from connectivity, saving, and error flags. */
+export function resolveChangeFormState({
+  kind,
+  isOffline,
+  saving,
+  submitError = null,
+}: ChangeFormSubmissionInput): ChangeFormSubmissionState {
+  const buttonVariant: ChangeFormButtonVariant = kind === 'cancellation' ? 'danger' : 'primary';
+
+  if (isOffline) {
+    return {
+      banner: 'offline',
+      buttonLabel: CHANGE_FORM_COPY.offlineButtonLabel,
+      buttonVariant,
+      buttonDisabled: true,
+      buttonLoading: false,
+      canSubmit: false,
+      errorRetrying: false,
+    };
+  }
+
+  const banner: ChangeFormBanner = submitError ? 'error' : 'none';
+  const idleLabel =
+    kind === 'cancellation' ? CHANGE_FORM_COPY.cancelSubmitLabel : CHANGE_FORM_COPY.submitLabel;
+
+  return {
+    banner,
+    buttonLabel: saving ? CHANGE_FORM_COPY.savingLabel : idleLabel,
+    buttonVariant,
+    buttonDisabled: false,
+    buttonLoading: saving,
+    canSubmit: !saving,
+    errorRetrying: banner === 'error' && saving,
   };
 }
