@@ -4,16 +4,7 @@ import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { createPool } from './db.ts';
 import { loadLocalEnv } from './env.ts';
-import type { SessionStore } from './session/session-store.ts';
-
-const notWiredYet = async (): Promise<never> => {
-  throw new Error('SessionStore is not configured');
-};
-const placeholderSessionStore: SessionStore = {
-  issue: notWiredYet,
-  resolve: notWiredYet,
-  revoke: notWiredYet,
-};
+import { createPgSessionStore } from './session/pg-session-store.ts';
 
 loadLocalEnv();
 
@@ -29,7 +20,7 @@ try {
 const pool = createPool(config.databaseUrl);
 const app = buildApp({
   db: pool,
-  sessionStore: placeholderSessionStore,
+  sessionStore: createPgSessionStore(pool),
   accounts: createAccountsRepo(pool),
   logger: true,
 });

@@ -17,6 +17,7 @@ declare module 'fastify' {
   }
   interface FastifyRequest {
     principal: Principal | undefined;
+    sessionToken: string | undefined;
   }
 }
 
@@ -34,6 +35,7 @@ export function registerGuard(
   { sessionStore, accounts }: { sessionStore: SessionStore; accounts: AccountsRepo },
 ): void {
   app.decorateRequest('principal', undefined);
+  app.decorateRequest('sessionToken', undefined);
 
   app.addHook('onRoute', (route) => {
     if (!isValidAccess(route.config?.access)) {
@@ -61,5 +63,6 @@ export function registerGuard(
       return reply.code(403).send({ error: 'forbidden' });
     }
     request.principal = { id: account.id, email: account.email, role };
+    request.sessionToken = token;
   });
 }

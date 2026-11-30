@@ -15,5 +15,8 @@ export function createMemorySessionStore(): SessionStore {
     async revoke(token) {
       sessions.delete(token);
     },
+    async revokeAll(userId) {
+      for (const [token, owner] of sessions) if (owner === userId) sessions.delete(token);
+    },
   };
 }

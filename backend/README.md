@@ -113,13 +113,18 @@ ADMIN_EMAIL=admin@pk.edu.pl ADMIN_PASSWORD='<long secret>' npm run seed:admin
 | `POST /auth/sign-up` | public | `201 {id, email, role, verified}`; `400 invalid-input`; `409 email-taken` |
 | `POST /auth/sign-in` | public | `200 {token, user: {id, email, role}}`; `400 invalid-input`; `401 invalid-credentials`; `403 unverified`; `429 too-many-attempts` with `Retry-After` |
 | `GET /auth/me` | any signed-in role | `200 {id, email, role}`; `401 unauthorized` |
+| `POST /auth/sign-out` | any signed-in role | `204`, ends the current session; `401 unauthorized` |
+| `POST /auth/sign-out-all` | any signed-in role | `204`, ends every session of the caller; `401 unauthorized` |
+| `POST /admin/users/:id/sign-out` | admin | `204`, ends every session of that user; `401`; `403 forbidden`; `404 not-found` |
 
 Every route declares who may call it; a route without a declaration stops the server at start.
 
+The protected calls send `Authorization: Bearer <token>`. The sign-out calls take no body: send no `Content-Type: application/json` header with an empty body, or the answer is `400 invalid-input`.
+
+A session lasts 30 days from the last use and at most 90 days from sign-in.
+
 ## Not working yet
 
-- There is no PostgreSQL session store yet (the `session` table exists), so a successful sign-in on a running server answers `500`.
-- Sign-out and sign-out from all devices are not implemented.
 - There is no e-mail verification step, so accounts are verified only by the admin seed or by hand in the database.
 
 ## Directory layout
@@ -131,7 +136,7 @@ backend/
   src/
     accounts/         sign-up, sign-in, password hashing, attempt limit, role resolution
     auth/             route guard with default deny
-    session/          session store interface
+    session/          session store interface and its PostgreSQL implementation
     app.ts            buildApp(deps) Fastify instance and error handler
     config.ts         env configuration and validation
     db.ts             pg Pool helper and SELECT 1 health probe

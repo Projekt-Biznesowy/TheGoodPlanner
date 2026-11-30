@@ -71,12 +71,15 @@ Passwords are hashed with argon2id (`backend/src/accounts/password.ts`, constant
 
 ## Session table
 
-`backend/migrations/0003_session.sql`. The store that uses it is not built yet. SCRUM-49 also lists this table; it was written under SCRUM-42 because the store cannot be tested without it.
+`backend/migrations/0003_session.sql`, used by `backend/src/session/pg-session-store.ts`. SCRUM-49 also lists this table; it was written under SCRUM-42 because the store cannot be tested without it.
 
 - Only a hash of the token is stored, so a leaked database does not hand out usable sessions. SHA-256 is enough here, unlike for passwords: the token is 32 random bytes, so there is nothing to guess and no need for a slow hash, and the lookup runs on every request.
 - `token_hash` is `bytea` of exactly 32 bytes. This stops a token stored as text by mistake; it cannot tell a raw 32-byte token from its hash.
 - `expires_at` holds the current sliding expiry. The 90-day cap is computed from `created_at` by the store, not by a database constraint, because the store takes an injected clock in tests and day intervals on `timestamptz` depend on the time zone setting.
 - `revoked_at` marks a signed-out session instead of deleting the row. Nothing removes old rows yet.
+- The expiry slides at most once a day, so most requests only read. The price is that `last_used_at` is accurate to a day, and a session can end up to a day earlier than 30 days after its true last use.
+- The store compares times with its own clock, never with the database `now()`, so tests can move time.
+- An admin signs another user out through `POST /admin/users/:id/sign-out`, not through a parameter of `sign-out-all`, so a self-service endpoint never acts on someone else. The path is not in the ticket's endpoint list and still needs the contract approval.
 - Sources: [OWASP Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) (expiry and server-side invalidation).
 
 ## Data (Confluence ERD)

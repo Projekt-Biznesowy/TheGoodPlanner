@@ -1,4 +1,5 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { Principal } from '../auth/guard.ts';
 import { normalizeEmail, roleForEmail } from './email-domains.ts';
 import { effectiveRole } from './effective-role.ts';
 import { getDummyHash, hashPassword, verifyPassword as defaultVerifyPassword } from './password.ts';
@@ -8,6 +9,7 @@ import type { AppDeps } from '../app.ts';
 const MIN_PASSWORD_LENGTH = 10;
 const MAX_PASSWORD_LENGTH = 256;
 const MAX_EMAIL_LENGTH = 254;
+const ANY_ROLE = ['student', 'starosta', 'lecturer', 'admin'] as const;
 
 const signUpSchema = {
   body: {
@@ -90,10 +92,34 @@ export function accountRoutes(
     },
   );
 
-  app.get('/auth/me', { config: { access: ['student', 'starosta', 'lecturer', 'admin'] } }, async (request) => {
-    const principal = request.principal;
-    if (!principal) throw Object.assign(new Error('unauthorized'), { statusCode: 401 });
-    const { id, email, role } = principal;
+  app.get('/auth/me', { config: { access: ANY_ROLE } }, async (request) => {
+    const { id, email, role } = signedIn(request).principal;
     return { id, email, role };
   });
+
+  app.post('/auth/sign-out', { config: { access: ANY_ROLE } }, async (request, reply) => {
+    await sessionStore.revoke(signedIn(request).token);
+    return reply.code(204).send();
+  });
+
+  app.post('/auth/sign-out-all', { config: { access: ANY_ROLE } }, async (request, reply) => {
+    await sessionStore.revokeAll(signedIn(request).principal.id);
+    return reply.code(204).send();
+  });
+
+  app.post<{ Params: { id: string } }>(
+    '/admin/users/:id/sign-out',
+    { config: { access: ['admin'] } },
+    async (request, reply) => {
+      const account = await accounts.findPrincipalById(request.params.id);
+      if (!account) return reply.code(404).send({ error: 'not-found' });
+      await sessionStore.revokeAll(account.id);
+      return reply.code(204).send();
+    },
+  );
+}
+
+function signedIn({ principal, sessionToken }: FastifyRequest): { principal: Principal; token: string } {
+  if (!principal || !sessionToken) throw Object.assign(new Error('unauthorized'), { statusCode: 401 });
+  return { principal, token: sessionToken };
 }
