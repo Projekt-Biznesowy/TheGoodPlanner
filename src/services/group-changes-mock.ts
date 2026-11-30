@@ -154,6 +154,15 @@ export function createGroupChangesMock({ delayMs = 300, now = () => new Date() }
       return fail('own-request');
     }
     if (status === 'accepted') {
+      // The student may have changed groups since sending (e.g. a new group choice); the request is then outdated.
+      const student = assignments.get(request.studentId);
+      if (
+        !student ||
+        student.choice.deanGroup !== request.deanGroup ||
+        student.choice[request.kind] !== request.fromGroup
+      ) {
+        return fail('invalid-target');
+      }
       if (isFull(request.kind, request.deanGroup, request.toGroup)) {
         return fail('group-full');
       }

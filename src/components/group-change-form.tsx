@@ -11,17 +11,18 @@ import {
   optionLabel,
   REASON_MAX_LENGTH,
   sendErrorMessage,
+  type SendFailure,
 } from '@/data/group-changes';
 import type { GroupChoice } from '@/data/groups';
 import { useTheme } from '@/hooks/use-theme';
-import type { ChangeableKind, GroupChangesError, MyGroups, SendRequestInput } from '@/services/group-changes';
+import type { ChangeableKind, MyGroups, SendRequestInput } from '@/services/group-changes';
 
 interface GroupChangeFormProps {
   choice: GroupChoice;
   options: MyGroups['options'];
   hasStarosta: boolean;
   sending: boolean;
-  onSend: (input: SendRequestInput) => Promise<GroupChangesError | null>;
+  onSend: (input: SendRequestInput) => Promise<SendFailure | null>;
 }
 
 /** "ZMIANA GRUPY" form from StudentGrupy.dc.html: which subgroup, the new one and an optional reason. */

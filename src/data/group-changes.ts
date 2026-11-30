@@ -1,11 +1,13 @@
 import type { StatusTone } from '@/components/ui/status-badge';
 import type { SegmentedOption } from '@/components/ui/segmented-control';
 import type { GroupChoice } from '@/data/groups';
+import { settle } from '@/hooks/use-request';
 import type { AuthUser } from '@/services/auth-types';
 import type {
   ChangeableKind,
   GroupChangeRequest,
   GroupChangesError,
+  GroupChangesResult,
   GroupChangeStatus,
   GroupInfo,
   GroupOption,
@@ -173,7 +175,27 @@ export function pendingNote(request: GroupChangeRequest): string {
   return `Do decyzji starosty zostajesz w ${request.fromGroup}, a Twój plan się nie zmienia. Dostaniesz powiadomienie o decyzji.`;
 }
 
-export function sendErrorMessage(error: GroupChangesError): string {
+/** Why a send failed: a service error, or `unavailable` when the request itself threw (e.g. no network). */
+export type SendFailure = GroupChangesError | 'unavailable';
+
+export const CANCEL_ERROR_MESSAGE = 'Nie udało się anulować prośby. Spróbuj ponownie.';
+
+/** Runs a send and returns null on success or the reason it failed, never rejecting. */
+export async function sendOutcome(task: () => Promise<GroupChangesResult<GroupChangeRequest>>): Promise<SendFailure | null> {
+  try {
+    const result = await task();
+    return result.ok ? null : result.error;
+  } catch {
+    return 'unavailable';
+  }
+}
+
+/** Runs a cancel and resolves to whether it succeeded, never rejecting. */
+export function cancelOutcome(task: () => Promise<GroupChangesResult<GroupChangeRequest>>): Promise<boolean> {
+  return settle(async () => (await task()).ok);
+}
+
+export function sendErrorMessage(error: SendFailure): string {
   switch (error) {
     case 'request-pending':
       return 'Masz już prośbę, która czeka na starostę.';

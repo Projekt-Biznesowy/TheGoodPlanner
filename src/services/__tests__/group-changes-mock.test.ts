@@ -159,6 +159,18 @@ describe('starosta methods', () => {
     await expect(service.approve(marek, sent.id)).resolves.toEqual({ ok: false, error: 'not-pending' });
   });
 
+  test('a request that no longer matches the student groups cannot be approved', async () => {
+    const service = fresh();
+    const sent = valueOf(await service.sendRequest(kasia, { kind: 'lab', toGroup: 'L4', reason: null }));
+    // Kasia signs in again and picks GL2 at the group choice, so her assignment follows the new session.
+    await service.getMyGroups({ ...kasia, groups: gl2Student.groups });
+
+    await expect(service.approve(marek, sent.id)).resolves.toEqual({ ok: false, error: 'invalid-target' });
+    const mine = valueOf(await service.getMyGroups({ ...kasia, groups: gl2Student.groups }));
+    expect(mine.choice).toEqual(gl2Student.groups);
+    expect(valueOf(await service.getMyGroups(kasia)).options.lab.find((option) => option.code === 'L4')?.size).toBe(15);
+  });
+
   test('rejecting keeps the student in their group', async () => {
     const service = fresh();
     expect(valueOf(await service.reject(marek, 'r-2'))).toMatchObject({ status: 'rejected', decidedBy: 'u-4' });

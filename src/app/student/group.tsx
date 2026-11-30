@@ -30,7 +30,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export default function GroupScreen() {
   const theme = useTheme();
   const { user, role } = useSession();
-  const { status, data, pending, history, waitingCount, sending, cancelling, send, cancel, reload } = useMyGroup();
+  const { status, data, pending, history, waitingCount, sending, cancelling, cancelError, send, cancel, reload } =
+    useMyGroup();
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
@@ -93,7 +94,12 @@ export default function GroupScreen() {
 
             <Section title="ZMIANA GRUPY">
               {pending ? (
-                <PendingRequestCard request={pending} onCancel={() => void cancel(pending.id)} cancelling={cancelling} />
+                <PendingRequestCard
+                  request={pending}
+                  onCancel={() => void cancel(pending.id)}
+                  cancelling={cancelling}
+                  error={cancelError}
+                />
               ) : (
                 <GroupChangeForm
                   choice={data.choice}

@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Button, StatusBadge } from '@/components/ui';
+import { Button, FormError, StatusBadge } from '@/components/ui';
 import { font, Type } from '@/constants/theme';
 import {
   changeLabel,
@@ -16,10 +16,12 @@ interface PendingRequestCardProps {
   request: GroupChangeRequest;
   onCancel: () => void;
   cancelling: boolean;
+  /** Message after a failed cancel, shown above the button. */
+  error: string | null;
 }
 
 /** The open request shown instead of the form (StudentGrupy.dc.html, state "wyslana"). */
-export function PendingRequestCard({ request, onCancel, cancelling }: PendingRequestCardProps) {
+export function PendingRequestCard({ request, onCancel, cancelling, error }: PendingRequestCardProps) {
   const theme = useTheme();
 
   return (
@@ -29,6 +31,7 @@ export function PendingRequestCard({ request, onCancel, cancelling }: PendingReq
         <StatusBadge label={requestStatusLabel(request.status)} tone={requestStatusTone(request.status)} />
       </View>
       <Text style={[Type.small, { color: theme.textSecondary }]}>{pendingNote(request)}</Text>
+      {error ? <FormError message={error} /> : null}
       <Button label="Anuluj prośbę" variant="secondary" onPress={onCancel} loading={cancelling} disabled={cancelling} />
     </View>
   );

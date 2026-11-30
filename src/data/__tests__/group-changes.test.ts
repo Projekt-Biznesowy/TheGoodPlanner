@@ -1,6 +1,8 @@
 import { describe, expect, test } from '@jest/globals';
 
 import {
+  CANCEL_ERROR_MESSAGE,
+  cancelOutcome,
   canSendRequest,
   changeLabel,
   formatRequestDate,
@@ -18,6 +20,7 @@ import {
   requestStatusLabel,
   requestStatusTone,
   sendErrorMessage,
+  sendOutcome,
   splitRequests,
   syncedUser,
   waitingForStarosta,
@@ -217,6 +220,26 @@ describe('notes', () => {
     expect(sendErrorMessage('invalid-target')).toBe('Wybierz inną grupę.');
     expect(sendErrorMessage('no-starosta')).toBe('Twoja grupa nie ma jeszcze starosty.');
     expect(sendErrorMessage('group-full')).toBe('Nie udało się wysłać prośby. Spróbuj ponownie.');
+  });
+});
+
+describe('request outcomes', () => {
+  test('a send that throws reports unavailable with the generic message', async () => {
+    const outcome = await sendOutcome(() => Promise.reject(new Error('network')));
+    expect(outcome).toBe('unavailable');
+    expect(sendErrorMessage('unavailable')).toBe('Nie udało się wysłać prośby. Spróbuj ponownie.');
+  });
+
+  test('a send passes the service error through and succeeds with null', async () => {
+    await expect(sendOutcome(async () => ({ ok: false, error: 'request-pending' }))).resolves.toBe('request-pending');
+    await expect(sendOutcome(async () => ({ ok: true, value: request({}) }))).resolves.toBeNull();
+  });
+
+  test('a cancel succeeds only with an ok result', async () => {
+    await expect(cancelOutcome(() => Promise.reject(new Error('network')))).resolves.toBe(false);
+    await expect(cancelOutcome(async () => ({ ok: false, error: 'not-pending' }))).resolves.toBe(false);
+    await expect(cancelOutcome(async () => ({ ok: true, value: request({ status: 'cancelled' }) }))).resolves.toBe(true);
+    expect(CANCEL_ERROR_MESSAGE).toBe('Nie udało się anulować prośby. Spróbuj ponownie.');
   });
 });
 

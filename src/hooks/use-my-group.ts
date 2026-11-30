@@ -1,11 +1,18 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { splitRequests, syncedUser, waitingForStarosta } from '@/data/group-changes';
+import {
+  CANCEL_ERROR_MESSAGE,
+  cancelOutcome,
+  type SendFailure,
+  sendOutcome,
+  splitRequests,
+  syncedUser,
+  waitingForStarosta,
+} from '@/data/group-changes';
 import type { AuthUser } from '@/services/auth-types';
 import {
   type GroupChangeRequest,
-  type GroupChangesError,
   groupChangesService,
   type MyGroups,
   type SendRequestInput,
@@ -42,6 +49,7 @@ export function useMyGroup() {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [sending, setSending] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const current = userRef.current;
@@ -82,24 +90,20 @@ export function useMyGroup() {
     void load();
   };
 
-  const send = async (input: SendRequestInput): Promise<GroupChangesError | null> => {
+  const send = async (input: SendRequestInput): Promise<SendFailure | null> => {
     const current = userRef.current;
     if (!current || sendingRef.current) {
       return null;
     }
     sendingRef.current = true;
     setSending(true);
-    try {
-      const result = await groupChangesService.sendRequest(current, input);
-      if (!result.ok) {
-        return result.error;
-      }
+    const failure = await sendOutcome(() => groupChangesService.sendRequest(current, input));
+    if (!failure) {
       await load();
-      return null;
-    } finally {
-      sendingRef.current = false;
-      setSending(false);
     }
+    sendingRef.current = false;
+    setSending(false);
+    return failure;
   };
 
   const cancel = async (requestId: string): Promise<void> => {
@@ -108,12 +112,10 @@ export function useMyGroup() {
       return;
     }
     setCancelling(true);
-    try {
-      await groupChangesService.cancelRequest(current, requestId);
-      await load();
-    } finally {
-      setCancelling(false);
-    }
+    const ok = await cancelOutcome(() => groupChangesService.cancelRequest(current, requestId));
+    setCancelError(ok ? null : CANCEL_ERROR_MESSAGE);
+    await load();
+    setCancelling(false);
   };
 
   const { pending, history } = splitRequests(loaded?.requests ?? []);
@@ -126,6 +128,7 @@ export function useMyGroup() {
     waitingCount: loaded?.waitingCount ?? null,
     sending,
     cancelling,
+    cancelError,
     send,
     cancel,
     reload,
