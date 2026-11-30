@@ -1,7 +1,10 @@
+import { createAccountsRepo } from './accounts/accounts-repo.ts';
+import { getDummyHash } from './accounts/password.ts';
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { createPool } from './db.ts';
 import { loadLocalEnv } from './env.ts';
+import { createPgSessionStore } from './session/pg-session-store.ts';
 
 loadLocalEnv();
 
@@ -15,7 +18,12 @@ try {
 }
 
 const pool = createPool(config.databaseUrl);
-const app = buildApp({ db: pool, logger: true });
+const app = buildApp({
+  db: pool,
+  sessionStore: createPgSessionStore(pool),
+  accounts: createAccountsRepo(pool),
+  logger: true,
+});
 
 pool.on('error', (error) => {
   app.log.error({ code: (error as { code?: string }).code }, 'idle postgres client error');
@@ -42,6 +50,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 }
 
 try {
+  await getDummyHash();
   await app.listen({ port: config.port, host: '0.0.0.0' });
 } catch (error) {
   app.log.error({ err: error }, 'failed to start server');

@@ -7,6 +7,7 @@ import { buildApp } from '../src/app.ts';
 import { loadConfig, loadTestDatabaseUrl } from '../src/config.ts';
 import { checkDatabaseConnection } from '../src/db.ts';
 import { loadLocalEnv } from '../src/env.ts';
+import { stubAccountDeps } from './support/app-stubs.ts';
 
 test('loadConfig uses DATABASE_URL and defaults PORT to 3000', () => {
   const config = loadConfig({
@@ -170,6 +171,7 @@ test('checkDatabaseConnection runs SELECT 1 and returns boolean availability', a
 
 test('GET /health returns 200 when database responds and 503 when unreachable', async (t) => {
   const healthyApp = buildApp({
+    ...stubAccountDeps(),
     db: {
       async query() {
         return { rows: [{ '?column?': 1 }] };
@@ -183,6 +185,7 @@ test('GET /health returns 200 when database responds and 503 when unreachable', 
   assert.deepEqual(okRes.json(), { status: 'ok', database: 'ok' });
 
   const brokenApp = buildApp({
+    ...stubAccountDeps(),
     db: {
       async query() {
         throw new Error('db down');
