@@ -26,15 +26,18 @@ import { useNetworkStatus } from '@/hooks/use-network-status';
 import { useTheme } from '@/hooks/use-theme';
 import type { RoomProposal } from '@/services/room-proposals';
 import { useRoomProposals } from '@/state/room-proposals';
+import { useSession } from '@/state/session';
 
 /** Lecturer room change proposals screen (Figma "Prowadzący · Propozycje sal", SCRUM-68). */
 export default function LecturerProposalsScreen() {
   const theme = useTheme();
+  const { user } = useSession();
   const { isOffline } = useNetworkStatus();
-  const { items, status, busyIds, actionError, accept, reject, reload } = useRoomProposals();
+  const { items, status, busyIds, actionError, accept, reject, clearActionError, reload } = useRoomProposals();
   const [now] = useState(() => new Date());
 
   const { pending, decided } = splitProposalsByStatus(items);
+  const eyebrow = user?.name ? `${user.name} · decyzja należy do Ciebie` : 'Prowadzący · decyzja należy do Ciebie';
 
   const renderCard = (proposal: RoomProposal) => {
     const isPending = proposal.status === 'pending';
@@ -111,7 +114,7 @@ export default function LecturerProposalsScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <View style={styles.headerWrap}>
-        <ScreenHeader eyebrow="Prowadząca · decyzja należy do Ciebie" title="Propozycje sal" />
+        <ScreenHeader eyebrow={eyebrow} title="Propozycje sal" />
       </View>
 
       {status === 'loading' ? (
@@ -134,13 +137,13 @@ export default function LecturerProposalsScreen() {
               title="Jesteś offline"
               message="Aby przyjąć lub odrzucić propozycję sali, połącz się z internetem."
             />
-          ) : null}
-
-          {actionError ? (
+          ) : actionError ? (
             <ErrorState
               variant="banner"
               title="Nie udało się zapisać decyzji"
               description={actionError}
+              retryLabel="Zamknij"
+              onRetry={clearActionError}
             />
           ) : null}
 

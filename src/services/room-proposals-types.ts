@@ -81,6 +81,10 @@ export interface RoomProposalsService {
   listForLecturer(user: RoomProposalsUser): Promise<RoomProposalsListResult>;
   listForStarosta(user: RoomProposalsUser): Promise<RoomProposalsListResult>;
   create(user: RoomProposalsUser, input: CreateRoomProposalInput): Promise<RoomProposalCreateResult>;
+  /**
+   * Accepts a proposal. In the backend, this endpoint must atomically mark the proposal accepted
+   * and create the linked `change_notice` (`proposal_id`) + outbox rows in a single PostgreSQL transaction.
+   */
   accept(user: RoomProposalsUser, id: string): Promise<RoomProposalDecideResult>;
   reject(user: RoomProposalsUser, id: string): Promise<RoomProposalDecideResult>;
   decide(user: RoomProposalsUser, id: string, decision: RoomProposalDecision): Promise<RoomProposalDecideResult>;

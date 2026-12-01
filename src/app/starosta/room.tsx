@@ -9,6 +9,7 @@ import {
   Button,
   EmptyState,
   ErrorState,
+  LoadingState,
   OfflineBanner,
   SegmentedControl,
   SelectField,
@@ -43,7 +44,7 @@ export default function StarostaRoomProposalScreen() {
   const theme = useTheme();
   const { user } = useSession();
   const { isOffline } = useNetworkStatus();
-  const { items, create } = useRoomProposals();
+  const { items, status, create, reload } = useRoomProposals();
   const deanGroup = user?.groups?.deanGroup ?? 'GL1';
   const groupClasses = classesForStarostaGroup(deanGroup);
 
@@ -258,7 +259,16 @@ export default function StarostaRoomProposalScreen() {
           <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.textSecondary }]}>
             WCZEŚNIEJSZE PROPOZYCJE
           </Text>
-          {items.length === 0 ? (
+          {status === 'loading' ? (
+            <LoadingState variant="cards" label="Ładowanie wcześniejszych propozycji…" count={2} />
+          ) : status === 'error' ? (
+            <ErrorState
+              variant="banner"
+              title="Nie udało się pobrać historii propozycji"
+              description="Sprawdź połączenie z internetem i spróbuj ponownie."
+              onRetry={reload}
+            />
+          ) : items.length === 0 ? (
             <View style={[styles.emptyHistory, { backgroundColor: theme.surface, borderColor: theme.border }]}>
               <Text style={[styles.emptyHistoryText, { color: theme.textSecondary }]}>
                 Nie wysłano jeszcze propozycji zmiany sali dla grupy {deanGroup}.

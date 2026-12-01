@@ -53,8 +53,9 @@ export function RoomProposalsProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState<LoadedProposals | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [busyIds, setBusyIds] = useState<string[]>([]);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionErrorState, setActionErrorState] = useState<{ userId: string; message: string } | null>(null);
   const inFlightRef = useRef<Set<string>>(new Set());
+  const submittedNoticeIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!userId || !role) {
@@ -81,6 +82,8 @@ export function RoomProposalsProvider({ children }: { children: ReactNode }) {
   const current = loaded && userId && loaded.userId === userId ? loaded : null;
   const items = useMemo(() => current?.items ?? [], [current]);
   const status: RoomProposalsStatus = !userId ? 'ready' : !current ? 'loading' : current.failed ? 'error' : 'ready';
+  const actionError =
+    actionErrorState && userId && actionErrorState.userId === userId ? actionErrorState.message : null;
 
   const applyUpdatedItem = useCallback(
     (updated: RoomProposal) => {
@@ -106,18 +109,25 @@ export function RoomProposalsProvider({ children }: { children: ReactNode }) {
       if (!target) {
         return { ok: false, error: 'not-found' };
       }
+      if (target.status !== 'pending') {
+        return { ok: false, error: 'already-decided' };
+      }
 
       inFlightRef.current.add(id);
       setBusyIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-      setActionError(null);
+      setActionErrorState(null);
 
       try {
-        if (decision === 'accepted') {
+        if (decision === 'accepted' && !submittedNoticeIdsRef.current.has(id)) {
           const submitResult = await changeNoticesService.submit(proposalToSubmitChangeInput(target));
           if (!submitResult.ok) {
-            setActionError('Nie udało się zapisać zmiany sali w planie. Spróbuj ponownie.');
+            setActionErrorState({
+              userId,
+              message: 'Nie udało się zapisać zmiany sali w planie. Spróbuj ponownie.',
+            });
             return { ok: false, error: 'unavailable' };
           }
+          submittedNoticeIdsRef.current.add(id);
         }
 
         const actor = { id: userId, role, name: userName, groups: userGroups };
@@ -127,10 +137,14 @@ export function RoomProposalsProvider({ children }: { children: ReactNode }) {
             : await roomProposalsService.reject(actor, id);
 
         if (!result.ok) {
-          setActionError('Nie udało się zapisać decyzji. Spróbuj ponownie.');
+          setActionErrorState({
+            userId,
+            message: 'Nie udało się zapisać decyzji. Spróbuj ponownie.',
+          });
           return result;
         }
 
+        submittedNoticeIdsRef.current.delete(id);
         applyUpdatedItem(result.item);
 
         if (decision === 'accepted') {
@@ -142,7 +156,10 @@ export function RoomProposalsProvider({ children }: { children: ReactNode }) {
 
         return result;
       } catch {
-        setActionError('Nie udało się zapisać decyzji. Spróbuj ponownie.');
+        setActionErrorState({
+          userId,
+          message: 'Nie udało się zapisać decyzji. Spróbuj ponownie.',
+        });
         return { ok: false, error: 'unavailable' };
       } finally {
         inFlightRef.current.delete(id);
@@ -188,9 +205,9 @@ export function RoomProposalsProvider({ children }: { children: ReactNode }) {
       reject: (id) => decide(id, 'rejected'),
       decide,
       create,
-      clearActionError: () => setActionError(null),
+      clearActionError: () => setActionErrorState(null),
       reload: () => {
-        setActionError(null);
+        setActionErrorState(null);
         setLoaded(null);
         setAttempt((n) => n + 1);
       },
