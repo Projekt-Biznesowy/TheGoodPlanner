@@ -570,6 +570,32 @@ describe('createSessionLifecycle', () => {
     });
   });
 
+  test('manual signOut emits cleared snapshot and revokes token even when clearSession fails', async () => {
+    const h = createHarness({
+      clearSession: jest.fn(async () => {
+        throw new Error('SecureStore unavailable');
+      }),
+    });
+    await h.lifecycle.start();
+    await h.lifecycle.signInWithSession(makeSession({ token: 'tok-manual-fail' }));
+
+    await expect(h.lifecycle.signOut()).resolves.toBeUndefined();
+    await flushMicrotasks();
+
+    expect(h.clearSession).toHaveBeenCalledTimes(1);
+    expect(h.revokeSession).toHaveBeenCalledWith('tok-manual-fail');
+    expect(h.lifecycle.getSnapshot()).toEqual({
+      session: null,
+      isLoading: false,
+      sessionExpired: false,
+    });
+    expect(h.snapshots[h.snapshots.length - 1]).toEqual({
+      session: null,
+      isLoading: false,
+      sessionExpired: false,
+    });
+  });
+
   test('dispose ignores pending async completions after unmount', async () => {
     const load = deferred<AuthSession | null>();
     const h = createHarness({

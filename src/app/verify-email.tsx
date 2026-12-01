@@ -53,7 +53,6 @@ export default function VerifyEmailScreen() {
   const [submitted, setSubmitted] = useState(false);
   const [serverCodeError, setServerCodeError] = useState<string | null>(null);
   const [codeBlocked, setCodeBlocked] = useState(false);
-  const [resendCooldownError, setResendCooldownError] = useState<string | null>(null);
   const [resentNotice, setResentNotice] = useState(false);
   const [ttlMinutes, setTtlMinutes] = useState(() => Math.max(1, Math.round(initialTtlSeconds / 60)));
 
@@ -80,7 +79,7 @@ export default function VerifyEmailScreen() {
   };
 
   const submit = () => {
-    if (codeBlocked) {
+    if (codeBlocked || resendRequest.busy) {
       return;
     }
     setSubmitted(true);
@@ -115,10 +114,9 @@ export default function VerifyEmailScreen() {
   };
 
   const resend = () => {
-    if (countdown.isActive) {
+    if (countdown.isActive || verifyRequest.busy) {
       return;
     }
-    setResendCooldownError(null);
     setResentNotice(false);
     if (validateResetEmail(targetEmail)) {
       setSubmitted(true);
@@ -141,7 +139,6 @@ export default function VerifyEmailScreen() {
       }
       if (result.error === 'resend-cooldown') {
         countdown.start(result.retryAfterSeconds);
-        setResendCooldownError(resendCooldownMessage(result.retryAfterSeconds));
         return;
       }
       return false;
@@ -238,8 +235,6 @@ export default function VerifyEmailScreen() {
             <Text style={[styles.cooldownHint, { color: theme.textSecondary }]}>
               {resendCooldownMessage(countdown.secondsLeft)}
             </Text>
-          ) : resendCooldownError ? (
-            <Text style={[styles.cooldownHint, { color: theme.textSecondary }]}>{resendCooldownError}</Text>
           ) : null}
           {resendRequest.failed ? <FormError message={REQUEST_FAILED.resendCode} /> : null}
         </View>
@@ -251,7 +246,7 @@ export default function VerifyEmailScreen() {
           <Button
             label="Potwierdź kod"
             height={50}
-            disabled={codeBlocked}
+            disabled={codeBlocked || resendRequest.busy}
             loading={verifyRequest.busy}
             onPress={submit}
           />

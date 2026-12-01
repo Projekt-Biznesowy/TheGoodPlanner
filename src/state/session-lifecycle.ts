@@ -301,7 +301,11 @@ export function createSessionLifecycle(deps: SessionLifecycleDeps): SessionLifec
       pendingInitialValidation = false;
       session = null;
       sessionExpired = false;
-      await deps.clearSession();
+      try {
+        await deps.clearSession();
+      } catch {
+        // Clear in-memory auth state even if secure storage throws during sign-out.
+      }
       if (!disposed && generation === nextGen) {
         emit();
       }

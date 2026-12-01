@@ -60,7 +60,6 @@ export default function LoginScreen() {
   const [confirmSubmitted, setConfirmSubmitted] = useState(false);
   const [confirmServerCodeError, setConfirmServerCodeError] = useState<string | null>(null);
   const [resetCodeBlocked, setResetCodeBlocked] = useState(false);
-  const [resetCooldownError, setResetCooldownError] = useState<string | null>(null);
   const [resetResentNotice, setResetResentNotice] = useState(false);
 
   const resetCountdown = useCountdown();
@@ -144,7 +143,6 @@ export default function LoginScreen() {
         setConfirmSubmitted(false);
         setConfirmServerCodeError(null);
         setResetCodeBlocked(false);
-        setResetCooldownError(null);
         setResetResentNotice(false);
         resetCountdown.start(result.resendAfterSeconds);
         setView('reset-confirm');
@@ -159,10 +157,9 @@ export default function LoginScreen() {
   };
 
   const resendResetCode = () => {
-    if (resetCountdown.isActive || !sentTo) {
+    if (resetCountdown.isActive || confirmRequest.busy || !sentTo) {
       return;
     }
-    setResetCooldownError(null);
     setResetResentNotice(false);
     resendResetRequest.run(async () => {
       const result = await authService.resendCode({
@@ -181,7 +178,6 @@ export default function LoginScreen() {
       }
       if (result.error === 'resend-cooldown') {
         resetCountdown.start(result.retryAfterSeconds);
-        setResetCooldownError(resendCooldownMessage(result.retryAfterSeconds));
         return;
       }
       return false;
@@ -189,7 +185,7 @@ export default function LoginScreen() {
   };
 
   const submitResetConfirm = () => {
-    if (resetCodeBlocked) {
+    if (resetCodeBlocked || resendResetRequest.busy) {
       return;
     }
     setConfirmSubmitted(true);
@@ -514,8 +510,6 @@ export default function LoginScreen() {
               <Text style={[styles.cooldownHint, { color: theme.textSecondary }]}>
                 {resendCooldownMessage(resetCountdown.secondsLeft)}
               </Text>
-            ) : resetCooldownError ? (
-              <Text style={[styles.cooldownHint, { color: theme.textSecondary }]}>{resetCooldownError}</Text>
             ) : null}
             {resendResetRequest.failed ? <FormError message={REQUEST_FAILED.resendCode} /> : null}
           </View>
@@ -525,7 +519,7 @@ export default function LoginScreen() {
           <Button
             label="Ustaw nowe hasło"
             height={50}
-            disabled={resetCodeBlocked}
+            disabled={resetCodeBlocked || resendResetRequest.busy}
             loading={confirmRequest.busy}
             onPress={submitResetConfirm}
           />
