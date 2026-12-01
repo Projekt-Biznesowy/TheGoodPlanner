@@ -50,7 +50,6 @@ const otherProject: FieldClass = {
   deanGroups: ['GL3'],
 };
 
-/** Same values as `ClassKindLabels` in theme.ts, which Jest cannot load (it imports global.css). */
 const KIND_LABELS = { lecture: 'WYK', exercise: 'ĆW', lab: 'LAB', project: 'PROJ', language: 'LEK' } as const;
 
 const plan = () => buildFieldPlan(SCHEDULE_DAYS, [otherLab]);
