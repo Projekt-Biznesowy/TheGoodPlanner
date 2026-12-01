@@ -228,3 +228,15 @@ test('the CLI exits with code 1 and does not print the password when it is too s
   });
   assert.deepEqual(await counts(pool), { users: 0, assignments: 0 });
 });
+
+test('the CLI runs when invoked with a relative script path', async (t) => {
+  const { pool, databaseUrl } = await createMigratedTestDatabase(t);
+  const backendDir = fileURLToPath(new URL('..', import.meta.url));
+  const env = cliEnv(databaseUrl, { ADMIN_EMAIL: EMAIL, ADMIN_PASSWORD: PASSWORD });
+  const { stdout } = await run(process.execPath, ['--import', 'tsx', 'scripts/seed-admin.ts'], {
+    cwd: backendDir,
+    env,
+  });
+  assert.match(stdout, /admin ready/);
+  assert.deepEqual(await counts(pool), { users: 1, assignments: 1 });
+});

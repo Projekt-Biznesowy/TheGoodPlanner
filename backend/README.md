@@ -31,7 +31,13 @@ Run these commands from the repository root:
    docker compose -f backend/docker-compose.yml up -d --wait
    ```
 
-4. Start the backend server:
+4. Apply database migrations (and optionally seed dev/test demo accounts with `npm --prefix backend run db:seed` after setting `SEED_DEMO_PASSWORD`):
+
+   ```sh
+   npm --prefix backend run db:migrate
+   ```
+
+5. Start the backend server:
 
    ```sh
    npm --prefix backend run dev

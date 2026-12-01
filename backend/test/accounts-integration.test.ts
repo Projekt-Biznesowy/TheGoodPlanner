@@ -171,6 +171,11 @@ test('duplicate and uppercase e-mail inserts are rejected by postgres and sign-u
 
   const count = await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM public.app_user');
   assert.equal(count.rows[0]?.n, 4);
+
+  const accountsRepo = createAccountsRepo(pool);
+  const foundMixedCase = await accountsRepo.findByEmail(' Student.Demo@Student.PK.edu.pl ');
+  assert.equal(foundMixedCase?.email, 'student.demo@student.pk.edu.pl');
+  assert.equal(await accountsRepo.findByEmail('   '), undefined);
 });
 
 test('seeded demo accounts sign in with their expected roles and wrong passwords create no session', async (t) => {

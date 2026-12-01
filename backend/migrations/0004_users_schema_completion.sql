@@ -1,10 +1,10 @@
 -- Up Migration
 UPDATE app_user
-SET email = lower(email)
-WHERE email <> lower(email);
+SET email = lower(btrim(email))
+WHERE email <> lower(btrim(email));
 
 ALTER TABLE app_user
-  ADD CONSTRAINT app_user_email_lower_chk CHECK (email = lower(email));
+  ADD CONSTRAINT app_user_email_lower_chk CHECK (email = lower(email) AND email = btrim(email) AND email <> '');
 
 ALTER TABLE app_user
   RENAME COLUMN verified_at TO email_verified_at;

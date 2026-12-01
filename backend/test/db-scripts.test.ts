@@ -315,6 +315,33 @@ test('seedDatabase rolls back all writes when a statement fails mid-transaction'
   assert.deepEqual((await pool.query('SELECT id FROM public.role_assignment')).rows, []);
 });
 
+test('seedDatabase refuses an existing unverified demo account and rolls back all writes', async (t) => {
+  const { pool } = await createMigratedTestDatabase(t);
+  await pool.query(
+    "INSERT INTO public.app_user (email, password_hash, base_role) VALUES ('student.demo@student.pk.edu.pl', 'existing-hash', 'student')",
+  );
+
+  await assert.rejects(
+    () => seedDatabase(pool, { demoPassword: DEMO_PASSWORD, nodeEnv: 'test' }),
+    /exists but is unverified/,
+  );
+
+  const users = await pool.query<{
+    email: string;
+    password_hash: string;
+    email_verified_at: Date | null;
+  }>('SELECT email, password_hash, email_verified_at FROM public.app_user');
+  assert.deepEqual(users.rows, [
+    {
+      email: 'student.demo@student.pk.edu.pl',
+      password_hash: 'existing-hash',
+      email_verified_at: null,
+    },
+  ]);
+  assert.deepEqual((await pool.query('SELECT key FROM public.app_meta')).rows, []);
+  assert.deepEqual((await pool.query('SELECT id FROM public.role_assignment')).rows, []);
+});
+
 test('db:seed CLI reads SEED_DEMO_PASSWORD, is idempotent, and never prints the password', async (t) => {
   const { pool, databaseUrl } = await createMigratedTestDatabase(t);
   const env = cliEnv(databaseUrl, { SEED_DEMO_PASSWORD: DEMO_PASSWORD, NODE_ENV: 'test' });

@@ -47,12 +47,16 @@ test('migrations create all five accounts tables with the expected columns', asy
   ]);
 });
 
-test('a duplicate e-mail and an uppercase e-mail are rejected', async (t) => {
+test('a duplicate e-mail and an uppercase, untrimmed, or blank e-mail are rejected', async (t) => {
   const { pool } = await createMigratedTestDatabase(t);
   await pool.query(insertUser, ['jan@student.pk.edu.pl', 'h', 'student']);
   await rejects(pool, insertUser, ['jan@student.pk.edu.pl', 'h', 'student'], '23505');
   await rejects(pool, insertUser, ['Jan@student.pk.edu.pl', 'h', 'student'], '23514');
   await rejects(pool, insertUser, ['anna@STUDENT.pk.edu.pl', 'h', 'student'], '23514');
+  await rejects(pool, insertUser, ['  anna@student.pk.edu.pl', 'h', 'student'], '23514');
+  await rejects(pool, insertUser, ['anna@student.pk.edu.pl ', 'h', 'student'], '23514');
+  await rejects(pool, insertUser, ['', 'h', 'student'], '23514');
+  await rejects(pool, insertUser, ['   ', 'h', 'student'], '23514');
 });
 
 test('a base role other than student or lecturer is rejected', async (t) => {

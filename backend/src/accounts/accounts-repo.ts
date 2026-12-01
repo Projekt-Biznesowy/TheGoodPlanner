@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import type { BaseRole } from './email-domains.ts';
+import { normalizeEmail, type BaseRole } from './email-domains.ts';
 
 export type CreateAccountResult = { ok: true; id: string } | { ok: false; error: 'email-taken' };
 
@@ -56,11 +56,13 @@ function toPrincipal(row: AccountRow): PrincipalRecord {
 export function createAccountsRepo(pool: Pool): AccountsRepo {
   return {
     async findByEmail(email) {
+      const normalized = normalizeEmail(email);
+      if (!normalized) return undefined;
       const { rows } = await pool.query<AccountRow>(
         `${SELECT_ACCOUNT}
           WHERE lower(u.email) = $1
           GROUP BY u.id`,
-        [email],
+        [normalized],
       );
       const row = rows[0];
       if (!row) return undefined;

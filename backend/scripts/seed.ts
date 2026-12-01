@@ -126,13 +126,6 @@ export async function seedDatabase(
   try {
     await assertMigrationsExist(client);
 
-    const hashedAccounts = await Promise.all(
-      DEMO_ACCOUNTS.map(async (account) => ({
-        account,
-        passwordHash: await hashPassword(demoPassword),
-      })),
-    );
-
     await client.query('BEGIN');
     let metaInserted = 0;
     for (const [key, value] of metaEntries) {
@@ -156,31 +149,50 @@ export async function seedDatabase(
       domainRolesInserted += result.rowCount ?? 0;
     }
 
+    const existingUsers = await client.query<{
+      id: string;
+      email: string;
+      email_verified_at: Date | null;
+    }>(
+      'SELECT id, lower(email) AS email, email_verified_at FROM public.app_user WHERE lower(email) = ANY($1)',
+      [DEMO_ACCOUNTS.map((account) => account.email)],
+    );
+    const existingByEmail = new Map(existingUsers.rows.map((row) => [row.email, row]));
+
     let usersInserted = 0;
     let roleAssignmentsInserted = 0;
-    for (const { account, passwordHash } of hashedAccounts) {
-      const userInsert = await client.query<{ id: string }>(
-        `INSERT INTO public.app_user (email, password_hash, base_role, email_verified_at)
-         VALUES ($1, $2, $3, now())
-         ON CONFLICT ((lower(email))) DO NOTHING
-         RETURNING id`,
-        [account.email, passwordHash, account.baseRole],
-      );
-
+    for (const account of DEMO_ACCOUNTS) {
       let userId: string;
-      if (userInsert.rowCount === 1) {
-        usersInserted += 1;
-        userId = userInsert.rows[0]!.id;
-      } else {
-        const existing = await client.query<{ id: string; email_verified_at: Date | null }>(
-          'SELECT id, email_verified_at FROM public.app_user WHERE lower(email) = $1',
-          [account.email],
-        );
-        const row = existing.rows[0]!;
-        if (!row.email_verified_at) {
+      const existing = existingByEmail.get(account.email);
+      if (existing) {
+        if (!existing.email_verified_at) {
           throw new Error(`Demo account ${account.email} exists but is unverified`);
         }
-        userId = row.id;
+        userId = existing.id;
+      } else {
+        const passwordHash = await hashPassword(demoPassword);
+        const userInsert = await client.query<{ id: string }>(
+          `INSERT INTO public.app_user (email, password_hash, base_role, email_verified_at)
+           VALUES ($1, $2, $3, now())
+           ON CONFLICT ((lower(email))) DO NOTHING
+           RETURNING id`,
+          [account.email, passwordHash, account.baseRole],
+        );
+
+        if (userInsert.rowCount === 1) {
+          usersInserted += 1;
+          userId = userInsert.rows[0]!.id;
+        } else {
+          const raced = await client.query<{ id: string; email_verified_at: Date | null }>(
+            'SELECT id, email_verified_at FROM public.app_user WHERE lower(email) = $1',
+            [account.email],
+          );
+          const row = raced.rows[0]!;
+          if (!row.email_verified_at) {
+            throw new Error(`Demo account ${account.email} exists but is unverified`);
+          }
+          userId = row.id;
+        }
       }
 
       if (account.assignmentRole) {

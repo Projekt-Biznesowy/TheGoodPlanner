@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
 import { loadConfig } from '../src/config.ts';
@@ -80,7 +81,11 @@ export async function seedAdmin(pool: Pool, input: SeedAdminInput): Promise<Seed
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+function isExecutedDirectly(): boolean {
+  return Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+}
+
+if (isExecutedDirectly()) {
   loadLocalEnv();
   try {
     const pool = createPool(loadConfig().databaseUrl);
