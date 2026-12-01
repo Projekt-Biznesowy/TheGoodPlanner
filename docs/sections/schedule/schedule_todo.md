@@ -4,7 +4,7 @@ Epic: SCRUM-58 Role screens: every app screen working on mock data · Created 20
 Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes contract); Figma "Student · Moja grupa i zmiana grupy" and "Student · Przeglądarka planu"; `StudentGrupy.dc.html`, `StarostaGrupa.dc.html` and `StudentFiltry.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`); `docs/sections/schedule/architecture.md` (personalization never changes the official plan).
 
 ## Current state
-Ticket in progress: SCRUM-61 (all steps done, pull request pending; SCRUM-63 merged) · Branch: feat/SCRUM-61-week-ics-export · Next step: none in SCRUM-61; classes added in the plan browser still need to join the .ics file
+Ticket in progress: SCRUM-72 (all steps done, pull request pending; SCRUM-61, SCRUM-62 and SCRUM-63 merged) · Branch: feat/SCRUM-72-starosta-panel · Next step: none in SCRUM-72
 
 ## Steps
 
@@ -81,6 +81,24 @@ Ticket in progress: SCRUM-61 (all steps done, pull request pending; SCRUM-63 mer
   - Done when: the flows are checked in the browser in light and dark mode and the handoff entry is written.
   - Depends on: SCRUM-63.5
 
+### SCRUM-72 Starosta panel: group change requests and subgroup assignment
+- [x] SCRUM-72.1 Starosta panel labels and counts
+  - Files: `src/data/starosta-panel.ts`, `src/data/__tests__/starosta-panel.test.ts`
+  - Done when: tests cover the request time, the target occupancy and full groups, the reason, the decision labels and error messages, own requests, which requests are shown, the members of a subgroup and the move targets.
+  - Depends on: none
+- [x] SCRUM-72.2 Panel data and actions
+  - Files: `src/hooks/use-starosta-panel.ts`, `src/services/__tests__/group-changes-mock.test.ts`
+  - Done when: the hook loads requests, members and seats on focus and approves, rejects and moves with a double-tap lock; flow tests show a move freeing a seat for an approval.
+  - Depends on: SCRUM-72.1
+- [x] SCRUM-72.3 Starosta panel screen
+  - Files: `src/app/starosta/index.tsx`
+  - Done when: the screen matches StarostaGrupa.dc.html: header, tiles, requests with decisions, subgroup assignment with moves, loading and error states.
+  - Depends on: SCRUM-72.2
+- [x] SCRUM-72.4 Browser check and section docs
+  - Files: `docs/sections/schedule/schedule_todo.md`, `docs/sections/schedule/architecture.md`
+  - Done when: the flows are checked in the browser in light and dark mode and the handoff entry is written.
+  - Depends on: SCRUM-72.3
+
 ## Open questions
 - [ ] PDF export of the week ("Jako PDF (ten tydzień)"): waits for the team's decision D10; the sheet offers only .ics until then
 - [ ] A table for group change requests is missing from the ERD draft; proposed `prosba_zmiany_grupy` (team: SCRUM-47)
@@ -132,4 +150,14 @@ Ticket in progress: SCRUM-61 (all steps done, pull request pending; SCRUM-63 mer
   - The lecturer's own cards (TERAZ, Później) are still the static Monday demo; only the header and form dates follow the week. Inbox notifications keep their November dates (demo history).
   - Classes added in the plan browser show in every browsed week (`plan.tsx` merges them into the shown week); the .ics file does not have them yet.
 - Fragile / not covered: the TERAZ card depends on the device clock, so a demo outside class hours or on a day off shows no card; the change form marks days off but still allows them; the day view still shows classes on a day off until the day plan's "Dzień wolny" state.
+
+### 2026-12-01 · SCRUM-72.1–SCRUM-72.4
+- Done: the starosta panel replaces the PoC placeholder (`src/app/starosta/index.tsx`): header "Panel starosty · GL1" with the back arrow to the Grupa tab, tiles to the room proposal and message screens, "PROŚBY O ZMIANĘ GRUPY · N" with approve / reject and the decision status kept for the visit, "PRZYDZIAŁ DO PODGRUP LAB" with seats per subgroup and "Przenieś" to free subgroups; `useStarostaPanel` and pure helpers in `src/data/starosta-panel.ts`.
+- Next conversation needs to know:
+  - Subgroup tiles show seats taken from the service (e.g. "L3 · 16"), not the number of listed people as in the prototype; the list shows only the demo members.
+  - In the demo L3 is full, so Natalia's request (L2 → L3) needs a move out of L3 first; full targets are disabled in "Przenieś".
+  - The starosta's own request shows a note instead of buttons and is left out of N, as on the Grupa tab; nobody can decide it in the app yet.
+  - Decisions do not create notifications; the student sees the status and new groups on the Grupa tab.
+  - Request times ("dziś, 9:40", "wczoraj") are relative to the moment the panel loaded.
+- Fragile / not covered: only lab subgroups can be reassigned (as in the prototype); the mock keeps everything in memory, so a reload restores the demo data.
 
