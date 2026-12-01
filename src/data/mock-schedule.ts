@@ -34,6 +34,8 @@ export interface ScheduleClassItem {
   teamsUrl?: string;
   /** Week A / B classes; every week when missing. */
   recurrence?: ClassRecurrence;
+  /** Set on classes added from the plan browser, e.g. "GL2 · L5". */
+  groupLabel?: string;
 }
 
 export interface ScheduleDay {

@@ -89,5 +89,12 @@ jobs:
       - name: Run database migrations
         run: npm run db:migrate
 
+      - name: Smoke test database reset and seed
+        env:
+          SEED_DEMO_PASSWORD: ci-smoke-demo-password
+        run: |
+          npm run db:reset
+          npm run db:seed
+
       - name: Run backend tests
         run: npm test

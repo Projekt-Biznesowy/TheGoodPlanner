@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Principal } from '../auth/guard.ts';
-import { normalizeEmail, roleForEmail } from './email-domains.ts';
+import { normalizeEmail, parseEmail } from './email-domains.ts';
 import { effectiveRole } from './effective-role.ts';
 import { getDummyHash, hashPassword, verifyPassword as defaultVerifyPassword } from './password.ts';
 import { createAttemptLimiter } from './attempt-limiter.ts';
@@ -56,7 +56,9 @@ export function accountRoutes(
           .send({ error: 'too-many-attempts' });
       }
       try {
-        const account = roleForEmail(email) ? await accounts.findByEmail(email) : undefined;
+        const parsed = parseEmail(email);
+        const domainRole = parsed ? await accounts.findDomainRole(parsed.domain) : undefined;
+        const account = parsed && domainRole ? await accounts.findByEmail(parsed.email) : undefined;
         const storedHash = account ? account.passwordHash : await getDummyHash();
         const passwordOk = await verifyPassword({ storedHash, password: request.body.password });
         if (!account || !passwordOk) {
@@ -82,13 +84,14 @@ export function accountRoutes(
     '/auth/sign-up',
     { schema: signUpSchema, config: { access: 'public' } },
     async (request, reply) => {
-      const email = normalizeEmail(request.body.email);
-      const baseRole = roleForEmail(email);
+      const parsed = parseEmail(request.body.email);
+      if (!parsed) return reply.code(400).send({ error: 'invalid-input' });
+      const baseRole = await accounts.findDomainRole(parsed.domain);
       if (!baseRole) return reply.code(400).send({ error: 'invalid-input' });
       const passwordHash = await hashPassword(request.body.password);
-      const result = await accounts.createAccount({ email, passwordHash, baseRole });
+      const result = await accounts.createAccount({ email: parsed.email, passwordHash, baseRole });
       if (!result.ok) return reply.code(409).send({ error: result.error });
-      return reply.code(201).send({ id: result.id, email, role: baseRole, verified: false });
+      return reply.code(201).send({ id: result.id, email: parsed.email, role: baseRole, verified: false });
     },
   );
 

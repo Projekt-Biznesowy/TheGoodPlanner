@@ -1,10 +1,10 @@
 # schedule todo
 
 Epic: SCRUM-58 Role screens: every app screen working on mock data · Created 2026-11-30.
-Sources: SCRUM-62, SCRUM-72 (starosta panel, uses the contract built here); Figma "Student · Moja grupa i zmiana grupy"; `StudentGrupy.dc.html` and `StarostaGrupa.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`).
+Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes contract); Figma "Student · Moja grupa i zmiana grupy" and "Student · Przeglądarka planu"; `StudentGrupy.dc.html`, `StarostaGrupa.dc.html` and `StudentFiltry.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`); `docs/sections/schedule/architecture.md` (personalization never changes the official plan).
 
 ## Current state
-Ticket in progress: SCRUM-61 (all steps done, pull request pending) · Branch: feat/SCRUM-61-week-ics-export · Next step: none in SCRUM-61; the plan browser's added classes join the export and the browsed weeks once both pull requests are merged
+Ticket in progress: SCRUM-61 (all steps done, pull request pending; SCRUM-63 merged) · Branch: feat/SCRUM-61-week-ics-export · Next step: none in SCRUM-61; classes added in the plan browser still need to join the .ics file
 
 ## Steps
 
@@ -55,10 +55,36 @@ Ticket in progress: SCRUM-61 (all steps done, pull request pending) · Branch: f
   - Files: `src/data/change-form.ts`, `src/app/lecturer/change.tsx`, `src/data/mock-lecturer.ts`, `src/app/lecturer/(tabs)/index.tsx`
   - Done when: the change form offers the days of the live week ("Tylko 30.11") and the lecturer header names its Monday; a change shows in the student's current week.
   - Depends on: SCRUM-61.6
+### SCRUM-63 Plan browser with filters, add to plan and saved tabs
+- [x] SCRUM-63.1 Field-plan contract and filtering logic
+  - Files: `src/services/field-plan-types.ts`, `src/data/field-plan.ts`, `src/data/__tests__/field-plan.test.ts`, `src/data/mock-schedule.ts`
+  - Done when: tests cover building the field plan from the student's plan, each filter alone and combined, the filter options, the counter plurals, tab names, card lines and merging added classes into the plan days.
+  - Depends on: none
+- [x] SCRUM-63.2 Saved tabs storage and field plan mock
+  - Files: `src/data/plan-personalization.ts`, `src/data/mock-field-plan.ts`, `src/services/field-plan-mock.ts`, `src/services/field-plan.ts`, tests
+  - Done when: tests show broken or old saved data starting empty, data kept per user, adding and removing classes, saving a tab without duplicates and the mock returning copies.
+  - Depends on: SCRUM-63.1
+- [x] SCRUM-63.3 Personalization provider and field plan hook
+  - Files: `src/state/plan-personalization.tsx`, `src/hooks/use-field-plan.ts`, `src/app/_layout.tsx`, `src/components/settings-screen.tsx`, `src/components/ui/select-field.tsx`
+  - Done when: lint, tsc and all tests pass; deleting the account also clears the user's tabs and added classes.
+  - Depends on: SCRUM-63.2
+- [x] SCRUM-63.4 Plan browser screen
+  - Files: `src/app/student/browse.tsx`, `src/components/field-class-card.tsx`, `src/components/browse-automations.tsx`
+  - Done when: the screen matches the prototype: filters, counter, clear, results with "Dodaj" / "W planie", empty state, saving a tab and the switch.
+  - Depends on: SCRUM-63.3
+- [x] SCRUM-63.5 Saved tabs and added classes in the plan
+  - Files: `src/app/student/plan.tsx`
+  - Done when: saved tabs show matching classes of the whole field in the day view, added classes show in "Główny", and both survive a restart.
+  - Depends on: SCRUM-63.4
+- [x] SCRUM-63.6 Browser check and section docs
+  - Files: `docs/sections/schedule/schedule_todo.md`, `docs/sections/schedule/architecture.md`
+  - Done when: the flows are checked in the browser in light and dark mode and the handoff entry is written.
+  - Depends on: SCRUM-63.5
 
 ## Open questions
 - [ ] PDF export of the week ("Jako PDF (ten tydzień)"): waits for the team's decision D10; the sheet offers only .ics until then
 - [ ] A table for group change requests is missing from the ERD draft; proposed `prosba_zmiany_grupy` (team: SCRUM-47)
+- [ ] Where personalization lives long term: device only (now) or synced to the account (team, with the backend)
 
 ## Handoff log
 ### 2026-11-30 · SCRUM-62.1–SCRUM-62.4
@@ -76,11 +102,23 @@ Ticket in progress: SCRUM-61 (all steps done, pull request pending) · Branch: f
 - Next conversation needs to know: the same rule as send — reload only on success, so a network failure does not replace the action error with the full-screen "Nie udało się wczytać grup".
 - Fragile / not covered: `useMyGroup` itself has no component test; the cancel outcome (success vs thrown request) is covered by `cancelOutcome` in `group-changes.test.ts`.
 
+### 2026-11-30 · SCRUM-63.1–SCRUM-63.6
+- Done: the `field-plan` contract with a mock of other groups' classes (`src/services/field-plan*`, `src/data/mock-field-plan.ts`); filtering, options, labels and merging in `src/data/field-plan.ts`; saved tabs and added classes per user on the device (`src/data/plan-personalization.ts`, `PlanPersonalizationProvider`); `useFieldPlan`; the plan browser screen as in the prototype; saved tabs and added classes in the plan; overlapping classes side by side in the week grid (`src/data/week-lanes.ts`).
+- Next conversation needs to know:
+  - A saved tab is a search over the whole field (decision of 30.11), shown only in the day view; "Główny" and "Tylko laby" show the student's plan plus added classes.
+  - The student's own classes come from `ScheduleProvider` with fixed groups GL1 / L3 / C2; other groups come from the service. When the backend returns the whole field, `buildFieldPlan` drops duplicates by id.
+  - SCRUM-60 owns "+ Zakładka", the "Dostosuj swój plan" sheet and managing (removing, renaming) saved tabs; this ticket has no way to remove a tab, as in the prototype.
+  - "Dodawaj nowe zajęcia z filtra" is stored with the tab but has no effect until the backend sends new classes of the field.
+  - Deleting the account clears the user's tabs and added classes.
+  - Data is stored per `user.id|email` (the auth mock reuses `u-5`, `u-6`… after a reload) and keeps copies of added classes, so the plan shows them without the network; fresh field-plan data replaces the copies once loaded.
+  - `tabLabel` and `saveTab` take the type labels / tab name from the caller, because `theme.ts` imports `global.css`, which Jest cannot load.
+- Fragile / not covered: the mock field plan has only 3 classes of other groups; the plan browser starts with "dr Anna Nowak" picked, as the prototype does; personalization is device-only (open question above); everything sits in one secure-store / localStorage value, so it should stay small (the installed expo-secure-store has no size limit, older ones warned above 2 KB); a write that happens before the saved data has loaded would replace the other users' data (not reachable today); the provider and screens have no render tests (the repo has no render test setup).
+
 ### 2026-12-01 · SCRUM-61.1–SCRUM-61.4
 - Done: the demo semester calendar (`src/data/mock-semester.ts`: 1.10.2026–31.01.2027, week A from 9.11, days off 11.11 and 23.12–6.01) with date helpers (`src/data/semester.ts`); plan dates and `recurrence` (`weekly` / `weekA` / `weekB`) in `mock-schedule.ts`; `buildPlanIcs` (`src/data/ics-export.ts`): one event per class meeting of the semester in Europe/Warsaw, without days off and cancelled meetings; `sharePlanFile` (`src/services/plan-export*`: share sheet on the phone via `expo-sharing`, download on the web); the export sheet with only the .ics option and an error message; the vertical holiday column in the week grid.
 - Next conversation needs to know:
   - The shown (live) week comes from the live plan with lecturers' changes; every other week repeats `SCHEDULE_DAYS`, whose built-in demo changes count as the series values. A move or extra class on a day off is dropped. Since SCRUM-61.5–61.7 the live week is the current calendar week (see the entry below).
-  - Classes added in the plan browser (PR #17) are not exported yet: once both pull requests are merged, pass them to `buildPlanIcs` (they meet every week).
+  - Classes added in the plan browser are not exported yet: pass them to `buildPlanIcs` (they meet every week).
   - The lecturer settings variant opens the same sheet; a lecturer export needs the lecturer's plan data, which the mock does not have yet.
   - PDF waits for the team's decision D10; the day view still shows classes on 11.11 until the "Dzień wolny" state of the day plan.
 - Fragile / not covered: the semester dates and days off are demo data (the data model has no calendar table); the share sheet on a phone was not tried in Expo Go in this session, only the web download (the file content is covered by tests).
@@ -92,6 +130,6 @@ Ticket in progress: SCRUM-61 (all steps done, pull request pending) · Branch: f
   - A tab left visible over midnight does not move until it is hidden and shown again.
   - Day ids (`mon-9` …) stay as keys in every week; only `date`, `dayNumber` and `fullDateLabel` move.
   - The lecturer's own cards (TERAZ, Później) are still the static Monday demo; only the header and form dates follow the week. Inbox notifications keep their November dates (demo history).
-  - Classes added in the plan browser (PR #17) join the browsed weeks and the export once both pull requests are merged.
+  - Classes added in the plan browser show in every browsed week (`plan.tsx` merges them into the shown week); the .ics file does not have them yet.
 - Fragile / not covered: the TERAZ card depends on the device clock, so a demo outside class hours or on a day off shows no card; the change form marks days off but still allows them; the day view still shows classes on a day off until the day plan's "Dzień wolny" state.
 

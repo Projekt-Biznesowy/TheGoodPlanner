@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import type { BaseRole } from './email-domains.ts';
+import { normalizeEmail, type BaseRole } from './email-domains.ts';
 
 export type CreateAccountResult = { ok: true; id: string } | { ok: false; error: 'email-taken' };
 
@@ -18,6 +18,7 @@ export interface AccountRecord extends PrincipalRecord {
 export interface AccountsRepo {
   findByEmail(email: string): Promise<AccountRecord | undefined>;
   findPrincipalById(id: string): Promise<PrincipalRecord | undefined>;
+  findDomainRole(domain: string): Promise<BaseRole | undefined>;
   createAccount(input: {
     email: string;
     passwordHash: string;
@@ -33,11 +34,11 @@ interface AccountRow {
   email: string;
   password_hash: string;
   base_role: BaseRole;
-  verified_at: Date | null;
+  email_verified_at: Date | null;
   assignment_roles: string[];
 }
 
-const SELECT_ACCOUNT = `SELECT u.id, u.email, u.password_hash, u.base_role, u.verified_at,
+const SELECT_ACCOUNT = `SELECT u.id, u.email, u.password_hash, u.base_role, u.email_verified_at,
                 COALESCE(array_agg(a.role) FILTER (WHERE a.id IS NOT NULL), '{}') AS assignment_roles
            FROM app_user u
            LEFT JOIN role_assignment a ON a.user_id = u.id AND a.active`;
@@ -47,7 +48,7 @@ function toPrincipal(row: AccountRow): PrincipalRecord {
     id: row.id,
     email: row.email,
     baseRole: row.base_role,
-    verifiedAt: row.verified_at,
+    verifiedAt: row.email_verified_at,
     assignmentRoles: row.assignment_roles,
   };
 }
@@ -55,11 +56,13 @@ function toPrincipal(row: AccountRow): PrincipalRecord {
 export function createAccountsRepo(pool: Pool): AccountsRepo {
   return {
     async findByEmail(email) {
+      const normalized = normalizeEmail(email);
+      if (!normalized) return undefined;
       const { rows } = await pool.query<AccountRow>(
         `${SELECT_ACCOUNT}
           WHERE lower(u.email) = $1
           GROUP BY u.id`,
-        [email],
+        [normalized],
       );
       const row = rows[0];
       if (!row) return undefined;
@@ -75,6 +78,15 @@ export function createAccountsRepo(pool: Pool): AccountsRepo {
       );
       const row = rows[0];
       return row ? toPrincipal(row) : undefined;
+    },
+    async findDomainRole(domain) {
+      const normalized = domain.trim().toLowerCase();
+      if (!normalized) return undefined;
+      const { rows } = await pool.query<{ role: BaseRole }>(
+        'SELECT role FROM email_domain_role WHERE domain = $1',
+        [normalized],
+      );
+      return rows[0]?.role;
     },
     async createAccount({ email, passwordHash, baseRole }) {
       try {

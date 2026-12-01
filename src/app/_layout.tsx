@@ -14,6 +14,7 @@ import { useEffect } from 'react';
 import { Colors } from '@/constants/theme';
 import { redirectTargetFor, routeAccessFor } from '@/state/home-route';
 import { NotificationsProvider } from '@/state/notifications';
+import { PlanPersonalizationProvider } from '@/state/plan-personalization';
 import { PreferencesProvider } from '@/state/preferences';
 import { RoomProposalsProvider } from '@/state/room-proposals';
 import { ScheduleProvider } from '@/state/schedule-store';
@@ -105,7 +106,9 @@ export default function RootLayout() {
           <PreferencesProvider>
             <NotificationsProvider>
               <RoomProposalsProvider>
-                <RootNavigator fontsReady={fontsReady} />
+                <PlanPersonalizationProvider>
+                  <RootNavigator fontsReady={fontsReady} />
+                </PlanPersonalizationProvider>
               </RoomProposalsProvider>
             </NotificationsProvider>
           </PreferencesProvider>

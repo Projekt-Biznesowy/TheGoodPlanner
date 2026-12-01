@@ -20,7 +20,7 @@ async function setup(t: CleanupContext) {
   const createUser = async (email: string) => {
     const created = await app.inject({ method: 'POST', url: '/auth/sign-up', payload: { email, password: PASSWORD } });
     const id: string = created.json().id;
-    await pool.query('UPDATE app_user SET verified_at = now() WHERE id = $1', [id]);
+    await pool.query('UPDATE app_user SET email_verified_at = now() WHERE id = $1', [id]);
     return id;
   };
   const signIn = async (email: string): Promise<string> => {

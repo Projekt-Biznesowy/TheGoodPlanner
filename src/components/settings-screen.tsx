@@ -11,6 +11,7 @@ import { initialsOf, profileDescription, type SettingsVariant, showsReminderLead
 import { useRequest } from '@/hooks/use-request';
 import { useTheme } from '@/hooks/use-theme';
 import { accountService } from '@/services/account';
+import { usePlanPersonalization } from '@/state/plan-personalization';
 import { usePreferences } from '@/state/preferences';
 import { useSession } from '@/state/session';
 import { type ThemePreference, useThemePreference } from '@/state/theme-preference';
@@ -42,6 +43,7 @@ export function SettingsScreen({ variant }: { variant: SettingsVariant }) {
   const { user, signOut } = useSession();
   const { preference, setPreference } = useThemePreference();
   const { preferences, setNotification, setReminderLead, resetPreferences } = usePreferences();
+  const { clearForCurrentUser } = usePlanPersonalization();
   const [exportOpen, setExportOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const deletion = useRequest();
@@ -59,6 +61,7 @@ export function SettingsScreen({ variant }: { variant: SettingsVariant }) {
         return false;
       }
       await resetPreferences();
+      await clearForCurrentUser();
       setConfirmOpen(false);
       await signOut();
     });

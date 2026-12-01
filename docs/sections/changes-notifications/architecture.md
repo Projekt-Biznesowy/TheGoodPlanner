@@ -10,13 +10,19 @@ When a lecturer changes a class, every affected user's plan updates and they are
   - Contract: `src/services/change-notices-types.ts`, single entry point `src/services/change-notices.ts`, configurable mock `src/services/change-notices-mock.ts` (`createChangeNoticesMock` supports `delayMs`, `shouldFail`, `failNext`, `error` and succeeds by default for demos). Payload fields and error codes (`'unavailable' | 'not-allowed' | 'invalid-input'`) are provisional until aligned with the Phase 0 API contract (SCRUM-47).
   - Logic: `src/data/change-form.ts` holds the four change kinds (`ChangeKind` = `room`, `time`, `cancellation`, `extra`), two scopes (`occurrence`, `series`), `toNotice` (updates the in-memory student plan only on `{ ok: true }`), `toSubmitInput`, Polish offline/error copy (`CHANGE_FORM_COPY`, `sendErrorMessage`), and `resolveChangeFormState` (offline takes precedence over send error and saving).
   - Offline and send-error states: `useNetworkStatus()` shows `OfflineBanner` (`"Jesteś offline"`) and disables the footer `Button` with `"Wyślesz po połączeniu z internetem"` while preserving form content; a failed submit keeps all form fields filled, skips `applyChange`, scrolls to the top, and shows `ErrorState` (`variant="banner"`, `"Nie udało się zapisać zmiany"`, `"Spróbuj ponownie"`, `retrying={saving}`) whose retry action resends without retyping.
-- Notification inbox (SCRUM-64) on the mock:
-  - Contract: `src/services/notifications-types.ts`, entry point `notifications.ts`, mock `notifications-mock.ts` with the prototype entries per role; read state is kept per user in memory.
-  - Logic: filters, unread count, labels and time labels live in `src/data/notifications.ts`.
-  - State: `NotificationsProvider` (`src/state/notifications.tsx`) in the root layout feeds the screens and the tab badge.
-  - Screen: `src/components/notification-inbox.tsx` is shared by every role; role variants pass filters, a banner and a footer note. The student screen uses it, and the lecturer screen (SCRUM-70) adds its variant.
-- Account settings (SCRUM-65): `src/components/settings-screen.tsx` is shared by every role, with the role variants in `src/data/settings.ts`; the notification switches and the reminder lead time live in `PreferencesProvider` (`src/state/preferences.tsx`) and are kept on the device through `src/services/preferences-storage*`. The reminders (C5) read the lead time from there.
-- Placeholder screens for room proposals, group message and the lecturer's notifications.
+- Notification inbox (SCRUM-64, SCRUM-70) on the mock:
+  - Contract: `src/services/notifications-types.ts`, entry point `notifications.ts`, mock `notifications-mock.ts` with the prototype entries per role and an in-memory delivery bridge (`deliver` / `deliverMockNotification`) for sent group messages; read state is kept per user in memory.
+  - Logic: filters (`STUDENT_FILTERS`, `LECTURER_FILTERS`), unread count, labels, `waitingProposalsBannerTitle`, `LECTURER_FOOTER_NOTE`, and time labels live in `src/data/notifications.ts`.
+  - State: `NotificationsProvider` (`src/state/notifications.tsx`) in the root layout feeds the screens and the tab/bell badges.
+  - Screen: `src/components/notification-inbox.tsx` is shared by every role; role variants pass filters, a banner and a footer note (with optional `hideTitle` under a `BackHeader`). Both `src/app/student/notifications.tsx` and `src/app/lecturer/notifications.tsx` (with the waiting room-proposals banner linking to `/lecturer/proposals`) use it.
+- Account settings (SCRUM-65, SCRUM-71): `src/components/settings-screen.tsx` is shared by every role, with the role variants (`STUDENT_SETTINGS`, `LECTURER_SETTINGS`, `ADMIN_SETTINGS`) and profile formatting in `src/data/settings.ts`; the notification switches and the reminder lead time live in `PreferencesProvider` (`src/state/preferences.tsx`) and are kept on the device through `src/services/preferences-storage*`. Both `src/app/student/settings.tsx` and `src/app/lecturer/(tabs)/settings.tsx` render `SettingsScreen`.
+- Room change proposals (SCRUM-66, SCRUM-68, SCRUM-73):
+  - Contract: `src/services/room-proposals-types.ts`, entry point `src/services/room-proposals.ts`, shared in-memory mock `src/services/room-proposals-mock.ts` (`list`, `listForLecturer`, `listForStarosta`, `create`, `accept`, `reject`, `decide`) so lecturer decisions are visible to the starosta and starosta proposals appear for the lecturer.
+  - Logic: `src/data/room-proposals.ts` provides status labels/tones (`proposalStatusMeta`), room transition formatting (`formatRoomTransition`), `splitProposalsByStatus`, and converters `proposalToSubmitChangeInput` / `proposalToChangeNotice`; `src/data/starosta-room-form.ts` scopes selectable classes strictly to the starosta's own dean group and resolves offline/error states.
+  - State & screens: `RoomProposalsProvider` (`src/state/room-proposals.tsx`) wires `accept(id)` through `changeNoticesService.submit(...)` and `ScheduleProvider.applyChange(...)` (with client-side retry idempotency in the mock; the real backend `accept` endpoint must atomically mark the proposal accepted, create the `change_notice`, and insert outbox rows in one PostgreSQL transaction), while `reject(id)` leaves the plan untouched. `src/app/lecturer/(tabs)/proposals.tsx` renders pending and decided proposal cards plus `LoadingState` / `ErrorState` / `EmptyState` / `OfflineBanner` and drives the `Propozycje` tab badge; `src/app/starosta/room.tsx` provides the starosta submission form and `"Wcześniejsze propozycje"` history with loading/error states.
+- Group messages (SCRUM-69, SCRUM-74):
+  - Contract: `src/services/group-messages-types.ts`, entry point `src/services/group-messages.ts`, mock `src/services/group-messages-mock.ts` (`listRecipients`, `send`, configurable failure simulation) delivering `KOMUNIKAT` (`kind: 'message'`) notifications to matching students' mock inboxes in `notifications-mock.ts`.
+  - Logic & shared UI: `src/data/group-message-form.ts` computes deduplicated recipient counts (`countSelectedPeople`), empty/offline/error states (`resolveGroupMessageFormState`), and sender identity labels; `src/components/group-message-form.tsx` is shared by `src/app/lecturer/(tabs)/message.tsx` (lecturer class groups + link to `"Zgłoś zmianę"`) and `src/app/starosta/message.tsx` (starosta's own dean group and subgroups).
 - No backend, no push, no reminders.
 
 ## Target
@@ -40,7 +46,7 @@ starosta proposes room ──► lecturer accepts ──► becomes a notice (sa
 - `zmiana`: type (`ODWOLANIE`, `ZMIANA_SALI`, `ZMIANA_TERMINU`, `ZAJECIA_DODATKOWE`), scope (`TERMIN`, `SERIA`), author and author role, new room or date, comment, status (`AKTYWNA`, `NADPISANA`, `WYCOFANA`).
 - `powiadomienie`: one recipient, read time. Confirmations and reminder counts in the ERD are out of MVP.
 - `subskrypcja_push`: the ERD stores Web Push keys; with Expo Notifications it becomes the Expo push token per device. Adjust in the Phase 0 contract.
-- Room proposals are not in the ERD yet; they are added in the Phase 0 data model.
+- Room proposals are modelled in `room_proposal` (`docs/database/schema-erd.dbml`, SCRUM-47).
 
 ## Local reminders (C5)
 
@@ -51,4 +57,4 @@ starosta proposes room ──► lecturer accepts ──► becomes a notice (sa
 ## Open questions
 
 - iOS push requires the Apple Developer Program (untested); decide whether the demo uses Android only.
-- Group messages (`komunikat`, POW-06 on Confluence) are not in the ROADMAP; confirm whether they are in the MVP before planning them.
+- Group messages (`komunikat`, POW-06 on Confluence) are not in the ROADMAP; confirm whether they are in the MVP before backend work starts.
