@@ -32,7 +32,7 @@ export const MOCK_ACCOUNTS: MockAccount[] = [
     name: 'Administrator planu',
     email: 'admin.planu@pk.edu.pl',
     password: 'demo-admin-1',
-    field: null,
+    field: 'Informatyka',
     groups: null,
   },
   {
