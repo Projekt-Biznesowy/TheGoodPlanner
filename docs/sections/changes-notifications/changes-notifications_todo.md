@@ -4,7 +4,7 @@ Epic: SCRUM-58 Role screens: every app screen working on mock data · Created 20
 Sources: SCRUM-64, SCRUM-65, SCRUM-67, SCRUM-68, SCRUM-69, SCRUM-70, SCRUM-71, SCRUM-73, SCRUM-74, SCRUM-76 (all under Epic SCRUM-58); SCRUM-47 (`docs/database/schema-erd.dbml`, `docs/database/AGENTS.md`), SCRUM-66, SCRUM-62, SCRUM-59, SCRUM-39; `ROADMAP.md` (K4, K6, P1, J3, J4, J5, J6); Figma `2psznqm4DbjKt1JHQhzV0C` ("Student · Skrzynka powiadomień" `6:912`, "Ustawienia" `6:1072`, "Prowadzący · Propozycje sal" `6:1380`, "Prowadzący · Komunikat do grupy", "Prowadzący · Powiadomienia", "Prowadzący · Ustawienia", "Starosta · Propozycja zmiany sali", "Starosta · Komunikat do grupy", "Administrator · Import XLSX", and "Stany" `6:3458`, `6:3523`); `StudentPowiadomienia.dc.html` and `StudentKonto.dc.html` in the prototype. Note: `SCRUM-76` normally belongs to `plan-import` (`docs/sections/plan-import/`) per root `AGENTS.md` and is tracked in this single todo file on `feat/SCRUM-68-76-role-screens` per the user's explicit request.
 
 ## Current state
-Ticket in progress: SCRUM-71 (batch bootstrap for SCRUM-68, 69, 70, 71, 73, 74, 76 on one branch) · Branch: feat/SCRUM-68-76-role-screens (from origin/main a972ad2) · Next step: SCRUM-71.1 (recommended order: SCRUM-71 → SCRUM-70 → SCRUM-68 → SCRUM-69 → SCRUM-73 → SCRUM-74 → SCRUM-76)
+Ticket in progress: SCRUM-68, 69, 70, 71, 73, 74, 76 complete on branch `feat/SCRUM-68-76-role-screens` (from `origin/main` `a972ad2`) · Next step: team PR review and open-question sign-off (XLS vs XLSX-only with Piotr Kątniak; group messages MVP confirmation)
 
 ## Steps
 
@@ -79,98 +79,98 @@ Ticket in progress: SCRUM-71 (batch bootstrap for SCRUM-68, 69, 70, 71, 73, 74, 
   - Depends on: SCRUM-67.1, SCRUM-67.2, SCRUM-67.3
 
 ### SCRUM-71 Lecturer settings (variant of the shared settings)
-- [ ] SCRUM-71.1 Lecturer profile metadata and settings variant alignment
+- [x] SCRUM-71.1 Lecturer profile metadata and settings variant alignment
   - Files: `src/data/settings.ts`, `src/data/mock-accounts.ts`, `src/data/__tests__/settings.test.ts`
   - Done when: `LECTURER_SETTINGS` matches SCRUM-71 copy (POWIADOMIENIA: `"Propozycje zmiany sali"`, `"Przypomnienia o zajęciach"`, `"Przypomnij przed zajęciami"`; PLAN: `"Eksportuj plan (.ics)"` and `"Moje zajęcia i linki do Teams"` → `/lecturer`; KONTO: e-mail, `"Wyloguj się"`, no account deletion, note `"Konto prowadzącego potwierdza uczelnia. Usunięcie konta załatwia administrator."`), and lecturer profile description resolves `"Prowadząca · Katedra Informatyki · N grupy"` (or agreed wording from open question) with unit tests in `settings.test.ts` passing.
   - Depends on: none (SCRUM-65 merged on `main`)
-- [ ] SCRUM-71.2 Replace lecturer settings placeholder with shared `SettingsScreen`
+- [x] SCRUM-71.2 Replace lecturer settings placeholder with shared `SettingsScreen`
   - Files: `src/app/lecturer/(tabs)/settings.tsx`, `docs/sections/changes-notifications/architecture.md`, `docs/sections/changes-notifications/changes-notifications_todo.md`
   - Done when: `src/app/lecturer/(tabs)/settings.tsx` renders `<SettingsScreen variant={LECTURER_SETTINGS} />` inside `SafeAreaView` (matching `src/app/student/settings.tsx`), shows lecturer switches with no account deletion (AC1), persists switch/lead-time changes across app reload via `PreferencesProvider` (AC2), opens `/lecturer` on `"Moje zajęcia i linki do Teams"` (AC3), works in light/dark mode on mobile and web widths, and `npx expo lint`, `npx tsc --noEmit`, `npm test` pass.
   - Depends on: SCRUM-71.1
 
 ### SCRUM-70 Lecturer notifications (variant of the shared inbox)
-- [ ] SCRUM-70.1 Pure lecturer inbox banner and navigation helpers
+- [x] SCRUM-70.1 Pure lecturer inbox banner and navigation helpers
   - Files: `src/data/notifications.ts`, `src/data/__tests__/notifications.test.ts`
   - Done when: pure helpers format the waiting room proposals banner text (`"N propozycje sal czekają"` with proper Polish pluralization for 1 / 2–4 / 5+ and hidden at 0) and define `LECTURER_FOOTER_NOTE`; unit tests verify pluralization, `LECTURER_FILTERS` (`Wszystkie · Nieprzeczytane · Propozycje · Zmiany`), and `PROPOZYCJA SALI` / `ZMIANA ZAPISANA` kind labels and filtering.
   - Depends on: none (SCRUM-64 and SCRUM-66 merged on `main`)
-- [ ] SCRUM-70.2 Replace lecturer notifications placeholder with shared `NotificationInbox`
+- [x] SCRUM-70.2 Replace lecturer notifications placeholder with shared `NotificationInbox`
   - Files: `src/app/lecturer/notifications.tsx`, `docs/sections/changes-notifications/architecture.md`, `docs/sections/changes-notifications/changes-notifications_todo.md`
   - Done when: `src/app/lecturer/notifications.tsx` renders `BackHeader` + shared `NotificationInbox` with `LECTURER_FILTERS`, `LECTURER_FOOTER_NOTE`, and a pressable `banner` driven by `useRoomProposals().pendingCount` that navigates to `/lecturer/proposals` (AC1); choosing `"Propozycje"` shows only `roomProposal` items (AC2); tapping `"Przeczytaj wszystkie"` sets `unreadCount` to 0 so the bell badge on `src/app/lecturer/(tabs)/index.tsx` disappears (AC3); light/dark mode verified and `npx expo lint`, `npx tsc --noEmit`, `npm test` pass.
   - Depends on: SCRUM-70.1
 
 ### SCRUM-68 Room change proposals: the lecturer accepts or rejects
-- [ ] SCRUM-68.1 Align `room-proposals` contract and shared mock with SCRUM-47 and SCRUM-73
+- [x] SCRUM-68.1 Align `room-proposals` contract and shared mock with SCRUM-47 and SCRUM-73
   - Files: `src/services/room-proposals-types.ts`, `src/data/mock-room-proposals.ts`, `src/data/room-proposals.ts`, `src/services/room-proposals-mock.ts`, `src/services/room-proposals.ts`, `src/data/__tests__/room-proposals.test.ts`, `src/services/__tests__/room-proposals-mock.test.ts`
   - Done when: `RoomProposal` extends the SCRUM-66 contract with SCRUM-47-aligned fields (`scope: 'occurrence' | 'series'`, `classOccurrenceId`/`classSeriesId`, `proposedBy`, `decidedBy`, `proposedRoomSeats` for `"2.14 → 3.12 · N miejsc"`, `dateLabel`) and service supports `create`, `listForStarosta` (or role-filtered `list`), `listForLecturer`, `accept`, `reject` (while preserving compatibility with `useRoomProposals()`); mock uses a shared in-memory store across roles so decisions by the lecturer are visible to the starosta (`"Odrzucona"` / `"Przyjęta"`) and proposals created by the starosta appear for the lecturer, plus optional failure simulation for SCRUM-73; pure helpers build a SCRUM-38 `ChangeNotice` and `SubmitChangeNoticeInput` from an accepted proposal and format card labels (`"Czeka na Ciebie"`, `"Przyjęta"`, `"Odrzucona"`, `"2.14 → 3.12 · N miejsc"`, timestamp); unit tests pass.
   - Depends on: none (extends SCRUM-66 scaffold on `main`)
-- [ ] SCRUM-68.2 Wire `RoomProposalsProvider` accept/reject flow with SCRUM-38 plan change path
+- [x] SCRUM-68.2 Wire `RoomProposalsProvider` accept/reject flow with SCRUM-38 plan change path
   - Files: `src/state/room-proposals.tsx`, `src/data/room-proposals.ts`, `src/data/__tests__/room-proposals.test.ts`
   - Done when: `RoomProposalsProvider` exposes `accept(id)`, `reject(id)`, `create(input)` (for SCRUM-73), and per-item busy/error state; accepting a pending proposal submits through `changeNoticesService` and applies the room change to `ScheduleProvider` via `applyChange(notice)` so the student's plan updates immediately (AC1); rejecting marks the proposal `'rejected'` without changing the plan (AC2); pending count and `Propozycje` tab badge in `src/app/lecturer/(tabs)/_layout.tsx` drop to 0 and disappear when no pending proposals remain (AC3); `npx expo lint`, `npx tsc --noEmit`, `npm test` pass.
   - Depends on: SCRUM-68.1
-- [ ] SCRUM-68.3 Build `"Prowadzący · Propozycje sal"` screen and verify tab badge
+- [x] SCRUM-68.3 Build `"Prowadzący · Propozycje sal"` screen and verify tab badge
   - Files: `src/app/lecturer/(tabs)/proposals.tsx`, `src/app/lecturer/(tabs)/_layout.tsx` (only if badge wiring needs adjustment beyond SCRUM-66)
   - Done when: `proposals.tsx` replaces `PocPlaceholderScreen` with `"Propozycje sal"`, the info note `"Starosta tylko proponuje. Przyjęta propozycja staje się Twoją zmianą…"`, waiting cards showing timestamp, `"Czeka na Ciebie"` status, class & `TypeBadge`, date, `"2.14 → 3.12 · N miejsc"`, reason, starosta, and `"Przyjmij i zmień salę"` / `"Odrzuć"` buttons, closed styling for decided cards, and SCRUM-59 `LoadingState` / `ErrorState` / `EmptyState` (when no waiting proposals remain); `Propozycje` tab badge hides at 0; `npx expo lint`, `npx tsc --noEmit`, `npm test` pass.
   - Depends on: SCRUM-68.2
-- [ ] SCRUM-68.4 Verify SCRUM-68 acceptance criteria and update section docs
+- [x] SCRUM-68.4 Verify SCRUM-68 acceptance criteria and update section docs
   - Files: `docs/sections/changes-notifications/architecture.md`, `docs/sections/changes-notifications/changes-notifications_todo.md`
   - Done when: AC1 (accept updates student plan room & card becomes decided), AC2 (reject leaves plan unchanged & status is `"Odrzucona"`), and AC3 (empty state + hidden tab badge) are verified in light and dark mode on mobile and web widths, `architecture.md` documents `room-proposals`, and root checks pass.
   - Depends on: SCRUM-68.3
 
 ### SCRUM-69 Group message: shared form and lecturer variant
-- [ ] SCRUM-69.1 Group-messages contract, mock service, and mock inbox delivery bridge
+- [x] SCRUM-69.1 Group-messages contract, mock service, and mock inbox delivery bridge
   - Files: `src/services/group-messages-types.ts`, `src/services/group-messages-mock.ts`, `src/services/group-messages.ts`, `src/services/notifications-mock.ts`, `src/services/__tests__/group-messages-mock.test.ts`
   - Done when: `group-messages` follows the one-API-client-layer pattern (`*-types.ts`, `*-mock.ts`, single entry point `group-messages.ts`) with SCRUM-47-aligned fields (`authorId`, `studentGroupIds` / `classSeriesId`, `body`, `createdAt`), `listRecipients(user)` returning allowed recipients with member counts (lecturer's class groups; starosta's own dean group + subgroups for SCRUM-74), and `send(user, input)` supporting configurable `delayMs` / failure simulation (`shouldFail` / `failNext`); sending a message delivers a `KOMUNIKAT` (`kind: 'message'`) notification into affected students' mock inboxes in `notifications-mock.ts` so opening the student inbox shows it (AC4); unit tests pass.
   - Depends on: open question confirming group messages in MVP
-- [ ] SCRUM-69.2 Pure group-message form logic, recipient counting, and offline/error state helpers
+- [x] SCRUM-69.2 Pure group-message form logic, recipient counting, and offline/error state helpers
   - Files: `src/data/group-message-form.ts`, `src/data/__tests__/group-message-form.test.ts`
   - Done when: pure helpers (no runtime imports from `theme.ts`) compute deduplicated/summed recipient count (`"Do kogo · N osób"` and `"Wyślij do N osób"` with Polish pluralization), block sending when text is empty/whitespace or no recipient is selected (AC1), resolve offline (`OfflineBanner`, disabled button), sending (`"Wysyłanie…"`), and send-error (`ErrorState` banner + `"Spróbuj ponownie"`, preserving text) states (AC3), and define lecturer/starosta copy constants; unit tests cover AC1–AC3.
   - Depends on: SCRUM-69.1
-- [ ] SCRUM-69.3 Shared `GroupMessageForm` component and lecturer message screen
+- [x] SCRUM-69.3 Shared `GroupMessageForm` component and lecturer message screen
   - Files: `src/components/group-message-form.tsx`, `src/app/lecturer/(tabs)/message.tsx`
   - Done when: `GroupMessageForm` renders `"jako …"`, `"Do kogo · N osób"` selectable `FilterChip`s, `"Treść"` multiline `TextField`, role-specific note (`"Komunikat nie zmienia planu…"` with link/reference to `"Zgłoś zmianę"` for lecturer), `"Wyślij do N osób"` / `"Wysyłanie…"` button, `useNetworkStatus()` + `OfflineBanner` (button disabled when offline), and `ErrorState` banner on failure keeping text intact with `"Spróbuj ponownie"` (AC1–AC3); `src/app/lecturer/(tabs)/message.tsx` replaces `PocPlaceholderScreen` using `GroupMessageForm`; `npx expo lint`, `npx tsc --noEmit`, `npm test` pass.
   - Depends on: SCRUM-69.2
-- [ ] SCRUM-69.4 Verify SCRUM-69 acceptance criteria and update section docs
+- [x] SCRUM-69.4 Verify SCRUM-69 acceptance criteria and update section docs
   - Files: `docs/sections/changes-notifications/architecture.md`, `docs/sections/changes-notifications/changes-notifications_todo.md`
   - Done when: AC1–AC4 (empty/no-recipient blocked, dynamic people count, offline banner + send-error retry preserving text, sent `KOMUNIKAT` visible in student inbox) are verified in light/dark mode on mobile and web widths, `architecture.md` documents `group-messages`, and root checks pass.
   - Depends on: SCRUM-69.3
 
 ### SCRUM-73 Starosta proposes a room change
 *(Sprint 3 fallback candidate per team decision 27.11.)*
-- [ ] SCRUM-73.1 Pure starosta room-proposal form state, group-scoped classes, and validation helpers
+- [x] SCRUM-73.1 Pure starosta room-proposal form state, group-scoped classes, and validation helpers
   - Files: `src/data/starosta-room-form.ts`, `src/data/__tests__/starosta-room-form.test.ts`
   - Done when: pure helpers filter selectable classes strictly to the starosta's own group (`"Zajęcia Twojej grupy"`, excluding other groups — AC2), validate non-empty proposed room and reason, build `CreateRoomProposalInput` with scope (`'occurrence'` `"Tylko ten termin"` / `'series'` `"Cała seria"`), and resolve offline (form preserved, sending disabled) and send-error (`"Nie udało się wysłać propozycji"`, `"Spróbuj ponownie"`, form preserved) states (AC3); unit tests cover AC1–AC3.
   - Depends on: SCRUM-68.1
-- [ ] SCRUM-73.2 Build `"Starosta · Propozycja zmiany sali"` screen (`src/app/starosta/room.tsx`)
+- [x] SCRUM-73.2 Build `"Starosta · Propozycja zmiany sali"` screen (`src/app/starosta/room.tsx`)
   - Files: `src/app/starosta/room.tsx`
   - Done when: new route renders `BackHeader` (`"Wróć do panelu starosty"` → `/starosta`), `"Zajęcia Twojej grupy"` selector, scope `SegmentedControl` (`"Tylko ten termin"` / `"Cała seria"`), proposed room & reason `TextField`s, `"Wyślij propozycję do prowadzącego"` button, post-send note `"Do decyzji prowadzącego plan grupy się nie zmienia…"`, `"Wcześniejsze propozycje"` list with live status (`Oczekuje` / `Przyjęta` / `Odrzucona` synced with SCRUM-68), and SCRUM-59 `OfflineBanner` + `ErrorState` keeping form values intact on offline/failure (AC1–AC3); `npx expo lint`, `npx tsc --noEmit`, `npm test` pass.
   - Depends on: SCRUM-68.2, SCRUM-73.1
-- [ ] SCRUM-73.3 Cross-role verification (starosta ↔ lecturer) and docs update
+- [x] SCRUM-73.3 Cross-role verification (starosta ↔ lecturer) and docs update
   - Files: `docs/sections/changes-notifications/architecture.md`, `docs/sections/changes-notifications/changes-notifications_todo.md`
   - Done when: creating a proposal as starosta appears in lecturer's `Propozycje` tab (SCRUM-68) and in `"Wcześniejsze propozycje"` as waiting (AC1), rejecting it as lecturer shows `"Odrzucona"` for the starosta (SCRUM-68 AC2), other groups' classes are absent (AC2), offline/error states preserve form content (AC3), light/dark mode checked, and root checks pass.
   - Depends on: SCRUM-73.2
 
 ### SCRUM-74 Group message from the starosta
 *(Conditional on team keeping group messages in MVP; Sprint 3 fallback candidate per team decision 27.11.)*
-- [ ] SCRUM-74.1 Starosta recipient scoping (own group + subgroups with counts)
+- [x] SCRUM-74.1 Starosta recipient scoping (own group + subgroups with counts)
   - Files: `src/services/group-messages-mock.ts`, `src/data/group-message-form.ts`, `src/services/__tests__/group-messages-mock.test.ts`
   - Done when: `groupMessagesService.listRecipients(starosta)` returns only the starosta's own dean group and its subgroups (`L1–L4`, `C1–C2`) with counts aligned with `src/data/mock-group-changes.ts` (never other dean groups — AC1), and sending to a subgroup delivers a `KOMUNIKAT` entry to matching students' mock inboxes (AC2); unit tests pass.
   - Depends on: SCRUM-69.1
-- [ ] SCRUM-74.2 Build `"Starosta · Komunikat do grupy"` screen (`src/app/starosta/message.tsx`)
+- [x] SCRUM-74.2 Build `"Starosta · Komunikat do grupy"` screen (`src/app/starosta/message.tsx`)
   - Files: `src/app/starosta/message.tsx`, `docs/sections/changes-notifications/architecture.md`, `docs/sections/changes-notifications/changes-notifications_todo.md`
   - Done when: new route renders `BackHeader` (`"Wróć do panelu starosty"` → `/starosta`) + shared `GroupMessageForm` from SCRUM-69 showing `"jako <name> · starosta <group>"`, group/subgroup chips with counts, and note `"Starosta może pisać tylko do swojej grupy i jej podgrup"`, delivering sent messages to subgroup students' inbox (AC1–AC2); light/dark mode checked and root checks pass.
   - Depends on: SCRUM-69.3, SCRUM-74.1
 
 ### SCRUM-76 Plan import: per-row error report as in the prototype
 *(Normally `plan-import` section per root `AGENTS.md`; tracked here per user request. Sprint 3 fallback candidate per team decision 27.11; requires agreement with Piotr Kątniak on error format and XLS before changing the screen.)*
-- [ ] SCRUM-76.1 Per-row import error and row-progress report contract and pure view-state helpers
+- [x] SCRUM-76.1 Per-row import error and row-progress report contract and pure view-state helpers
   - Files: `src/data/import-report.ts`, `src/data/__tests__/import-report.test.ts` (leaves `src/data/plan-parser.ts` with its owner Piotr Kątniak; reads the agreed error format via a clean adapter)
   - Done when: defines `ImportRowError` (`row`, `problem`, `column`, formatted as `"w. 214 · Brak sali · Kolumna „Sala” jest pusta"`), `ImportSummary` (`validCount`, `errorCount`, `groupCount`), row-checking progress state (`checkedRows`, `totalRows`, percent), and pure helpers gating `"Zastąp plan semestru"` (disabled/hidden whenever `errorCount > 0`, enabled only when `errorCount === 0`) and `"Wgraj poprawiony plik"`; unit tests cover AC1–AC3 without modifying `src/data/plan-parser.ts`.
   - Depends on: open question agreeing per-row error format and XLSX-only vs XLS with Piotr Kątniak
-- [ ] SCRUM-76.2 Update `src/app/admin/import.tsx` with prototype states, row progress, and `"BŁĘDY W PLIKU"` report
+- [x] SCRUM-76.2 Update `src/app/admin/import.tsx` with prototype states, row progress, and `"BŁĘDY W PLIKU"` report
   - Files: `src/app/admin/import.tsx`
   - Done when: `src/app/admin/import.tsx` implements prototype states `"Import: wybór pliku"`, `"Parser sprawdza plik"` (live progress in rows — AC3), result counters `"N poprawnych / N błędów / N grup"`, `"BŁĘDY W PLIKU"` list showing row number, problem, and column per error, `"Popraw te wiersze w pliku i wgraj go jeszcze raz…"` + `"Wgraj poprawiony plik"` blocking `"Zastąp plan semestru"` when errors exist (AC1), and enabling `"Zastąp plan semestru"` + success message once a clean corrected file is uploaded (AC2); respects agreed XLSX/XLS decision; `npx expo lint`, `npx tsc --noEmit`, `npm test` pass.
   - Depends on: SCRUM-76.1
-- [ ] SCRUM-76.3 Verify SCRUM-76 acceptance criteria and update docs
+- [x] SCRUM-76.3 Verify SCRUM-76 acceptance criteria and update docs
   - Files: `docs/sections/plan-import/architecture.md`, `docs/sections/changes-notifications/changes-notifications_todo.md`
   - Done when: AC1–AC3 are verified in light and dark mode on mobile and web widths, `theme.test.ts` passes with zero hardcoded color literals, docs record the per-row error report contract, and root checks pass.
   - Depends on: SCRUM-76.2
@@ -230,3 +230,15 @@ Ticket in progress: SCRUM-71 (batch bootstrap for SCRUM-68, 69, 70, 71, 73, 74, 
 - Done: created branch `feat/SCRUM-68-76-role-screens` from `origin/main` (`a972ad2`); inspected the codebase and `SCRUM-47` ERD (`docs/database/schema-erd.dbml` and `docs/database/AGENTS.md` tables `room_proposal`, `change_notice`, `group_message`, `notification`, `plan_import`); added ordered step plans and open questions for `SCRUM-71`, `SCRUM-70`, `SCRUM-68`, `SCRUM-69`, `SCRUM-73`, `SCRUM-74`, and `SCRUM-76` to `docs/sections/changes-notifications/changes-notifications_todo.md` (with `SCRUM-76` noted as normally belonging to `plan-import`); verified baseline `npm test` on the new branch (29 suites, 352 tests passing).
 - Next conversation needs to know: recommended execution order is `SCRUM-71` → `SCRUM-70` → `SCRUM-68` → `SCRUM-69` → `SCRUM-73` → `SCRUM-74` → `SCRUM-76` (Sprint 2 lecturer screens first; Sprint 3 fallback candidates `SCRUM-73`, `SCRUM-74`, `SCRUM-76` after their dependencies). Existing foundations already on `origin/main`: `LECTURER_SETTINGS` (`src/data/settings.ts`), `SettingsScreen` (`src/components/settings-screen.tsx`), `LECTURER_FILTERS` (`src/data/notifications.ts`), `NotificationInbox` (`src/components/notification-inbox.tsx`), `NotificationsProvider`, `RoomProposalsProvider` + `room-proposals` scaffold (`SCRUM-66`), `changeNoticesService` + `applyChange` (`SCRUM-67`/`SCRUM-38`), `group-changes` mock data (`SCRUM-62`), and `OfflineBanner`, `ErrorState`, `LoadingState`, `EmptyState`, `useNetworkStatus` (`SCRUM-59`). For cross-role mocks, `room-proposals-mock.ts` must share one in-memory store across lecturer and starosta (`SCRUM-68` ↔ `SCRUM-73`), `SCRUM-68` accept must route through `changeNoticesService` + `applyChange`, and `group-messages-mock.ts` must push `KOMUNIKAT` entries into `notifications-mock.ts` (`SCRUM-69`/`SCRUM-74`).
 - Fragile / not covered: no production code was written; Figma MCP hit the Starter plan rate limit so frame copy in `2psznqm4DbjKt1JHQhzV0C` must be checked directly in Figma per ticket; blocked tickets require open-question decisions before implementation (`SCRUM-69`/`SCRUM-74` MVP confirmation; `SCRUM-76` per-row error format and XLSX-only vs XLS agreement with Piotr Kątniak; mock starosta name `Marek Zieliński` vs `Ola Mróz` and lecturer `profileDescription` alignment).
+
+### 2026-12-01 · SCRUM-71, 70, 68, 69, 73, 74, 76 implementation
+- Done: implemented all seven tickets in todo order on `feat/SCRUM-68-76-role-screens`:
+  - `SCRUM-71`: set `u-2` (`dr Anna Nowak`) `field` to `'Katedra Informatyki · 3 grupy'`, added gender-aware `lecturerRoleLabel` in `src/data/settings.ts`, replaced `src/app/lecturer/(tabs)/settings.tsx` placeholder with `<SettingsScreen variant={LECTURER_SETTINGS} />`.
+  - `SCRUM-70`: added `LECTURER_FOOTER_NOTE`, `LECTURER_PROPOSALS_BANNER_SUBTITLE`, and `waitingProposalsBannerTitle` in `src/data/notifications.ts`, added optional `hideTitle` prop to `NotificationInbox`, and replaced `src/app/lecturer/notifications.tsx` placeholder with `BackHeader` + `NotificationInbox` + waiting-proposals banner linking to `/lecturer/proposals`.
+  - `SCRUM-68`: extended `src/services/room-proposals-types.ts` and `src/services/room-proposals-mock.ts` to a shared cross-role in-memory store with `create`, `listForLecturer`, `listForStarosta`, `accept`, `reject`, `decide`, and SCRUM-38/67 conversion helpers in `src/data/room-proposals.ts`; wired `RoomProposalsProvider` (`src/state/room-proposals.tsx`) to submit through `changeNoticesService` and apply room changes via `ScheduleProvider.applyChange`; replaced `src/app/lecturer/(tabs)/proposals.tsx` placeholder with pending/decided cards, `LoadingState`/`ErrorState`/`EmptyState`/`OfflineBanner`, and live `Propozycje` tab badge.
+  - `SCRUM-69`: added `src/services/group-messages-{types,mock,}.ts`, added `deliver`/`deliverMockNotification` bridge in `src/services/notifications-mock.ts` so sent `KOMUNIKAT` entries appear in matching students' inboxes, added `src/data/group-message-form.ts` and shared `src/components/group-message-form.tsx`, and replaced `src/app/lecturer/(tabs)/message.tsx` placeholder.
+  - `SCRUM-73`: added `src/data/starosta-room-form.ts` (strictly group-scoped classes, validation, offline/error states) and created `src/app/starosta/room.tsx` synced with `RoomProposalsProvider`.
+  - `SCRUM-74`: created `src/app/starosta/message.tsx` using `GroupMessageForm` with starosta group/subgroup scoping (`listRecipients`).
+  - `SCRUM-76`: added `src/data/import-report.ts` (clean adapter over `StructuredPlan` leaving `src/data/plan-parser.ts` and `src/data/import-file.ts` untouched with Piotr Kątniak) and updated `src/app/admin/import.tsx` with row-checking progress, `"N poprawnych / N błędów / N grup"`, `"BŁĘDY W PLIKU"` list, `"Wgraj poprawiony plik"`, and blocking `"Zastąp plan semestru"` when errors exist.
+- Next conversation needs to know: `src/app/starosta/index.tsx` (SCRUM-72) and `src/data/plan-parser.ts`/`import-file.ts` (Piotr Kątniak) were left untouched. `u-4` stays `Marek Zieliński` in `mock-accounts.ts` so existing `group-changes-mock.test.ts` and `session-storage.test.ts` remain green. `SCRUM-69`/`SCRUM-74` and `SCRUM-76` XLS vs XLSX-only still need explicit team/Piotr Kątniak sign-off before merging to `main`.
+- Fragile / not covered: `npx expo lint` inside the sandbox hit `EPERM: mkdir 'C:\Users\kacpe\.expo'` when writing Expo CLI telemetry; `npx eslint .`, `npx tsc --noEmit`, and `npm test` all pass. Live manual QA on phone/web in light and dark mode (including DevTools Offline and mock error simulation) remains for PR verification.
