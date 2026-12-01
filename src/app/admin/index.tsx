@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icon';
 import { ErrorState, FormError, LoadingState, ScreenHeader, TextField } from '@/components/ui';
-import { font, MaxContentWidth } from '@/constants/theme';
+import { font, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { groupActionLabel } from '@/data/role-assignments';
 import { useStarostaRoles } from '@/hooks/use-starosta-roles';
 import { useTheme } from '@/hooks/use-theme';
@@ -16,7 +16,7 @@ export default function AdminPanelScreen() {
   const roles = useStarostaRoles();
   const [granting, setGranting] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
-  const [email, setEmail] = useState('j.nowak@student.pk.edu.pl');
+  const [email, setEmail] = useState('');
   const busy = roles.busyGroup !== null;
 
   return (
@@ -35,7 +35,7 @@ export default function AdminPanelScreen() {
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push('/admin/import')}
-            style={[styles.heroButton, { backgroundColor: theme.heroButtonBg }]}>
+            style={({ pressed }) => [styles.heroButton, { backgroundColor: theme.heroButtonBg }, pressed && styles.dimmed]}>
             <Icon name="upload" size={18} color={theme.heroButtonText} />
             <Text style={[styles.heroButtonText, { color: theme.heroButtonText }]}>Wgraj nowy plan</Text>
           </Pressable>
@@ -83,14 +83,15 @@ export default function AdminPanelScreen() {
                           } else {
                             setGranting(open ? null : code);
                             setRevoking(null);
+                            setEmail('');
                           }
                         }}
-                        style={[
+                        style={({ pressed }) => [
                           styles.groupButton,
                           leader
                             ? { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1 }
                             : { backgroundColor: theme.primarySoft },
-                          busy && styles.dimmed,
+                          (busy || pressed) && styles.dimmed,
                         ]}>
                         <Text style={[styles.groupButtonText, { color: leader ? theme.danger : theme.primaryInk }]}>
                           {leader ? (confirming ? 'Anuluj' : 'Odbierz rolę') : open ? 'Anuluj' : 'Nadaj rolę'}
@@ -111,7 +112,12 @@ export default function AdminPanelScreen() {
                               setRevoking(null);
                             }
                           }}
-                          style={[styles.grantButton, styles.confirmButton, { backgroundColor: theme.danger }, busy && styles.dimmed]}>
+                          style={({ pressed }) => [
+                            styles.grantButton,
+                            styles.confirmButton,
+                            { backgroundColor: theme.danger },
+                            (busy || pressed) && styles.dimmed,
+                          ]}>
                           <Text style={[styles.groupButtonText, { color: theme.primaryText }]}>Odbierz</Text>
                         </Pressable>
                       </View>
@@ -124,6 +130,7 @@ export default function AdminPanelScreen() {
                             compact
                             value={email}
                             onChangeText={setEmail}
+                            placeholder="np. j.nowak@student.pk.edu.pl"
                             keyboardType="email-address"
                             autoCapitalize="none"
                             accessibilityLabel={`E-mail studenta z grupy ${code}`}
@@ -136,9 +143,14 @@ export default function AdminPanelScreen() {
                             onPress={async () => {
                               if (await roles.assign(code, email)) {
                                 setGranting(null);
+                                setEmail('');
                               }
                             }}
-                            style={[styles.grantButton, { backgroundColor: theme.primary }, busy && styles.dimmed]}>
+                            style={({ pressed }) => [
+                              styles.grantButton,
+                              { backgroundColor: theme.primary },
+                              (busy || pressed) && styles.dimmed,
+                            ]}>
                             <Text style={[styles.groupButtonText, { color: theme.primaryText }]}>Nadaj</Text>
                           </Pressable>
                         </View>
@@ -155,7 +167,11 @@ export default function AdminPanelScreen() {
         <Pressable
           accessibilityRole="link"
           onPress={() => router.push('/admin/settings')}
-          style={[styles.settings, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          style={({ pressed }) => [
+            styles.settings,
+            { backgroundColor: theme.surface, borderColor: theme.border },
+            pressed && styles.dimmed,
+          ]}>
           <Text style={[styles.settingsText, { color: theme.text }]}>Ustawienia konta</Text>
           <Icon name="right" size={18} color={theme.text} strokeWidth={2} />
         </Pressable>
@@ -170,66 +186,80 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
-    paddingTop: 8,
-    paddingHorizontal: 20,
-    paddingBottom: 12,
+    paddingTop: Spacing.two,
+    paddingHorizontal: Spacing.xl,
+    paddingBottom: Spacing.md,
   },
   main: {
     width: '100%',
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
-    paddingTop: 4,
-    paddingHorizontal: 20,
-    paddingBottom: 24,
-    gap: 20,
+    paddingTop: Spacing.one,
+    paddingHorizontal: Spacing.xl,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.xl,
   },
-  hero: { borderRadius: 18, padding: 16, gap: 10 },
+  hero: { borderRadius: Radius.xxl, padding: Spacing.lg, gap: Spacing.sm + Spacing.half },
   heroLabel: { fontSize: 12, letterSpacing: 0.96, ...font(800) },
   heroTitle: { fontSize: 19, ...font(800) },
   heroText: { fontSize: 14, lineHeight: 20.3, ...font(400) },
   heroButton: {
     alignSelf: 'flex-start',
-    height: 42,
-    paddingHorizontal: 14,
-    borderRadius: 12,
+    minHeight: 42,
+    paddingVertical: Spacing.two,
+    paddingHorizontal: Spacing.md + Spacing.half,
+    borderRadius: Radius.md,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: Spacing.two,
   },
   heroButtonText: { fontSize: 14, ...font(700) },
-  section: { gap: 8 },
+  section: { gap: Spacing.two },
   sectionTitle: { fontSize: 13, letterSpacing: 0.52, ...font(700) },
   sectionLead: { fontSize: 13, lineHeight: 18.85, ...font(400) },
-  card: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
-  groupRow: { paddingVertical: 10, paddingHorizontal: 14, gap: 8 },
-  groupLine: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  card: { borderRadius: Radius.xl, borderWidth: 1, overflow: 'hidden' },
+  groupRow: { paddingVertical: Spacing.sm + Spacing.half, paddingHorizontal: Spacing.md + Spacing.half, gap: Spacing.two },
+  groupLine: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   groupCode: {
-    width: 44,
-    height: 40,
-    borderRadius: 12,
+    minWidth: 44,
+    minHeight: 40,
+    paddingHorizontal: Spacing.one + Spacing.half,
+    borderRadius: Radius.md,
     overflow: 'hidden',
     textAlign: 'center',
     lineHeight: 40,
     fontSize: 13,
     ...font(800),
   },
-  groupTexts: { flex: 1, minWidth: 0, gap: 2 },
+  groupTexts: { flex: 1, minWidth: 0, gap: Spacing.half },
   groupLeader: { fontSize: 15, ...font(700) },
   groupInfo: { fontSize: 12, ...font(400) },
-  groupButton: { height: 36, paddingHorizontal: 12, borderRadius: 10, justifyContent: 'center' },
+  groupButton: {
+    minHeight: 36,
+    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.sm,
+    justifyContent: 'center',
+  },
   groupButtonText: { fontSize: 13, ...font(700) },
-  grantForm: { gap: 6 },
+  grantForm: { gap: Spacing.one + Spacing.half },
   grantLabel: { fontSize: 12, ...font(600) },
-  grantRow: { flexDirection: 'row', gap: 8 },
+  grantRow: { flexDirection: 'row', gap: Spacing.two },
   grantInputWrap: { flex: 1, minWidth: 0 },
-  grantButton: { height: 42, paddingHorizontal: 14, borderRadius: 10, justifyContent: 'center' },
+  grantButton: {
+    minHeight: 42,
+    paddingVertical: Spacing.two,
+    paddingHorizontal: Spacing.md + Spacing.half,
+    borderRadius: Radius.sm,
+    justifyContent: 'center',
+  },
   confirmButton: { alignSelf: 'flex-start' },
   dimmed: { opacity: 0.6 },
   settings: {
     minHeight: 52,
-    borderRadius: 16,
+    borderRadius: Radius.xl,
     borderWidth: 1,
-    paddingHorizontal: 14,
+    paddingHorizontal: Spacing.md + Spacing.half,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

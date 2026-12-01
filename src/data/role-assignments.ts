@@ -109,3 +109,8 @@ export function groupActionLabel(input: { deanGroup: string; leaderName: string 
   }
   return open ? `Anuluj nadawanie roli w ${deanGroup}` : `Nadaj rolę starosty w ${deanGroup}`;
 }
+
+/** Whether the list is read again after an action: after a success, or when the refusal means the list on screen is out of date. */
+export function refreshesAfter(failure: AssignFailure['error'] | null): boolean {
+  return failure === null || failure === 'group-taken' || failure === 'already-starosta' || failure === 'not-found';
+}

@@ -5,6 +5,7 @@ import {
   checkAssignment,
   effectiveRole,
   groupActionLabel,
+  refreshesAfter,
   type RoleAssignment,
 } from '@/data/role-assignments';
 
@@ -83,5 +84,22 @@ describe('screen reader labels', () => {
     expect(groupActionLabel({ deanGroup: 'GL2', leaderName: null, open: true })).toBe('Anuluj nadawanie roli w GL2');
     expect(groupActionLabel({ deanGroup: 'GL1', leaderName: 'Marek Zieliński', open: false })).toBe('Odbierz rolę: Marek Zieliński, GL1');
     expect(groupActionLabel({ deanGroup: 'GL1', leaderName: 'Marek Zieliński', open: true })).toBe('Anuluj odbieranie roli w GL1');
+  });
+});
+
+describe('refreshing the list after an action', () => {
+  test('a success and a refusal caused by out-of-date data refresh the list', () => {
+    expect(refreshesAfter(null)).toBe(true);
+    expect(refreshesAfter('group-taken')).toBe(true);
+    expect(refreshesAfter('already-starosta')).toBe(true);
+    expect(refreshesAfter('not-found')).toBe(true);
+  });
+
+  test('a mistake in the form or a lost connection does not', () => {
+    expect(refreshesAfter('invalid-email')).toBe(false);
+    expect(refreshesAfter('not-student')).toBe(false);
+    expect(refreshesAfter('no-account')).toBe(false);
+    expect(refreshesAfter('other-group')).toBe(false);
+    expect(refreshesAfter('network')).toBe(false);
   });
 });

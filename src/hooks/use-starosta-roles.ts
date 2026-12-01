@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { assignErrorMessage } from '@/data/role-assignments';
+import { type AssignFailure, assignErrorMessage, refreshesAfter } from '@/data/role-assignments';
 import type { AuthUser } from '@/services/auth-types';
 import { roleAssignmentsService, type StarostaRow } from '@/services/role-assignments';
 import { useSession } from '@/state/session';
@@ -61,23 +61,30 @@ export function useStarostaRoles() {
     }
     busyRef.current = true;
     setBusyGroup(deanGroup);
-    let message: string | null = null;
+    let failure: AssignFailure | null = null;
     try {
       const result = await action(current);
       if (!result.ok) {
-        message = assignErrorMessage(result, deanGroup);
+        failure = result;
       }
     } catch {
-      message = assignErrorMessage({ error: 'network' }, deanGroup);
+      failure = { error: 'network' };
     }
-    setErrors((all) => {
-      const rest = Object.fromEntries(Object.entries(all).filter(([key]) => key !== deanGroup));
-      return message ? { ...rest, [deanGroup]: message } : rest;
-    });
-    await load();
-    busyRef.current = false;
-    setBusyGroup(null);
-    return message === null;
+    try {
+      const message = failure ? assignErrorMessage(failure, deanGroup) : null;
+      setErrors((all) => {
+        const rest = Object.fromEntries(Object.entries(all).filter(([key]) => key !== deanGroup));
+        return message ? { ...rest, [deanGroup]: message } : rest;
+      });
+      // A mistake in the form leaves the list as it is; a success or out-of-date data reads it again.
+      if (refreshesAfter(failure?.error ?? null)) {
+        await load();
+      }
+    } finally {
+      busyRef.current = false;
+      setBusyGroup(null);
+    }
+    return failure === null;
   };
 
   const assign = (deanGroup: string, email: string) =>
