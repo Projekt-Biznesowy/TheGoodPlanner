@@ -5,8 +5,16 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '@/components/icon';
 import { Button, FormError, TextField } from '@/components/ui';
 import { font, MaxContentWidth, Radius, Type } from '@/constants/theme';
-import { REQUEST_FAILED } from '@/data/auth-messages';
-import { normalizeEmail, validateLogin, validateResetEmail } from '@/data/auth-rules';
+import { AUTH_ERRORS, REQUEST_FAILED, resendCooldownMessage } from '@/data/auth-messages';
+import {
+  CODE_TTL_SECONDS,
+  normalizeEmail,
+  normalizeVerificationCode,
+  validateLogin,
+  validatePasswordResetConfirm,
+  validateResetEmail,
+} from '@/data/auth-rules';
+import { useCountdown } from '@/hooks/use-countdown';
 import { useRequest } from '@/hooks/use-request';
 import { useTheme } from '@/hooks/use-theme';
 import { authService, type UserRole } from '@/services/auth';
@@ -19,35 +27,59 @@ const DEMO_ACCOUNTS: { role: UserRole; label: string }[] = [
   { role: 'admin', label: 'Admin' },
 ];
 
-const INVALID_CREDENTIALS = 'Nieprawidłowy e-mail lub hasło';
+type LoginView = 'login' | 'reset' | 'reset-confirm' | 'reset-done';
 
-type LoginView = 'login' | 'reset' | 'sent';
+function ttlMinutesFromSeconds(seconds: number): number {
+  return Math.max(1, Math.round(seconds / 60));
+}
 
 /**
- * Login screen from the prototype (Main.dc.html): e-mail and password, password reset,
- * the eHMS / USOS button, "KONTA DEMO" shortcuts and the link to sign-up.
+ * Login screen from the prototype (Main.dc.html): e-mail and password, 6-digit code
+ * password reset, the eHMS / USOS button, mock-only "KONTA DEMO" shortcuts and navigation to sign-up.
  */
 export default function LoginScreen() {
   const theme = useTheme();
-  const { signInWithSession, signInDemo } = useSession();
+  const { signInWithSession, signInDemo, demoSignInAvailable, sessionExpired, clearSessionExpired } = useSession();
 
   const [view, setView] = useState<LoginView>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [authFailed, setAuthFailed] = useState(false);
+  const [signInError, setSignInError] = useState<string | null>(null);
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const [usosInfo, setUsosInfo] = useState(false);
+
   const [resetEmail, setResetEmail] = useState('');
   const [resetSubmitted, setResetSubmitted] = useState(false);
+  const [resetRequestError, setResetRequestError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState('');
+  const [resetTtlMinutes, setResetTtlMinutes] = useState(() => ttlMinutesFromSeconds(CODE_TTL_SECONDS));
+  const [resetCode, setResetCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmSubmitted, setConfirmSubmitted] = useState(false);
+  const [confirmServerCodeError, setConfirmServerCodeError] = useState<string | null>(null);
+  const [resetCodeBlocked, setResetCodeBlocked] = useState(false);
+  const [resetResentNotice, setResetResentNotice] = useState(false);
+
+  const resetCountdown = useCountdown();
   const loginRequest = useRequest();
   const resetRequest = useRequest();
+  const confirmRequest = useRequest();
+  const resendResetRequest = useRequest();
 
   const errors = submitted ? validateLogin({ email, password }) : {};
-  const resetError = resetSubmitted ? validateResetEmail(resetEmail) : undefined;
+  const resetError = (resetSubmitted ? validateResetEmail(resetEmail) : undefined) ?? resetRequestError ?? undefined;
+  const confirmErrors = confirmSubmitted ? validatePasswordResetConfirm({ code: resetCode, newPassword }) : {};
+  const resetCodeError = resetCodeBlocked
+    ? undefined
+    : (confirmErrors.code ?? confirmServerCodeError ?? undefined);
 
   const submitLogin = () => {
     setSubmitted(true);
+    setAuthFailed(false);
+    setSignInError(null);
+    setUnverifiedEmail(null);
     if (Object.keys(validateLogin({ email, password })).length > 0) {
       return;
     }
@@ -61,36 +93,183 @@ export default function LoginScreen() {
         setAuthFailed(true);
         return;
       }
-      return false;
+      if (result.error === 'unverified') {
+        setUnverifiedEmail(normalizeEmail(email));
+        return;
+      }
+      if (result.error === 'too-many-attempts') {
+        setSignInError(AUTH_ERRORS.tooManyAttempts);
+        return;
+      }
+      setSignInError(AUTH_ERRORS.invalidInput);
+    });
+  };
+
+  const openVerifyEmail = () => {
+    const targetEmail = unverifiedEmail ?? normalizeEmail(email);
+    router.push({
+      pathname: '/verify-email',
+      params: {
+        email: targetEmail,
+        resendAfterSeconds: '0',
+      },
     });
   };
 
   const openReset = () => {
     setResetEmail(email.trim());
     setResetSubmitted(false);
+    setResetRequestError(null);
     setView('reset');
+  };
+
+  const backToLogin = () => {
+    setView('login');
+  };
+
+  const openResetConfirmView = (
+    targetEmail: string,
+    resendAfterSeconds: number,
+    options: { ttlSeconds?: number; preserveExistingCodeState?: boolean } = {},
+  ) => {
+    const isSameTarget = sentTo === targetEmail && options.preserveExistingCodeState;
+    setSentTo(targetEmail);
+    if (options.ttlSeconds !== undefined) {
+      setResetTtlMinutes(ttlMinutesFromSeconds(options.ttlSeconds));
+    } else if (!isSameTarget) {
+      setResetTtlMinutes(ttlMinutesFromSeconds(CODE_TTL_SECONDS));
+    }
+    if (!isSameTarget) {
+      setResetCode('');
+      setNewPassword('');
+      setResetCodeBlocked(false);
+    }
+    setConfirmSubmitted(false);
+    setConfirmServerCodeError(null);
+    setResetResentNotice(false);
+    resetCountdown.start(resendAfterSeconds);
+    setView('reset-confirm');
   };
 
   const sendReset = () => {
     setResetSubmitted(true);
+    setResetRequestError(null);
     if (validateResetEmail(resetEmail)) {
       return;
     }
     resetRequest.run(async () => {
-      await authService.requestPasswordReset(resetEmail);
-      setSentTo(normalizeEmail(resetEmail));
-      setView('sent');
+      const result = await authService.requestPasswordReset(resetEmail);
+      if (result.ok) {
+        openResetConfirmView(result.email, result.resendAfterSeconds, { ttlSeconds: result.expiresInSeconds });
+        return;
+      }
+      if (result.error === 'resend-cooldown') {
+        openResetConfirmView(normalizeEmail(resetEmail), result.retryAfterSeconds, {
+          preserveExistingCodeState: true,
+        });
+        return;
+      }
+      setResetRequestError(AUTH_ERRORS.invalidInput);
+    });
+  };
+
+  const resendResetCode = () => {
+    if (resetCountdown.isActive || confirmRequest.busy || !sentTo) {
+      return;
+    }
+    setResetResentNotice(false);
+    resendResetRequest.run(async () => {
+      const result = await authService.resendCode({
+        email: sentTo,
+        purpose: 'password-reset',
+      });
+      if (result.ok) {
+        setResetCodeBlocked(false);
+        setConfirmServerCodeError(null);
+        setResetCode('');
+        setConfirmSubmitted(false);
+        setResetResentNotice(true);
+        setResetTtlMinutes(ttlMinutesFromSeconds(result.expiresInSeconds));
+        resetCountdown.start(result.resendAfterSeconds);
+        return;
+      }
+      if (result.error === 'resend-cooldown') {
+        resetCountdown.start(result.retryAfterSeconds);
+        return;
+      }
+      return false;
+    });
+  };
+
+  const submitResetConfirm = () => {
+    if (resetCodeBlocked || resendResetRequest.busy) {
+      return;
+    }
+    setConfirmSubmitted(true);
+    setConfirmServerCodeError(null);
+    if (Object.keys(validatePasswordResetConfirm({ code: resetCode, newPassword })).length > 0) {
+      return;
+    }
+    confirmRequest.run(async () => {
+      const result = await authService.confirmPasswordReset({
+        email: sentTo,
+        code: normalizeVerificationCode(resetCode),
+        newPassword,
+      });
+      if (result.ok) {
+        setEmail(sentTo);
+        setPassword('');
+        setSubmitted(false);
+        setAuthFailed(false);
+        setSignInError(null);
+        setUnverifiedEmail(null);
+        resetCountdown.reset();
+        setView('reset-done');
+        return;
+      }
+      if (result.error === 'code-blocked') {
+        setResetCodeBlocked(true);
+        setConfirmServerCodeError(AUTH_ERRORS.codeBlocked);
+        return;
+      }
+      if (result.error === 'code-expired') {
+        setConfirmServerCodeError(AUTH_ERRORS.codeExpired);
+        return;
+      }
+      if (result.error === 'invalid-code') {
+        setConfirmServerCodeError(AUTH_ERRORS.invalidCode);
+        return;
+      }
+      setConfirmServerCodeError(AUTH_ERRORS.invalidInput);
     });
   };
 
   const editEmail = (value: string) => {
     setEmail(value);
     setAuthFailed(false);
+    setSignInError(null);
+    setUnverifiedEmail(null);
   };
 
   const editPassword = (value: string) => {
     setPassword(value);
     setAuthFailed(false);
+    setSignInError(null);
+    setUnverifiedEmail(null);
+  };
+
+  const editResetEmail = (value: string) => {
+    setResetEmail(value);
+    setResetRequestError(null);
+  };
+
+  const editResetCode = (value: string) => {
+    setResetCode(value);
+    setConfirmServerCodeError(null);
+  };
+
+  const editNewPassword = (value: string) => {
+    setNewPassword(value);
   };
 
   return (
@@ -114,6 +293,24 @@ export default function LoginScreen() {
 
       {view === 'login' ? (
         <View style={[styles.content, styles.loginForm]}>
+          {sessionExpired ? (
+            <View
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              style={[styles.noticeBox, { backgroundColor: theme.warningSoft }]}>
+              <Icon name="alert" size={20} color={theme.warning} strokeWidth={1.8} />
+              <Text style={[styles.noticeText, { color: theme.text }]}>{AUTH_ERRORS.sessionExpired}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Zamknij komunikat"
+                hitSlop={8}
+                onPress={clearSessionExpired}
+                style={({ pressed }) => [styles.dismissButton, pressed && styles.pressed]}>
+                <Icon name="x" size={16} color={theme.textSecondary} strokeWidth={1.9} />
+              </Pressable>
+            </View>
+          ) : null}
+
           <TextField
             label="E-mail uczelniany"
             value={email}
@@ -142,10 +339,33 @@ export default function LoginScreen() {
               autoComplete="current-password"
               returnKeyType="go"
               onSubmitEditing={submitLogin}
-              error={errors.password ?? (authFailed ? INVALID_CREDENTIALS : undefined)}
+              error={errors.password ?? (authFailed ? AUTH_ERRORS.invalidCredentials : undefined)}
             />
           </View>
+
+          {unverifiedEmail ? (
+            <View
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              style={[styles.unverifiedBox, { backgroundColor: theme.warningSoft }]}>
+              <View style={styles.unverifiedRow}>
+                <Icon name="alert" size={20} color={theme.warning} strokeWidth={1.8} />
+                <Text style={[styles.noticeText, { color: theme.text }]}>{AUTH_ERRORS.unverified}</Text>
+              </View>
+              <Button
+                label="Wpisz kod weryfikacyjny"
+                variant="secondary"
+                height={42}
+                radius={Radius.md}
+                fontSize={14}
+                onPress={openVerifyEmail}
+              />
+            </View>
+          ) : null}
+
+          {signInError ? <FormError message={signInError} /> : null}
           {loginRequest.failed ? <FormError message={REQUEST_FAILED.signIn} /> : null}
+
           <View style={styles.primaryAction}>
             <Button label="Zaloguj się" height={50} loading={loginRequest.busy} onPress={submitLogin} />
           </View>
@@ -179,25 +399,27 @@ export default function LoginScreen() {
             </View>
           ) : null}
 
-          <View style={[styles.demoBox, { borderColor: theme.border }]}>
-            <Text style={[styles.demoLabel, { color: theme.textSecondary }]}>KONTA DEMO (tylko w prototypie)</Text>
-            <View style={styles.demoRow}>
-              {DEMO_ACCOUNTS.map((account) => (
-                <Pressable
-                  key={account.role}
-                  accessibilityRole="button"
-                  disabled={loginRequest.busy}
-                  onPress={() => loginRequest.run(() => signInDemo(account.role))}
-                  style={({ pressed }) => [
-                    styles.demoButton,
-                    { backgroundColor: theme.backgroundElement },
-                    pressed && styles.pressed,
-                  ]}>
-                  <Text style={[styles.demoButtonText, { color: theme.text }]}>{account.label}</Text>
-                </Pressable>
-              ))}
+          {demoSignInAvailable ? (
+            <View style={[styles.demoBox, { borderColor: theme.border }]}>
+              <Text style={[styles.demoLabel, { color: theme.textSecondary }]}>KONTA DEMO (tylko w prototypie)</Text>
+              <View style={styles.demoRow}>
+                {DEMO_ACCOUNTS.map((account) => (
+                  <Pressable
+                    key={account.role}
+                    accessibilityRole="button"
+                    disabled={loginRequest.busy}
+                    onPress={() => loginRequest.run(() => signInDemo(account.role))}
+                    style={({ pressed }) => [
+                      styles.demoButton,
+                      { backgroundColor: theme.backgroundElement },
+                      pressed && styles.pressed,
+                    ]}>
+                    <Text style={[styles.demoButtonText, { color: theme.text }]}>{account.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
             </View>
-          </View>
+          ) : null}
         </View>
       ) : null}
 
@@ -206,13 +428,13 @@ export default function LoginScreen() {
           <View style={styles.resetIntro}>
             <Text style={[Type.h2, { color: theme.text }]}>Reset hasła</Text>
             <Text style={[styles.resetLead, { color: theme.textSecondary }]}>
-              Podaj e-mail uczelniany. Wyślemy na niego link do ustawienia nowego hasła.
+              Podaj e-mail uczelniany. Wyślemy na niego kod do ustawienia nowego hasła.
             </Text>
           </View>
           <TextField
             label="E-mail uczelniany"
             value={resetEmail}
-            onChangeText={setResetEmail}
+            onChangeText={editResetEmail}
             placeholder="imie.nazwisko@pk.edu.pl"
             keyboardType="email-address"
             autoCapitalize="none"
@@ -222,7 +444,7 @@ export default function LoginScreen() {
             error={resetError}
           />
           {resetRequest.failed ? <FormError message={REQUEST_FAILED.passwordReset} /> : null}
-          <Button label="Wyślij link" height={50} loading={resetRequest.busy} onPress={sendReset} />
+          <Button label="Wyślij kod" height={50} loading={resetRequest.busy} onPress={sendReset} />
           <Text style={[styles.note, { color: theme.textSecondary }]}>
             Logujesz się przez eHMS / USOS? Hasło zmieniasz w systemie uczelni, nie tutaj.
           </Text>
@@ -232,20 +454,115 @@ export default function LoginScreen() {
             height={44}
             radius={Radius.md}
             fontSize={15}
-            onPress={() => setView('login')}
+            onPress={backToLogin}
           />
         </View>
       ) : null}
 
-      {view === 'sent' ? (
+      {view === 'reset-confirm' ? (
         <View style={[styles.content, styles.resetForm]}>
-          <View accessibilityRole="alert" style={[styles.sentBox, { backgroundColor: theme.successSoft }]}>
-            <Text style={[styles.sentTitle, { color: theme.success }]}>Link wysłany</Text>
-            <Text style={[styles.sentText, { color: theme.text }]}>
-              Sprawdź skrzynkę {sentTo}. Link działa przez 30 minut.
+          <View style={styles.resetIntro}>
+            <Text style={[Type.h2, { color: theme.text }]}>Ustaw nowe hasło</Text>
+            <Text style={[styles.resetLead, { color: theme.textSecondary }]}>
+              Wpisz 6-cyfrowy kod wysłany na adres {sentTo} i ustaw nowe hasło.
             </Text>
           </View>
-          <Button label="Wróć do logowania" height={50} onPress={() => setView('login')} />
+
+          <View accessibilityRole="alert" style={[styles.sentBox, { backgroundColor: theme.successSoft }]}>
+            <Text style={[styles.sentTitle, { color: theme.success }]}>Kod wysłany</Text>
+            <Text style={[styles.sentText, { color: theme.text }]}>
+              {resetResentNotice
+                ? `Wysłaliśmy nowy kod na adres ${sentTo}. Kod działa przez ${resetTtlMinutes} minut.`
+                : `Sprawdź skrzynkę ${sentTo}. Kod działa przez ${resetTtlMinutes} minut.`}
+            </Text>
+          </View>
+
+          <TextField
+            label="Kod weryfikacyjny"
+            value={resetCode}
+            onChangeText={editResetCode}
+            placeholder="000000"
+            keyboardType="number-pad"
+            textContentType="oneTimeCode"
+            autoComplete="one-time-code"
+            maxLength={12}
+            editable={!resetCodeBlocked}
+            hint={resetCodeBlocked ? undefined : 'Wpisz 6 cyfr z otrzymanego e-maila.'}
+            error={resetCodeError}
+            inputStyle={resetCodeBlocked ? { borderColor: theme.danger } : undefined}
+          />
+
+          {resetCodeBlocked ? <FormError message={AUTH_ERRORS.codeBlocked} /> : null}
+
+          <TextField
+            label="Nowe hasło"
+            value={newPassword}
+            onChangeText={editNewPassword}
+            placeholder="min. 10 znaków"
+            secureTextEntry
+            autoCapitalize="none"
+            autoComplete="new-password"
+            editable={!resetCodeBlocked}
+            returnKeyType="done"
+            onSubmitEditing={submitResetConfirm}
+            error={confirmErrors.newPassword}
+          />
+
+          <View style={styles.resendBlock}>
+            <Button
+              label={
+                resetCountdown.isActive
+                  ? `Wyślij kod ponownie (${resetCountdown.secondsLeft} s)`
+                  : 'Wyślij nowy kod'
+              }
+              variant="secondary"
+              height={46}
+              radius={Radius.md}
+              fontSize={15}
+              disabled={resetCountdown.isActive || confirmRequest.busy}
+              loading={resendResetRequest.busy}
+              onPress={resendResetCode}
+            />
+            {resetCountdown.isActive ? (
+              <Text style={[styles.cooldownHint, { color: theme.textSecondary }]}>
+                {resendCooldownMessage(resetCountdown.secondsLeft)}
+              </Text>
+            ) : null}
+            {resendResetRequest.failed ? <FormError message={REQUEST_FAILED.resendCode} /> : null}
+          </View>
+
+          {confirmRequest.failed ? <FormError message={REQUEST_FAILED.passwordResetConfirm} /> : null}
+
+          <Button
+            label="Ustaw nowe hasło"
+            height={50}
+            disabled={resetCodeBlocked || resendResetRequest.busy}
+            loading={confirmRequest.busy}
+            onPress={submitResetConfirm}
+          />
+          <Button
+            label="Wróć do logowania"
+            variant="secondary"
+            height={44}
+            radius={Radius.md}
+            fontSize={15}
+            onPress={backToLogin}
+          />
+        </View>
+      ) : null}
+
+      {view === 'reset-done' ? (
+        <View style={[styles.content, styles.resetForm]}>
+          <View accessibilityRole="alert" style={[styles.sentBox, { backgroundColor: theme.successSoft }]}>
+            <View style={styles.sentHeader}>
+              <Icon name="check" size={20} color={theme.success} strokeWidth={1.8} />
+              <Text style={[styles.sentTitle, { color: theme.success }]}>Hasło zostało zmienione</Text>
+            </View>
+            <Text style={[styles.sentText, { color: theme.text }]}>
+              Możesz teraz zalogować się nowym hasłem na konto {sentTo}.
+            </Text>
+          </View>
+          <Button label="Wróć do logowania" height={50} onPress={backToLogin} />
         </View>
       ) : null}
 
@@ -310,6 +627,34 @@ const styles = StyleSheet.create({
   loginForm: {
     paddingTop: 22,
     gap: 12,
+  },
+  noticeBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: Radius.md,
+  },
+  noticeText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18.85,
+    ...font(500),
+  },
+  dismissButton: {
+    padding: 2,
+  },
+  unverifiedBox: {
+    borderRadius: Radius.md,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    gap: 10,
+  },
+  unverifiedRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
   },
   field: {
     gap: 6,
@@ -423,6 +768,11 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 6,
   },
+  sentHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   sentTitle: {
     fontSize: 16,
     ...font(800),
@@ -431,6 +781,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20.3,
     ...font(400),
+  },
+  resendBlock: {
+    gap: 8,
+  },
+  cooldownHint: {
+    fontSize: 12,
+    textAlign: 'center',
+    ...font(500),
   },
   footer: {
     width: '100%',

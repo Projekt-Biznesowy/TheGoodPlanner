@@ -192,13 +192,17 @@ test('migration 0004 supports down and up round-trip cleanly', async (t) => {
     dir: DEFAULT_MIGRATIONS_DIR,
     migrationsTable: MIGRATIONS_TABLE,
     direction: 'down',
-    count: 1,
+    count: 3,
     checkOrder: true,
     singleTransaction: true,
     ignorePattern: '(?!.*\\.sql$).*',
     logger: silentMigrationLogger,
   });
-  assert.deepEqual(down.map((m) => m.name), ['0004_users_schema_completion']);
+  assert.deepEqual(down.map((m) => m.name), [
+    '0006_groups',
+    '0005_university_schedule',
+    '0004_users_schema_completion',
+  ]);
 
   const downTables = await pool.query<{ domain_role: string | null; verification: string | null }>(
     "SELECT to_regclass('public.email_domain_role') AS domain_role, to_regclass('public.email_verification') AS verification",
@@ -212,7 +216,11 @@ test('migration 0004 supports down and up round-trip cleanly', async (t) => {
   assert.equal(downCols.rows.some((r) => r.column_name === 'email_verified_at'), false);
 
   const up = await runMigrations(databaseUrl, { logger: silentMigrationLogger });
-  assert.deepEqual(up.map((m) => m.name), ['0004_users_schema_completion']);
+  assert.deepEqual(up.map((m) => m.name), [
+    '0004_users_schema_completion',
+    '0005_university_schedule',
+    '0006_groups',
+  ]);
 
   const upCols = await pool.query<{ column_name: string }>(
     "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'app_user'",
