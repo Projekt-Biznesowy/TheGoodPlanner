@@ -1,4 +1,4 @@
-import type { ClassKind } from '@/data/mock-schedule';
+import type { ClassKind, ScheduleDay } from '@/data/mock-schedule';
 
 /** Classes the demo lecturer can report a change for ("Zgłoś zmianę" · Zajęcia). */
 export interface LecturerClass {
@@ -45,7 +45,10 @@ export const LECTURER_CLASSES: LecturerClass[] = [
   },
 ];
 
-export const LECTURER_HEADER = 'Poniedziałek, 9 listopada · dr Anna Nowak';
+/** Header of the lecturer's plan: the Monday of the live week, whose classes the demo shows. */
+export function lecturerHeader(days: ScheduleDay[]): string {
+  return `${days[0].fullDateLabel} · dr Anna Nowak`;
+}
 
 /** The current class card on the lecturer's plan (ProwadzacyPlan · TERAZ). */
 export const LECTURER_NOW = {

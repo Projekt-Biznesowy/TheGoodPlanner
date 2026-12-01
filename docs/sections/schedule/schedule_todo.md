@@ -4,7 +4,7 @@ Epic: SCRUM-58 Role screens: every app screen working on mock data · Created 20
 Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes contract); Figma "Student · Moja grupa i zmiana grupy" and "Student · Przeglądarka planu"; `StudentGrupy.dc.html`, `StarostaGrupa.dc.html` and `StudentFiltry.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`); `docs/sections/schedule/architecture.md` (personalization never changes the official plan).
 
 ## Current state
-Ticket in progress: SCRUM-63 (all steps done, pull request pending; SCRUM-62 merged) · Branch: feat/SCRUM-63-plan-browser · Next step: none in SCRUM-63; SCRUM-60 adds "+ Zakładka" and managing tabs, SCRUM-72 builds the starosta panel
+Ticket in progress: SCRUM-61 (all steps done, pull request pending; SCRUM-63 merged) · Branch: feat/SCRUM-61-week-ics-export · Next step: none in SCRUM-61; classes added in the plan browser still need to join the .ics file
 
 ## Steps
 
@@ -26,6 +26,35 @@ Ticket in progress: SCRUM-63 (all steps done, pull request pending; SCRUM-62 mer
   - Done when: the student and starosta flows and a one-off approval are checked in the browser in light and dark mode, and the handoff entry is written.
   - Depends on: SCRUM-62.3
 
+### SCRUM-61 Student weekly plan: holidays and .ics export
+- [x] SCRUM-61.1 Semester calendar and plan dates
+  - Files: `src/data/mock-semester.ts`, `src/data/semester.ts`, `src/data/__tests__/semester.test.ts`, `src/data/mock-schedule.ts`
+  - Done when: tests cover days off, week A/B parity from the week A Monday and the dates of one weekday across the semester.
+  - Depends on: none
+- [x] SCRUM-61.2 Plan .ics file for the whole semester
+  - Files: `src/data/ics-export.ts`, `src/data/__tests__/ics-export.test.ts`
+  - Done when: tests cover the Europe/Warsaw time zone, week A/B, cancelled classes, days off, semester bounds, changes in the shown week only, escaping and line folding.
+  - Depends on: SCRUM-61.1
+- [x] SCRUM-61.3 Sharing, export sheet and holiday column
+  - Files: `src/services/plan-export.ts`, `src/services/plan-export.web.ts`, `src/components/export-sheet.tsx`, `src/components/week-grid.tsx`, `package.json`
+  - Done when: the sheet offers only the .ics file, shares or downloads it and shows an error on failure; the week shows the holiday column instead of classes.
+  - Depends on: SCRUM-61.2
+- [x] SCRUM-61.4 Browser check and section docs
+  - Files: `docs/sections/schedule/schedule_todo.md`, `docs/sections/schedule/architecture.md`
+  - Done when: the holiday column and the downloaded file are checked in the browser in light and dark mode, and the handoff entry is written.
+  - Depends on: SCRUM-61.3
+- [x] SCRUM-61.5 Current week and other semester weeks
+  - Files: `src/data/semester.ts`, `src/data/plan-week.ts`, tests in `src/data/__tests__/`
+  - Done when: tests cover today's week (the next one at the weekend, the first or last outside the semester), the week label across months and years, the live week moved to real dates, other weeks from the series and the class running now.
+  - Depends on: SCRUM-61.4
+- [x] SCRUM-61.6 Live week and week navigation on the student plan
+  - Files: `src/state/schedule-store.tsx`, `src/hooks/use-now.ts`, `src/components/week-nav.tsx`, `src/app/student/plan.tsx`, `src/components/week-grid.tsx`
+  - Done when: the plan opens on the current week and today, the arrows browse the semester, "Bieżący" returns, and the TERAZ card follows the clock.
+  - Depends on: SCRUM-61.5
+- [x] SCRUM-61.7 Lecturer screens with the dates of the current week
+  - Files: `src/data/change-form.ts`, `src/app/lecturer/change.tsx`, `src/data/mock-lecturer.ts`, `src/app/lecturer/(tabs)/index.tsx`
+  - Done when: the change form offers the days of the live week ("Tylko 30.11") and the lecturer header names its Monday; a change shows in the student's current week.
+  - Depends on: SCRUM-61.6
 ### SCRUM-63 Plan browser with filters, add to plan and saved tabs
 - [x] SCRUM-63.1 Field-plan contract and filtering logic
   - Files: `src/services/field-plan-types.ts`, `src/data/field-plan.ts`, `src/data/__tests__/field-plan.test.ts`, `src/data/mock-schedule.ts`
@@ -53,6 +82,7 @@ Ticket in progress: SCRUM-63 (all steps done, pull request pending; SCRUM-62 mer
   - Depends on: SCRUM-63.5
 
 ## Open questions
+- [ ] PDF export of the week ("Jako PDF (ten tydzień)"): waits for the team's decision D10; the sheet offers only .ics until then
 - [ ] A table for group change requests is missing from the ERD draft; proposed `prosba_zmiany_grupy` (team: SCRUM-47)
 - [ ] Where personalization lives long term: device only (now) or synced to the account (team, with the backend)
 
@@ -83,3 +113,23 @@ Ticket in progress: SCRUM-63 (all steps done, pull request pending; SCRUM-62 mer
   - Data is stored per `user.id|email` (the auth mock reuses `u-5`, `u-6`… after a reload) and keeps copies of added classes, so the plan shows them without the network; fresh field-plan data replaces the copies once loaded.
   - `tabLabel` and `saveTab` take the type labels / tab name from the caller, because `theme.ts` imports `global.css`, which Jest cannot load.
 - Fragile / not covered: the mock field plan has only 3 classes of other groups; the plan browser starts with "dr Anna Nowak" picked, as the prototype does; personalization is device-only (open question above); everything sits in one secure-store / localStorage value, so it should stay small (the installed expo-secure-store has no size limit, older ones warned above 2 KB); a write that happens before the saved data has loaded would replace the other users' data (not reachable today); the provider and screens have no render tests (the repo has no render test setup).
+
+### 2026-12-01 · SCRUM-61.1–SCRUM-61.4
+- Done: the demo semester calendar (`src/data/mock-semester.ts`: 1.10.2026–31.01.2027, week A from 9.11, days off 11.11 and 23.12–6.01) with date helpers (`src/data/semester.ts`); plan dates and `recurrence` (`weekly` / `weekA` / `weekB`) in `mock-schedule.ts`; `buildPlanIcs` (`src/data/ics-export.ts`): one event per class meeting of the semester in Europe/Warsaw, without days off and cancelled meetings; `sharePlanFile` (`src/services/plan-export*`: share sheet on the phone via `expo-sharing`, download on the web); the export sheet with only the .ics option and an error message; the vertical holiday column in the week grid.
+- Next conversation needs to know:
+  - The shown (live) week comes from the live plan with lecturers' changes; every other week repeats `SCHEDULE_DAYS`, whose built-in demo changes count as the series values. A move or extra class on a day off is dropped. Since SCRUM-61.5–61.7 the live week is the current calendar week (see the entry below).
+  - Classes added in the plan browser are not exported yet: pass them to `buildPlanIcs` (they meet every week).
+  - The lecturer settings variant opens the same sheet; a lecturer export needs the lecturer's plan data, which the mock does not have yet.
+  - PDF waits for the team's decision D10; the day view still shows classes on 11.11 until the "Dzień wolny" state of the day plan.
+- Fragile / not covered: the semester dates and days off are demo data (the data model has no calendar table); the share sheet on a phone was not tried in Expo Go in this session, only the web download (the file content is covered by tests).
+
+### 2026-12-01 · SCRUM-61.5–SCRUM-61.7
+- Done: the plan follows the calendar. `ScheduleProvider` starts with the live week moved to the current week (`datedWeek` in `src/data/plan-week.ts`, `currentWeekMonday` in `src/data/semester.ts`: the next week at the weekend, the first or last week outside the semester) and gives `weekMonday` and `today`; the student plan opens on today, `WeekNav` browses every semester week (other weeks from `seriesWeek`: the series without one-time change marks, Teams links from the live plan), "Bieżący" returns; the TERAZ card comes from the clock (`runningClass`, `useNow` every 30 s) and shows only during a class; the lecturer form offers the days of the live week (`dateOptions`, `ChangeFormValues.original`) and the lecturer header names its Monday (`lecturerHeader`). `WEEK_LABEL`, `CURRENT_CLASS_BANNER`, `DATE_OPTIONS`, `ORIGINAL_DATE` and `LECTURER_HEADER` are gone.
+- Next conversation needs to know:
+  - The live plan (`src/data/live-plan.ts`, a reducer in `ScheduleProvider`) moves to the new week when the app comes back to the foreground (`AppState` `active`, also a browser tab shown again); single-date changes stay with their week, whole-series changes and Teams links live in `series` and apply from the live week on, in browsed weeks and in the .ics file.
+  - A tab left visible over midnight does not move until it is hidden and shown again.
+  - Day ids (`mon-9` …) stay as keys in every week; only `date`, `dayNumber` and `fullDateLabel` move.
+  - The lecturer's own cards (TERAZ, Później) are still the static Monday demo; only the header and form dates follow the week. Inbox notifications keep their November dates (demo history).
+  - Classes added in the plan browser show in every browsed week (`plan.tsx` merges them into the shown week); the .ics file does not have them yet.
+- Fragile / not covered: the TERAZ card depends on the device clock, so a demo outside class hours or on a day off shows no card; the change form marks days off but still allows them; the day view still shows classes on a day off until the day plan's "Dzień wolny" state.
+

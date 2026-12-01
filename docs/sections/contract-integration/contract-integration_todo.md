@@ -4,9 +4,7 @@ Epic: SCRUM-45 Phase 0: Shared groundwork, API contract and backend skeleton · 
 Sources: SCRUM-49, SCRUM-48, SCRUM-47, SCRUM-46, SCRUM-45, SCRUM-42; `origin/feat/SCRUM-42-role-based-sign-in` (Kamil Klimas's backend skeleton reference); `ROADMAP.md` Phase 0, C1, C6; `docs/database/AGENTS.md`; `docs/sections/accounts/architecture.md`; `docs/sections/accounts/accounts_todo.md`; `docs/sections/contract-integration/AGENTS.md` and `docs/sections/contract-integration/architecture.md`; `backend/migrations/0001_init.sql`–`0003_session.sql`.
 
 ## Current state
-~~Ticket in progress: SCRUM-48 (all steps complete; ready for PR) · Branch: feat/SCRUM-48-backend-skeleton-PostgreSQL-migrations-CI · Next step: SCRUM-49 (API contract)~~ (2026-12-01: SCRUM-48, SCRUM-47, and SCRUM-42 merged to `main`; Jira `SCRUM-49` is the initial users database + sign-in integration tests, not the OpenAPI contract)
-
-Ticket in progress: SCRUM-49 (all steps complete; ready for PR) · Branch: `feat/SCRUM-49-users-database-sign-in-integration` · Next step: PR & merge to `main`, then API contract (ticket TBD)
+Ticket in progress: SCRUM-50 (all steps complete; ready for PR) · Branch: `feat/SCRUM-50-university-schedule-groups-schema` · Next step: PR & merge to `main`, then API contract (ticket TBD)
 
 ## Steps
 
@@ -60,6 +58,20 @@ Completes the accounts database schema on top of merged `SCRUM-48` (`backend/` s
   - Files: `.github/workflows/ci.yml`, `backend/README.md`, `docs/sections/contract-integration/architecture.md`, `docs/sections/accounts/architecture.md`, `AGENTS.md`, `docs/sections/contract-integration/contract-integration_todo.md`
   - Done when: `.github/workflows/ci.yml` runs a simple `db:reset` + `db:seed` smoke step (using a synthetic CI-only `SEED_DEMO_PASSWORD` env var on that step) and all SCRUM-49 integration tests (`npm test`) against PostgreSQL 17 (AC5); `backend/README.md` documents the 5 accounts tables, `doktorant.pk.edu.pl`, and `SEED_DEMO_PASSWORD`; `docs/sections/contract-integration/architecture.md` fixes the stale `SCRUM-49` OpenAPI label and records the accounts DB schema; `AGENTS.md` updates "Exists vs planned"; local end-to-end check (`db:reset`, `db:seed`, backend `lint`/`typecheck`/`test`, root `npx expo lint`/`npx tsc --noEmit`/`npm test`, secret scan, `spikes/SCRUM-41-auth/` unchanged) is green; PR body and Jira verification draft are ready.
   - Depends on: SCRUM-49.4
+
+### SCRUM-50 University, schedule, groups and import schema with demo plan seed
+- [x] SCRUM-50.1 Migrations `0005_university_schedule.sql` and `0006_groups.sql`
+  - Files: `backend/migrations/0005_university_schedule.sql`, `backend/migrations/0006_groups.sql`
+  - Done when: `db:reset` + `db:migrate` runs clean; constraint tests pass
+  - Depends on: SCRUM-48
+- [x] SCRUM-50.2 Demo plan seed (`seed-plan.ts`) matching `mock-schedule.ts`
+  - Files: `backend/scripts/seed-plan.ts`, `backend/package.json`
+  - Done when: querying GL1+L3 plan returns same 14 classes as `src/data/mock-schedule.ts`
+  - Depends on: SCRUM-50.1
+- [x] SCRUM-50.3 Constraint and seed integration tests
+  - Files: `backend/test/university-schema.test.ts`, `backend/test/groups-schema.test.ts`, `backend/test/seed-plan.test.ts`, `backend/test/db-scripts.test.ts`
+  - Done when: `npm --prefix backend test` passes all constraint and seed cases against PostgreSQL 17
+  - Depends on: SCRUM-50.1, SCRUM-50.2
 
 ### API contract and mock API (ticket TBD)
 Steps will be added once the Jira ticket key for the OpenAPI 3.1 contract (`contract/openapi.yaml`) and mock API is confirmed.
@@ -158,3 +170,8 @@ Steps will be added when those tickets start. During C6 login integration, updat
 - Done: resolved review findings on `feat/SCRUM-49-users-database-sign-in-integration`: removed contradictory "mock only / never shipped as backend seed data" demo-account bans in `AGENTS.md` (rule 5) and `docs/sections/accounts/AGENTS.md` to match the confirmed `SCRUM-49` `db:seed` decision; normalized `email` in `AccountsRepo.findByEmail` (`backend/src/accounts/accounts-repo.ts`) via `normalizeEmail` so it matches `findDomainRole`; tightened `app_user_email_lower_chk` in `backend/migrations/0004_users_schema_completion.sql` to also reject leading/trailing whitespace and empty strings (`email = lower(email) AND email = btrim(email) AND email <> ''`); updated `seedDatabase` in `backend/scripts/seed.ts` to query existing demo accounts first and hash missing accounts sequentially (avoiding 4 × 19 MiB parallel argon2id hashing and skipping hashing altogether on idempotent repeat runs); updated `backend/scripts/seed-admin.ts` to resolve `process.argv[1]` with `path.resolve(...)` like the other scripts; added `npm --prefix backend run db:migrate` to the Quick Start in `backend/README.md` and noted the C6 `doktorant.pk.edu.pl` follow-up for `src/data/auth-rules.ts`; expanded `backend/test/accounts-schema.test.ts`, `backend/test/accounts-integration.test.ts`, `backend/test/db-scripts.test.ts`, and `backend/test/seed-admin.test.ts`.
 - Next conversation needs to know: commit and push these review fixes to `feat/SCRUM-49-users-database-sign-in-integration` and merge the PR to `main`.
 - Fragile / not covered: frontend `src/data/auth-rules.ts` (`EMAIL_DOMAINS`) still only validates `student.pk.edu.pl` and `pk.edu.pl` until C6 login integration (tracked above).
+
+### 2026-12-01 · SCRUM-50
+- Done: created `backend/migrations/0005_university_schedule.sql` (faculty, field_of_study, cohort with `UNIQUE NULLS NOT DISTINCT`, student_group with same-cohort parent FK, subject, room, lecturer, plan_import, class_series with `cohort_id` + composite FKs + partial unique `source_key`, class_occurrence) and `backend/migrations/0006_groups.sql` (group_membership with composite FK + unique `(user_id, cohort_id, group_kind)`, group_change_request with same-cohort/kind composite FKs + `ON DELETE CASCADE`, plan_entry with `entry_type` and time-range checks); created idempotent `backend/scripts/seed-plan.ts` + `db:seed-plan` script in `backend/package.json` matching `src/data/mock-schedule.ts` (14 classes for CS year 2, GL1–GL3 + GL7, L1–L4, C1–C2, full `source_*` snapshot); created `backend/test/university-schema.test.ts`, `backend/test/groups-schema.test.ts`, `backend/test/seed-plan.test.ts`, and updated `backend/test/db-scripts.test.ts` expected migrations list; merged `origin/main` (`SCRUM-49`, `0004_users_schema_completion.sql`); verified `db:reset`, `db:seed-plan`, `npm --prefix backend run lint`, `npm --prefix backend run typecheck`, and `npm --prefix backend test` against PostgreSQL 17.
+- Next conversation needs to know: all steps of `SCRUM-50` are complete; open PR to `main` and proceed with API contract (ticket TBD).
+- Fragile / not covered: `db:seed` seeds `app_meta` and demo accounts, while the demo plan seed runs via `db:seed-plan`; `db:seed` / `db:seed-plan` integration can be unified later if needed.

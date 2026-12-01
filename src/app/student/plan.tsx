@@ -13,19 +13,23 @@ import { ExportSheet } from '@/components/export-sheet';
 import { Icon } from '@/components/icon';
 import { ClassCard, ErrorState, LoadingState, ScreenHeader, SegmentedControl } from '@/components/ui';
 import { WeekGrid } from '@/components/week-grid';
+import { WeekNav } from '@/components/week-nav';
 
-import { font, MaxContentWidth, Spacing } from '@/constants/theme';
+import { ClassKindLabels, font, MaxContentWidth, Spacing } from '@/constants/theme';
 import {
-  CURRENT_CLASS_BANNER,
   PLAN_TABS,
+  SCHEDULE_DAYS,
   USER_GROUPS_LABEL,
-  WEEK_LABEL,
   type ScheduleClassItem,
 } from '@/data/mock-schedule';
+import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
 import { classesForDay, filterFieldClasses, mergeAddedIntoDays, tabCardMeta } from '@/data/field-plan';
 import { groupsHeader } from '@/data/groups';
 import { plannedAdditions } from '@/data/plan-personalization';
+import { browsedWeek, runningClass, weekLabel } from '@/data/plan-week';
+import { localIsoDate, semesterMondays } from '@/data/semester';
 import { useFieldPlan } from '@/hooks/use-field-plan';
+import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
 import { usePlanPersonalization } from '@/state/plan-personalization';
 import { useSession } from '@/state/session';
@@ -35,7 +39,7 @@ type ViewMode = 'day' | 'week';
 
 export default function PlanScreen() {
   const theme = useTheme();
-  const { days } = useSchedule();
+  const { days, series, weekMonday } = useSchedule();
   const { user } = useSession();
   // Groups chosen at onboarding; the "KONTA DEMO" student keeps the default label.
   const groupsLabel = user?.groups ? groupsHeader(user.groups) : USER_GROUPS_LABEL;
@@ -44,19 +48,43 @@ export default function PlanScreen() {
   const [viewMode, setViewMode] = useState<ViewMode>('day');
   const [exportOpen, setExportOpen] = useState(false);
   const isWeek = viewMode === 'week';
-  const [selectedDayId, setSelectedDayId] = useState<string>(days[0].id);
+  // Null follows the calendar: the live week and today's day, also after the week changes.
+  const [browsedMonday, setBrowsedMonday] = useState<string | null>(null);
+  const [pickedDayId, setPickedDayId] = useState<string | null>(null);
+  const now = useNow();
+
+  // The live week carries lecturers' changes; any other week comes from the series.
+  const shownMonday = browsedMonday ?? weekMonday;
+  const isLiveWeek = shownMonday === weekMonday;
+  const shownDays = browsedWeek({
+    live: days,
+    base: SCHEDULE_DAYS,
+    series,
+    calendar: WINTER_SEMESTER_2026,
+    liveMonday: weekMonday,
+    monday: shownMonday,
+  });
+  const mondays = semesterMondays(WINTER_SEMESTER_2026);
+  const weekIndex = mondays.indexOf(shownMonday);
+  const goToWeek = (monday: string) => setBrowsedMonday(monday === weekMonday ? null : monday);
+  const nowDate = localIsoDate(now);
 
   const { status: fieldStatus, classes: fieldClasses, reload: reloadFieldPlan } = useFieldPlan();
   const { addedClasses, tabs } = usePlanPersonalization();
   // Classes added in the browser join the plan from their saved copies, refreshed once the field plan loads,
   // so the plan never waits for the network.
-  const planDays = mergeAddedIntoDays(days, plannedAdditions(addedClasses, fieldClasses));
+  // Added classes meet every week, so they join whichever week is shown.
+  const planDays = mergeAddedIntoDays(shownDays, plannedAdditions(addedClasses, fieldClasses));
   const savedTab = tabs.find((tab) => tab.id === activeTab);
   // A saved tab that no longer exists (e.g. after the account was deleted) falls back to "Główny".
   const showsLabs = activeTab === 'labs';
 
+  const todayId = planDays.find((day) => day.date === nowDate)?.id;
+  // Day ids repeat in every week, so today's weekday stays picked while browsing.
+  const liveTodayId = days.find((day) => day.date === nowDate)?.id;
+
   const selectedDay =
-    planDays.find((day) => day.id === selectedDayId) ?? planDays[0];
+    planDays.find((day) => day.id === (pickedDayId ?? liveTodayId)) ?? planDays[0];
 
   const filterClasses = (classes: ScheduleClassItem[]) =>
     showsLabs ? classes.filter((item) => item.kind === 'lab') : classes;
@@ -65,13 +93,10 @@ export default function PlanScreen() {
   const savedTabClasses = savedTab
     ? classesForDay(filterFieldClasses(fieldClasses, savedTab.filters), selectedDay.id)
     : [];
-  const currentClass = selectedDay.classes.find((c) => c.id === CURRENT_CLASS_BANNER.classId);
-  const showHeroCard =
-    viewMode === 'day' &&
-    !savedTab &&
-    selectedDay.id === CURRENT_CLASS_BANNER.dayId &&
-    currentClass !== undefined &&
-    !currentClass.cancelled;
+  const running =
+    viewMode === 'day' && !savedTab && isLiveWeek && selectedDay.date === nowDate
+      ? runningClass(selectedDay, now.getHours() * 60 + now.getMinutes(), WINTER_SEMESTER_2026)
+      : null;
 
   const handlePocAction = (title: string) => {
     Alert.alert(title, 'To jest wstępny widok PoC — akcja zostanie podpięta w kolejnych etapach.');
@@ -86,7 +111,7 @@ export default function PlanScreen() {
         <View style={styles.container}>
           {/* Header */}
           <ScreenHeader
-            eyebrow={isWeek ? WEEK_LABEL : selectedDay.fullDateLabel}
+            eyebrow={isWeek ? weekLabel(WINTER_SEMESTER_2026, shownMonday) : selectedDay.fullDateLabel}
             title="Mój plan"
             subtitle={isWeek ? undefined : groupsLabel}
             right={
@@ -175,10 +200,18 @@ export default function PlanScreen() {
             onChange={setViewMode}
           />
 
+          {isWeek && (
+            <WeekNav
+              onPrevious={weekIndex > 0 ? () => goToWeek(mondays[weekIndex - 1]) : undefined}
+              onNext={weekIndex < mondays.length - 1 ? () => goToWeek(mondays[weekIndex + 1]) : undefined}
+              onCurrent={isLiveWeek ? undefined : () => setBrowsedMonday(null)}
+            />
+          )}
+
           {/* Day strip */}
           {viewMode === 'day' && (
             <View style={styles.dayStrip}>
-              {days.map((day) => {
+              {planDays.map((day) => {
                 const isSelected = day.id === selectedDay.id;
                 const dotColor = isSelected
                   ? theme.primaryText
@@ -189,7 +222,7 @@ export default function PlanScreen() {
                 return (
                   <Pressable
                     key={day.id}
-                    onPress={() => setSelectedDayId(day.id)}
+                    onPress={() => setPickedDayId(day.id)}
                     style={({ pressed }) => [
                       styles.dayTile,
                       {
@@ -219,20 +252,20 @@ export default function PlanScreen() {
             </View>
           )}
 
-          {/* Hero current class card */}
-          {showHeroCard && (
+          {/* Hero current class card, from the clock */}
+          {running && (
             <View style={[styles.heroCard, { backgroundColor: theme.heroCard }]}>
               <View style={styles.heroTopRow}>
                 <Text style={[styles.heroStatusLabel, { color: theme.heroText }]}>TERAZ</Text>
                 <Text style={[styles.heroRemaining, { color: theme.heroTextMuted }]}>
-                  {CURRENT_CLASS_BANNER.remainingLabel}
+                  do końca {running.remainingMinutes} min
                 </Text>
               </View>
-              <Text style={[styles.heroTitle, { color: theme.heroText }]}>{CURRENT_CLASS_BANNER.title}</Text>
+              <Text style={[styles.heroTitle, { color: theme.heroText }]}>
+                {running.item.title} · {ClassKindLabels[running.item.kind]}
+              </Text>
               <Text style={[styles.heroDetails, { color: theme.heroTextMuted }]}>
-                {currentClass
-                  ? `${currentClass.room} · ${currentClass.lecturer} · ${currentClass.startTime}–${currentClass.endTime}`
-                  : CURRENT_CLASS_BANNER.details}
+                {`${running.item.room} · ${running.item.lecturer} · ${running.item.startTime}–${running.item.endTime}`}
               </Text>
 
               <View
@@ -244,19 +277,21 @@ export default function PlanScreen() {
                   style={[
                     styles.progressFill,
                     {
-                      width: `${Math.round(CURRENT_CLASS_BANNER.progress * 100)}%`,
+                      width: `${Math.round(running.progress * 100)}%`,
                       backgroundColor: theme.heroText,
                     },
                   ]}
                 />
               </View>
 
-              <View style={[styles.heroBanner, { backgroundColor: theme.heroBanner }]}>
-                <Icon name="bell" size={16} color={theme.heroText} />
-                <Text style={[styles.heroBannerText, { color: theme.heroText }]}>
-                  {CURRENT_CLASS_BANNER.noticeText}
-                </Text>
-              </View>
+              {running.item.changeNotice ? (
+                <View style={[styles.heroBanner, { backgroundColor: theme.heroBanner }]}>
+                  <Icon name="bell" size={16} color={theme.heroText} />
+                  <Text style={[styles.heroBannerText, { color: theme.heroText }]}>
+                    {running.item.changeNotice}
+                  </Text>
+                </View>
+              ) : null}
             </View>
           )}
 
@@ -309,7 +344,7 @@ export default function PlanScreen() {
               ))}
             </View>
           ) : (
-            <WeekGrid days={planDays} todayId={CURRENT_CLASS_BANNER.dayId} />
+            <WeekGrid days={planDays} todayId={todayId} />
           )}
         </View>
       </ScrollView>
