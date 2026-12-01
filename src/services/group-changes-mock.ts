@@ -19,11 +19,14 @@ import type {
   GroupMember,
   GroupOption,
 } from '@/services/group-changes-types';
+import { type MockDirectory, mockDirectory } from '@/services/mock-directory';
 
 interface GroupChangesMockOptions {
   /** Simulated network delay, so the screen can show its loading state. */
   delayMs?: number;
   now?: () => Date;
+  /** Shared mock state; when given, the starosta of a group comes from the role assignments (SCRUM-75). */
+  directory?: MockDirectory;
 }
 
 interface Assignment {
@@ -44,7 +47,13 @@ function fail<T>(error: GroupChangesError): GroupChangesResult<T> {
 }
 
 /** In-memory group-changes service. Requests, moves and sizes live until the app restarts. */
-export function createGroupChangesMock({ delayMs = 300, now = () => new Date() }: GroupChangesMockOptions = {}): GroupChangesService {
+export function createGroupChangesMock({
+  delayMs = 300,
+  now = () => new Date(),
+  directory,
+}: GroupChangesMockOptions = {}): GroupChangesService {
+  const starostaNameOf = (deanGroup: string): string | null =>
+    directory ? (directory.starostaOf(deanGroup)?.name ?? null) : (STAROSTA_NAMES[deanGroup] ?? null);
   const assignments = new Map<string, Assignment>(
     SEED_MEMBERS.map((member) => [member.id, { name: member.name, choice: { ...member.choice }, changedByService: false }]),
   );
@@ -185,7 +194,7 @@ export function createGroupChangesMock({ delayMs = 300, now = () => new Date() }
           choice: { ...choice },
           groups: [groupInfo(choice, 'dean'), groupInfo(choice, 'lab'), groupInfo(choice, 'exercise'), { ...LANGUAGE_GROUP }],
           options: { lab: optionsFor(choice, 'lab'), exercise: optionsFor(choice, 'exercise') },
-          starostaName: STAROSTA_NAMES[choice.deanGroup] ?? null,
+          starostaName: starostaNameOf(choice.deanGroup),
         },
       };
     },
@@ -201,7 +210,7 @@ export function createGroupChangesMock({ delayMs = 300, now = () => new Date() }
       if (!choice) {
         return fail('no-groups');
       }
-      if (!STAROSTA_NAMES[choice.deanGroup]) {
+      if (!starostaNameOf(choice.deanGroup)) {
         return fail('no-starosta');
       }
       if (requests.some((item) => item.studentId === user.id && item.status === 'pending')) {
@@ -301,4 +310,4 @@ export function createGroupChangesMock({ delayMs = 300, now = () => new Date() }
   };
 }
 
-export const groupChangesService = createGroupChangesMock();
+export const groupChangesService = createGroupChangesMock({ directory: mockDirectory });
