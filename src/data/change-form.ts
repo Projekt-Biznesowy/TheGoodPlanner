@@ -1,7 +1,8 @@
 import type { LecturerClass } from '@/data/mock-lecturer';
 import type { ScheduleDay } from '@/data/mock-schedule';
 import type { ChangeKind, ChangeNotice } from '@/data/schedule-changes';
-import { weekdayIndex } from '@/data/semester';
+import type { SemesterCalendar } from '@/data/mock-semester';
+import { dayOffLabel, weekdayIndex } from '@/data/semester';
 import type { ChangeNoticeSubmitError, SubmitChangeNoticeInput } from '@/services/change-notices-types';
 
 /** A day of the live week; a moved or extra class can only land in this week. */
@@ -16,15 +17,17 @@ export interface DateOption {
 
 const WEEKDAYS = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
 
-/** The days of the live week the form offers ("12.11.2026", "czwartek", "12.11"). */
-export function dateOptions(days: ScheduleDay[]): DateOption[] {
+/** The days of the live week the form offers ("12.11.2026", "czwartek", "12.11"); a day off is marked with its name. */
+export function dateOptions(days: ScheduleDay[], calendar: SemesterCalendar): DateOption[] {
   return days.flatMap((day) => {
     if (!day.date) {
       return [];
     }
     const [year, month, dayOfMonth] = day.date.split('-').map(Number);
     const short = `${dayOfMonth}.${month}`;
-    return [{ dayId: day.id, label: `${short}.${year}`, weekday: WEEKDAYS[weekdayIndex(day.date)], short }];
+    const dayOff = dayOffLabel(calendar, day.date);
+    const label = dayOff ? `${short}.${year} · ${dayOff}` : `${short}.${year}`;
+    return [{ dayId: day.id, label, weekday: WEEKDAYS[weekdayIndex(day.date)], short }];
   });
 }
 

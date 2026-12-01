@@ -29,6 +29,7 @@ import {
   type ChangeFormValues,
 } from '@/data/change-form';
 import { LECTURER_CLASSES } from '@/data/mock-lecturer';
+import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
 import type { ChangeKind } from '@/data/schedule-changes';
 import { useNetworkStatus } from '@/hooks/use-network-status';
 import { useTheme } from '@/hooks/use-theme';
@@ -63,7 +64,7 @@ export default function ChangeNoticeScreen() {
 
   const cls = LECTURER_CLASSES.find((c) => c.id === classId) ?? LECTURER_CLASSES[0];
   // Dates of the live week; the demo class starts from its Monday.
-  const options = dateOptions(days);
+  const options = dateOptions(days, WINTER_SEMESTER_2026);
   const date = options.find((d) => d.dayId === dayId) ?? options[3];
   const original = options[0].short;
   const form: ChangeFormValues = { kind, scope, room, date, time, original };

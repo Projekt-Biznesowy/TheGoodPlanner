@@ -18,7 +18,7 @@ import { datedWeek } from '@/data/plan-week';
 
 const gl1 = LECTURER_CLASSES[0];
 const gl7 = LECTURER_CLASSES[1];
-const thursday = dateOptions(SCHEDULE_DAYS).find((d) => d.dayId === 'thu-12')!;
+const thursday = dateOptions(SCHEDULE_DAYS, WINTER_SEMESTER_2026).find((d) => d.dayId === 'thu-12')!;
 
 describe('describeChange', () => {
   test('room change for one date uses the prototype copy', () => {
@@ -285,7 +285,7 @@ describe('dates of the current week', () => {
   const week = datedWeek(SCHEDULE_DAYS, WINTER_SEMESTER_2026, '2026-11-30');
 
   test('the form offers the days of the live week', () => {
-    const options = dateOptions(week);
+    const options = dateOptions(week, WINTER_SEMESTER_2026);
 
     expect(options.map((option) => option.label)).toEqual(['30.11.2026', '1.12.2026', '2.12.2026', '3.12.2026', '4.12.2026']);
     expect(options.map((option) => option.weekday)).toEqual(['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek']);
@@ -293,7 +293,7 @@ describe('dates of the current week', () => {
   });
 
   test('the summary names the date of the class in the live week', () => {
-    const date = dateOptions(week)[3];
+    const date = dateOptions(week, WINTER_SEMESTER_2026)[3];
 
     expect(describeChange(gl1, { kind: 'room', scope: 'occurrence', room: '3.12', date, time: '12:15', original: '30.11' })).toBe(
       'Bazy danych LAB, GL1 L3: sala 2.14 → 3.12 w poniedziałek 30.11.',
@@ -301,6 +301,13 @@ describe('dates of the current week', () => {
     expect(describeChange(gl1, { kind: 'time', scope: 'occurrence', room: '3.12', date, time: '12:15', original: '30.11' })).toBe(
       'Bazy danych LAB, GL1 L3: nowy termin czwartek 3.12, 12:15.',
     );
+  });
+
+  test('a day off is marked in the form', () => {
+    const options = dateOptions(datedWeek(SCHEDULE_DAYS, WINTER_SEMESTER_2026, '2026-12-21'), WINTER_SEMESTER_2026);
+
+    expect(options[1].label).toBe('22.12.2026');
+    expect(options[2].label).toBe('23.12.2026 · Przerwa świąteczna');
   });
 
   test('the cancellation warning names that date', () => {
