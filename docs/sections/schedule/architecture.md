@@ -13,10 +13,11 @@ Every user sees a plan built from their groups, with applied change notices, and
   - `room-proposals` contract, entry point, mock service, and provider (`src/services/room-proposals-types.ts`, `room-proposals.ts`, `room-proposals-mock.ts`, `src/data/room-proposals.ts`, `src/data/mock-room-proposals.ts`, `src/state/room-proposals.tsx`, mounted in `src/app/_layout.tsx`) are scaffolded for `SCRUM-68` (`changes-notifications`), which will build `src/app/lecturer/(tabs)/proposals.tsx` and align field names with Phase 0 / `SCRUM-47`.
   - Student-side rendering of `ClassCard` `remote` and `onPressTeams` from `ScheduleClassItem` in `src/app/student/plan.tsx` belongs to `SCRUM-60`.
 - `src/data/groups.ts` defines the group model of the PoC: field of study, dean group (`GL1`…), lab and exercise subgroups, and the one-time choice saved through `authService.saveGroupChoice`.
-- Plan tabs (`main`, `labs`), week grid with week A/B and the holiday column, the `TERAZ` card, the `.ics` export sheet (see Week export below).
+- Plan tabs (`main`, `labs`), week grid with week A/B and the holiday column, week navigation, the `TERAZ` card from the clock, the `.ics` export sheet (see Week export below).
 
 - Nothing is stored on the device except the session.
 - Week export (SCRUM-61): `buildPlanIcs` (`src/data/ics-export.ts`) turns the plan into one .ics event per class meeting of the semester (Europe/Warsaw, week A/B, no days off or cancelled meetings) from the demo semester calendar (`src/data/mock-semester.ts`); `sharePlanFile` shares it on the phone (`expo-sharing`) or downloads it on the web; the week grid shows days off as a holiday column.
+- Current week (SCRUM-61): the live plan in `ScheduleProvider` is the current calendar week (`datedWeek`, `currentWeekMonday`), so lecturers' changes land there; other semester weeks are built from the series (`seriesWeek` in `src/data/plan-week.ts`) for the week navigation; the lecturer change form and header take their dates from the live week.
 - Group change requests (SCRUM-62): the `group-changes` contract with an in-memory mock (`src/services/group-changes*`) keeps requests and each student's assignment; the Grupa tab (`src/app/student/group.tsx`, `useMyGroup`) shows the groups, sends and cancels requests and copies groups changed by the service into the session. The starosta methods (`listRequests`, `approve`, `reject`, `moveStudent`, `listMembers`) wait for the panel in SCRUM-72.
 
 
