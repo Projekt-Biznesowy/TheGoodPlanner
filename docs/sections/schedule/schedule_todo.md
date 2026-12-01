@@ -1,73 +1,85 @@
 # schedule todo
 
-Epic: SCRUM-58 Role screens: every app screen working on mock data (ROADMAP P6, J3) · Created 2026-11-30 by the bootstrap conversation.
-Sources: SCRUM-66, SCRUM-58, SCRUM-64 (notifications contract on main), SCRUM-68 (room proposals, contract scaffolded here), SCRUM-60 (student plan card consumer); ROADMAP P6, J3; `docs/sections/schedule/AGENTS.md`, `docs/sections/schedule/architecture.md`, `docs/sections/changes-notifications/architecture.md`; Figma prototype (`2psznqm4DbjKt1JHQhzV0C`, frames `6:1204` "Prowadzący · Plan dnia i link Teams", `6:1380` "Prowadzący · Propozycje sal", and `6:344` student remote card).
+Epic: SCRUM-58 Role screens: every app screen working on mock data · Created 2026-11-30.
+Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes contract); Figma "Student · Moja grupa i zmiana grupy" and "Student · Przeglądarka planu"; `StudentGrupy.dc.html`, `StarostaGrupa.dc.html` and `StudentFiltry.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`); `docs/sections/schedule/architecture.md` (personalization never changes the official plan).
 
 ## Current state
-Ticket in progress: SCRUM-66 (ready for PR) · Branch: feat/SCRUM-66-lecturer-plan-teams-counters · Next step: none (all steps done)
+Ticket in progress: SCRUM-63 (all steps done, pull request pending; SCRUM-62 merged) · Branch: feat/SCRUM-63-plan-browser · Next step: none in SCRUM-63; SCRUM-60 adds "+ Zakładka" and managing tabs, SCRUM-72 builds the starosta panel
 
 ## Steps
 
-### SCRUM-66 Lecturer day plan: saved Teams link and live counters
-- [x] SCRUM-66.1 Teams link validation, linked remote class in mock schedule, and pure updater
-  - Files: `src/data/teams-link.ts`, `src/data/__tests__/teams-link.test.ts`, `src/data/mock-schedule.ts`, `src/data/mock-lecturer.ts`, `src/data/schedule-changes.ts`, `src/data/__tests__/schedule-changes.test.ts`
-  - Done when: pure `validateTeamsLink` accepts only `https://teams.microsoft.com/…` URLs (trimming whitespace, rejecting non-HTTPS, other/spoofed hosts, bare root or empty input with a Polish error message); `ScheduleClassItem` in `src/data/mock-schedule.ts` adds `remote?: boolean` and `teamsUrl?: string` and includes a remote class taught by `dr Anna Nowak` linked from `src/data/mock-lecturer.ts` (`later-hd` / `lect-hd`); pure immutable `setTeamsUrl(days, classId, url)` and `findClassTeamsUrl(days, classId)` in `src/data/schedule-changes.ts` are unit tested; `npx expo lint`, `npx tsc --noEmit`, and `npm test` pass.
+### SCRUM-62 My group: group change request (student)
+- [x] SCRUM-62.1 Group-changes contract and group screen logic
+  - Files: `src/services/group-changes-types.ts`, `src/data/group-changes.ts`, `src/data/__tests__/group-changes.test.ts`
+  - Done when: tests cover Polish plurals of people and requests, group descriptions, the screen eyebrow, option and status labels, request dates, reason trimming, the send rule, splitting the pending request from the history, the starosta's waiting count without their own request, and the session sync.
   - Depends on: none
-- [x] SCRUM-66.2 Save Teams link in ScheduleProvider
-  - Files: `src/state/schedule-store.tsx`
-  - Done when: `ScheduleProvider` / `useSchedule()` exposes `setTeamsUrl(classId: string, url: string)` backed by the pure updater from `SCRUM-66.1`, so saving a link updates the shared plan read by both lecturer and student screens without mutating state; `npx expo lint`, `npx tsc --noEmit`, and `npm test` pass.
-  - Depends on: SCRUM-66.1
-- [x] SCRUM-66.3 Minimal room-proposals contract, mock service, and state provider (for SCRUM-68)
-  - Files: `src/services/room-proposals-types.ts`, `src/data/mock-room-proposals.ts`, `src/data/room-proposals.ts`, `src/services/room-proposals-mock.ts`, `src/services/room-proposals.ts`, `src/state/room-proposals.tsx`, `src/app/_layout.tsx`, `src/data/__tests__/room-proposals.test.ts`, `src/services/__tests__/room-proposals-mock.test.ts`
-  - Done when: follows the one-API-client-layer pattern (`*-types.ts`, `*-mock.ts`, entry point, provider mounted in `src/app/_layout.tsx` guarding stale user responses like `NotificationsProvider`); mock starts with the 2 waiting lecturer proposals from Figma `6:1380` (GL1 Ola Mróz `2.14 → 3.12`, GL7 Bartek Lis `2.14 → 1.07`); pure helpers compute `countPendingProposals` and dynamic Polish subtitle; tests verify deciding 1 of 2 waiting proposals (`accepted` or `rejected`) lowers the pending count to 1 and deciding both lowers it to 0; `npx expo lint`, `npx tsc --noEmit`, and `npm test` pass.
+- [x] SCRUM-62.2 In-memory group-changes mock with demo data
+  - Files: `src/data/mock-group-changes.ts`, `src/services/group-changes-mock.ts`, `src/services/group-changes.ts`, `src/services/__tests__/group-changes-mock.test.ts`
+  - Done when: tests show sending, cancelling, every error code, approval changing the assignment and group sizes, rejection, moving a student, a full subgroup, copies returned, and the session's groups applying until the service changes them.
+  - Depends on: SCRUM-62.1
+- [x] SCRUM-62.3 Grupa tab with my groups and change requests
+  - Files: `src/hooks/use-my-group.ts`, `src/components/group-change-form.tsx`, `src/components/group-requests.tsx`, `src/app/student/group.tsx`
+  - Done when: a student sees their groups instead of the placeholder, cannot send without a new subgroup, can send and cancel a request, sees the history; a starosta sees the number of waiting requests and the way into the panel.
+  - Depends on: SCRUM-62.1, SCRUM-62.2
+- [x] SCRUM-62.4 Browser check and section docs
+  - Files: `docs/sections/schedule/schedule_todo.md`, `docs/sections/schedule/architecture.md`
+  - Done when: the student and starosta flows and a one-off approval are checked in the browser in light and dark mode, and the handoff entry is written.
+  - Depends on: SCRUM-62.3
+
+### SCRUM-63 Plan browser with filters, add to plan and saved tabs
+- [x] SCRUM-63.1 Field-plan contract and filtering logic
+  - Files: `src/services/field-plan-types.ts`, `src/data/field-plan.ts`, `src/data/__tests__/field-plan.test.ts`, `src/data/mock-schedule.ts`
+  - Done when: tests cover building the field plan from the student's plan, each filter alone and combined, the filter options, the counter plurals, tab names, card lines and merging added classes into the plan days.
   - Depends on: none
-- [x] SCRUM-66.4 Wire saved Teams link, validation, and live counters on lecturer day plan and tab bar
-  - Files: `src/app/lecturer/(tabs)/index.tsx`, `src/app/lecturer/(tabs)/_layout.tsx`, `src/data/lecturer-plan.ts`, `src/data/__tests__/lecturer-plan.test.ts`
-  - Done when: lecturer remote class reads saved `teamsUrl` from `useSchedule()`, toggles `"Link Teams dodany · zmień"` (pre-filling the saved link when editing), validates via `validateTeamsLink` showing inline Polish error on `TextField` and saving nothing on invalid input, and persists valid links via `setTeamsUrl`; header bell badge and `accessibilityLabel` read `useNotifications()` (`unreadCount`, `badgeFor`, `unreadLabel`) hiding the badge at 0; `"Propozycje zmiany sali"` card count/subtitle and `Propozycje` tab badge read `useRoomProposals()` (`pendingCount`, `badgeFor`, dynamic subtitle); `theme.test.ts`, `npx expo lint`, `npx tsc --noEmit`, and `npm test` pass.
-  - Depends on: SCRUM-66.1, SCRUM-66.2, SCRUM-66.3
-- [x] SCRUM-66.5 End-to-end verification, light/dark check, and section docs update
-  - Files: `docs/sections/schedule/architecture.md`, `docs/sections/schedule/schedule_todo.md`
-  - Done when: all acceptance criteria are verified (invalid link shows Polish error and saves nothing; valid Teams link persists in `ScheduleProvider` on the linked remote class; deciding 1 of 2 waiting proposals updates card count and tab badge to 1), light and dark mode on mobile and web widths match Figma `6:1204`, `docs/sections/schedule/architecture.md` records the Teams link field and `room-proposals` handoff, `schedule_todo.md` is ticked with handoff log, and `npx expo lint`, `npx tsc --noEmit`, and `npm test` pass.
-  - Depends on: SCRUM-66.1, SCRUM-66.2, SCRUM-66.3, SCRUM-66.4
+- [x] SCRUM-63.2 Saved tabs storage and field plan mock
+  - Files: `src/data/plan-personalization.ts`, `src/data/mock-field-plan.ts`, `src/services/field-plan-mock.ts`, `src/services/field-plan.ts`, tests
+  - Done when: tests show broken or old saved data starting empty, data kept per user, adding and removing classes, saving a tab without duplicates and the mock returning copies.
+  - Depends on: SCRUM-63.1
+- [x] SCRUM-63.3 Personalization provider and field plan hook
+  - Files: `src/state/plan-personalization.tsx`, `src/hooks/use-field-plan.ts`, `src/app/_layout.tsx`, `src/components/settings-screen.tsx`, `src/components/ui/select-field.tsx`
+  - Done when: lint, tsc and all tests pass; deleting the account also clears the user's tabs and added classes.
+  - Depends on: SCRUM-63.2
+- [x] SCRUM-63.4 Plan browser screen
+  - Files: `src/app/student/browse.tsx`, `src/components/field-class-card.tsx`, `src/components/browse-automations.tsx`
+  - Done when: the screen matches the prototype: filters, counter, clear, results with "Dodaj" / "W planie", empty state, saving a tab and the switch.
+  - Depends on: SCRUM-63.3
+- [x] SCRUM-63.5 Saved tabs and added classes in the plan
+  - Files: `src/app/student/plan.tsx`
+  - Done when: saved tabs show matching classes of the whole field in the day view, added classes show in "Główny", and both survive a restart.
+  - Depends on: SCRUM-63.4
+- [x] SCRUM-63.6 Browser check and section docs
+  - Files: `docs/sections/schedule/schedule_todo.md`, `docs/sections/schedule/architecture.md`
+  - Done when: the flows are checked in the browser in light and dark mode and the handoff entry is written.
+  - Depends on: SCRUM-63.5
 
 ## Open questions
-- [ ] Merge coordination for `docs/sections/schedule/schedule_todo.md`: unmerged branches `feat/SCRUM-62-my-group` and `feat/SCRUM-63-plan-browser` also create `schedule_todo.md` independently; combine ticket headings and handoff logs when merging to `main` (team, SCRUM-58).
-- [ ] Cross-section handoff for `room-proposals`: `SCRUM-66.3` scaffolds `src/services/room-proposals*` and `src/state/room-proposals.tsx` so live counters work immediately; `SCRUM-68` (in `changes-notifications`) should extend this contract/mock instead of creating a parallel one, and align field names with Phase 0 / `SCRUM-47` once agreed (team, SCRUM-68 / SCRUM-47).
-- [ ] Student-side visual button for AC1: `src/app/student/plan.tsx` (owned by `SCRUM-60`) does not pass `remote` or `onPressTeams` to `ClassCard` yet (`ClassCard` already supports both props); `SCRUM-60` should wire them from `ScheduleClassItem.remote` / `teamsUrl` (team, SCRUM-60).
-- [x] Clearing an already-saved Teams link: decide whether submitting an empty field removes the link or shows a validation error — default in `SCRUM-66.1` is to reject empty input with a Polish error message per AC2 unless a dedicated remove action is requested (product/team, SCRUM-66) — resolved in review follow-up: empty submission keeps the validation error per AC2, label drops `(opcjonalnie)`, and a dedicated `"Usuń link"` button clears saved links when present.
+- [ ] A table for group change requests is missing from the ERD draft; proposed `prosba_zmiany_grupy` (team: SCRUM-47)
+- [ ] Where personalization lives long term: device only (now) or synced to the account (team, with the backend)
 
 ## Handoff log
-### 2026-11-30 · bootstrap
-- Done: created `docs/sections/schedule/schedule_todo.md` with steps `SCRUM-66.1`–`SCRUM-66.5` on branch `feat/SCRUM-66-lecturer-plan-teams-counters` from Jira `SCRUM-66` (Epic `SCRUM-58`, ROADMAP `P6` / `J3`), Figma frames `6:1204` & `6:1380`, and user decisions (schedule section todo, minimal `room-proposals` contract for `SCRUM-68`, linked remote class in `mock-schedule.ts` while leaving `student/plan.tsx` to `SCRUM-60`). Baseline `npm test` passes (22 suites, 227 tests).
-- Next conversation needs to know: start with `SCRUM-66.1` (or `SCRUM-66.3` in parallel). `SCRUM-64` (`useNotifications`, `badgeFor`, `unreadLabel`) is already on `main` (lecturer starts with 2 unread). `TextField` already supports an `error` prop with red border + alert icon, and `ClassCard` already supports `remote` + `onPressTeams`. Remember `theme.ts` imports `global.css`, which Jest cannot load, so pure modules under `src/data/` tested in Jest must not import runtime values from `theme.ts` (type-only imports are fine). Follow React Compiler rules (no synchronous `setState` in `useEffect`), no color literals outside `theme.ts`, and Polish UI copy / English code.
-- Fragile / not covered: `src/app/student/plan.tsx` is intentionally untouched until `SCRUM-60`; `src/app/lecturer/(tabs)/proposals.tsx` stays a placeholder until `SCRUM-68` builds the decision UI on top of `useRoomProposals()`; `schedule_todo.md` will need a markdown merge with `SCRUM-62` and `SCRUM-63` once their PRs land.
+### 2026-11-30 · SCRUM-62.1–SCRUM-62.4
+- Done: the `group-changes` contract (`src/services/group-changes-types.ts`, entry `group-changes.ts`) with an in-memory mock and demo data for GL1 (`src/data/mock-group-changes.ts`); pure logic and Polish copy in `src/data/group-changes.ts`; the `useMyGroup` hook; the Grupa tab with "TWOJE GRUPY", the change request form, the pending request with "Anuluj prośbę", the history, and the starosta card with the number of waiting requests.
+- Next conversation needs to know:
+  - SCRUM-72 builds the starosta panel on `listRequests`, `approve`, `reject`, `moveStudent` and `listMembers`; a starosta cannot decide their own request or move themselves (`own-request`), and approving or moving into a full subgroup returns `group-full`.
+  - The service owns each student's assignment once it approved or moved them; before that the session's groups apply. The Grupa tab copies changed groups into the session with `updateUser`, so the plan header and the settings profile follow.
+  - Only lab and exercise subgroups can be changed (decision of 30.11); the language group is shown but fixed.
+  - The notification about the starosta's decision is not sent yet; SCRUM-72 adds it to the inbox.
+  - Field names follow the ERD draft; a `prosba_zmiany_grupy` table is proposed for SCRUM-47.
+- Fragile / not covered: the mock keeps its state in memory, so a page reload starts from the demo data again; after signing in again on a demo account the plan header shows the old lab until the Grupa tab is opened; the inbox demo data (#12) names the GL1 starosta "Ola Mróz", while the Grupa tab shows the demo starosta account "Marek Zieliński"; the starosta panel itself is still a placeholder.
 
-### 2026-11-30 · SCRUM-66.1
-- Done: added `validateTeamsLink` in `src/data/teams-link.ts` (accepts only `https://teams.microsoft.com/…` with a non-empty path, normalizes scheme/host, returns Polish error messages), added `remote?: boolean` and `teamsUrl?: string` on `ScheduleClassItem` in `src/data/mock-schedule.ts` with `mon-4` (`Hurtownie danych`, 14:00–15:30, `dr Anna Nowak`, `remote: true`; displaced `Inżynieria oprogramowania` moved to `wed-3` 12:30–14:00), linked `lect-hd` and `later-hd` in `src/data/mock-lecturer.ts` via `studentClassId: 'mon-4'`, added `findClassTeamsUrl` and `setTeamsUrl` in `src/data/schedule-changes.ts`, and added unit tests in `src/data/__tests__/teams-link.test.ts` and `src/data/__tests__/schedule-changes.test.ts`. Verified `npx expo lint`, `npx tsc --noEmit`, and `npm test` (23 suites, 242 tests).
-- Next conversation needs to know: proceed with `SCRUM-66.2` (expose `setTeamsUrl(classId: string, url: string)` in `src/state/schedule-store.tsx` backed by `setTeamsUrl` from `src/data/schedule-changes.ts`) or `SCRUM-66.3` (no dependency on `SCRUM-66.2`). `validateTeamsLink(raw)` returns `{ ok: true; url: string } | { ok: false; error: string }`, and `LECTURER_LATER` items now carry `studentClassId: string | null` (`later-hd` → `'mon-4'`).
-- Fragile / not covered: `ScheduleProvider` does not expose `setTeamsUrl` yet (`SCRUM-66.2`), and the lecturer/student screens do not read or write `teamsUrl` yet (`SCRUM-66.4` and `SCRUM-60`).
+### 2026-11-30 · SCRUM-62 review
+- Done: a failed cancel stays on the ready screen and shows `cancelError` on the pending card, because `load()` runs only after a successful cancel. A second tap is ignored with `cancellingRef`. `load()` clears `cancelError`. The comment in `group-changes-mock.test.ts` is gone; the test name states the new sign-in.
+- Next conversation needs to know: the same rule as send — reload only on success, so a network failure does not replace the action error with the full-screen "Nie udało się wczytać grup".
+- Fragile / not covered: `useMyGroup` itself has no component test; the cancel outcome (success vs thrown request) is covered by `cancelOutcome` in `group-changes.test.ts`.
 
-### 2026-11-30 · SCRUM-66.2
-- Done: exposed `setTeamsUrl(classId: string, url: string)` on `ScheduleProvider` / `useSchedule()` in `src/state/schedule-store.tsx` backed by `setTeamsUrl` from `src/data/schedule-changes.ts`, updating `days` immutably without mutating state. Verified `npx expo lint`, `npx tsc --noEmit`, and `npm test` (23 suites, 242 tests).
-- Next conversation needs to know: proceed with `SCRUM-66.3` for the minimal `room-proposals` contract, mock service, and state provider, then `SCRUM-66.4` to wire `useSchedule().setTeamsUrl` and live counters in the lecturer day plan.
-- Fragile / not covered: `ScheduleProvider` holds changes in memory only until offline storage (C3); the lecturer screen does not call `setTeamsUrl` or read `teamsUrl` yet until `SCRUM-66.4`, and `src/app/student/plan.tsx` remains for `SCRUM-60`.
-
-### 2026-11-30 · SCRUM-66.3
-- Done: created the room-proposals contract (`src/services/room-proposals-types.ts`), single entry point (`src/services/room-proposals.ts`), and in-memory mock (`src/services/room-proposals-mock.ts`) backed by the 2 waiting lecturer proposals from Figma `6:1380` (`rp-1` GL1 Ola Mróz `2.14` → `3.12`, `rp-2` GL7 Bartek Lis `2.14` → `1.07`) in `src/data/mock-room-proposals.ts`, pure helpers (`countPendingProposals`, `decideProposal`, `pendingProposalsSubtitle`, `pendingProposalsLabel`) in `src/data/room-proposals.ts`, and `RoomProposalsProvider` / `useRoomProposals()` in `src/state/room-proposals.tsx` mounted in `src/app/_layout.tsx` (guarding stale user responses like `NotificationsProvider`). Added unit tests in `src/data/__tests__/room-proposals.test.ts` and `src/services/__tests__/room-proposals-mock.test.ts`. Verified `npx expo lint`, `npx tsc --noEmit`, and `npm test` (25 suites, 265 tests).
-- Next conversation needs to know: proceed with `SCRUM-66.4` to wire `useSchedule().setTeamsUrl` + `validateTeamsLink`, `useNotifications()` bell badge, and `useRoomProposals()` (`pendingCount`, `pendingProposalsSubtitle`, `badgeFor`) in `src/app/lecturer/(tabs)/index.tsx` and `src/app/lecturer/(tabs)/_layout.tsx`. `SCRUM-68` should reuse `useRoomProposals()` / `roomProposalsService` (`decide(id, 'accepted' | 'rejected')`) and align `RoomProposal` field names with Phase 0 / `SCRUM-47` once agreed.
-- Fragile / not covered: `src/app/lecturer/(tabs)/index.tsx` and `src/app/lecturer/(tabs)/_layout.tsx` still use fixed counters until `SCRUM-66.4`; `src/app/lecturer/(tabs)/proposals.tsx` remains a placeholder until `SCRUM-68`; deciding a proposal (`decide`) does not yet apply the accepted room change to `ScheduleProvider` (belongs to `SCRUM-68`).
-
-### 2026-11-30 · SCRUM-66.4
-- Done: created pure lecturer day-plan helpers (`savedTeamsUrlFor`, `teamsButtonLabel`, `toggleTeamsEditor`, `updateTeamsDraft`, `submitTeamsEditor`, `bellAccessibilityLabel`, `proposalsCardAccessibilityLabel`, `withProposalsBadge`) in `src/data/lecturer-plan.ts` with unit tests in `src/data/__tests__/lecturer-plan.test.ts`; wired `src/app/lecturer/(tabs)/index.tsx` to `useSchedule()` (reading saved `teamsUrl` on `later-hd`, pre-filling on `"Link Teams dodany · zmień"`, validating via `validateTeamsLink` with inline Polish errors on `TextField` and rejecting invalid URLs without saving), `useNotifications()` (live bell badge hidden at 0 and `unreadLabel`), and `useRoomProposals()` (live pending count, neutral empty-state card at 0, dynamic `pendingProposalsSubtitle`); wired `src/app/lecturer/(tabs)/_layout.tsx` `Propozycje` tab badge to `useRoomProposals().pendingCount` via `withProposalsBadge`. Verified `npx expo lint`, `npx tsc --noEmit`, and `npm test` (26 suites, 282 tests, including `theme.test.ts` and `lecturer-plan.test.ts`).
-- Next conversation needs to know: proceed with `SCRUM-66.5` for end-to-end verification (all 3 acceptance criteria, light and dark mode on mobile and web widths against Figma `6:1204`), updating `docs/sections/schedule/architecture.md` with the Teams link field and `room-proposals` handoff, and preparing the PR for `SCRUM-66`.
-- Fragile / not covered: no React component rendering tests exist for `LecturerPlanScreen` or `LecturerTabsLayout` (pure state transitions are tested in `lecturer-plan.test.ts` and screen behavior should be exercised manually in `SCRUM-66.5`); `src/app/student/plan.tsx` (`SCRUM-60`) and `src/app/lecturer/(tabs)/proposals.tsx` (`SCRUM-68`) remain untouched.
-
-### 2026-11-30 · SCRUM-66.5
-- Done: verified AC logic across unit tests (`teams-link.test.ts`, `schedule-changes.test.ts`, `room-proposals.test.ts`, `room-proposals-mock.test.ts`, `lecturer-plan.test.ts`), audited light/dark theme tokens (`useTheme()` / `Colors`) and responsive layout (`MaxContentWidth`, `flexWrap`) in `src/app/lecturer/(tabs)/index.tsx` and `src/app/lecturer/(tabs)/_layout.tsx`, verified Expo web dev boot (`http://localhost:8081`) and Expo web production bundle export (`npx expo export --platform web` with `EXPO_NO_TELEMETRY=1`), updated `docs/sections/schedule/architecture.md` with the Teams link fields and `room-proposals`/`SCRUM-60` handoffs, and verified `npx expo lint` (with `EXPO_NO_TELEMETRY=1`), `npx tsc --noEmit`, and `npm test` (26 suites, 282 tests).
-- Next conversation needs to know: all `SCRUM-66` steps are complete and ready to commit and open as a PR to `main`. `SCRUM-60` should wire `ClassCard` `remote` and `onPressTeams` in `src/app/student/plan.tsx` from `ScheduleClassItem`; `SCRUM-68` should build `src/app/lecturer/(tabs)/proposals.tsx` on top of `useRoomProposals().decide` and align `RoomProposal` field names with Phase 0 / `SCRUM-47`.
-- Fragile / not covered: live Chrome browser verification could not run because Chrome remote debugging (`DevToolsActivePort`) was not active on the host, and Figma MCP `get_screenshot` hit the Starter plan rate limit, so a quick manual light/dark visual check on phone or web remains unchecked in the PR checklist; student-side AC1 button awaits `SCRUM-60` and lecturer proposal-decision UI for AC3 awaits `SCRUM-68`.
-
-### 2026-11-30 · SCRUM-66 review follow-up
-- Done: removed `(opcjonalnie)` from the Teams `TextField` label in `src/app/lecturer/(tabs)/index.tsx` (since empty submission intentionally shows a Polish validation error per AC2), added a dedicated `"Usuń link"` action when a Teams link is already saved (`canRemoveTeamsLink` in `src/data/lecturer-plan.ts`, clearing via `setTeamsUrl(classId, '')`), and added unit tests in `src/data/__tests__/lecturer-plan.test.ts`.
-- Next conversation needs to know: `SCRUM-66` branch remains ready for PR after committing these changes.
-- Fragile / not covered: same manual light/dark visual check note from `SCRUM-66.5` applies to the new `"Usuń link"` button.
+### 2026-11-30 · SCRUM-63.1–SCRUM-63.6
+- Done: the `field-plan` contract with a mock of other groups' classes (`src/services/field-plan*`, `src/data/mock-field-plan.ts`); filtering, options, labels and merging in `src/data/field-plan.ts`; saved tabs and added classes per user on the device (`src/data/plan-personalization.ts`, `PlanPersonalizationProvider`); `useFieldPlan`; the plan browser screen as in the prototype; saved tabs and added classes in the plan; overlapping classes side by side in the week grid (`src/data/week-lanes.ts`).
+- Next conversation needs to know:
+  - A saved tab is a search over the whole field (decision of 30.11), shown only in the day view; "Główny" and "Tylko laby" show the student's plan plus added classes.
+  - The student's own classes come from `ScheduleProvider` with fixed groups GL1 / L3 / C2; other groups come from the service. When the backend returns the whole field, `buildFieldPlan` drops duplicates by id.
+  - SCRUM-60 owns "+ Zakładka", the "Dostosuj swój plan" sheet and managing (removing, renaming) saved tabs; this ticket has no way to remove a tab, as in the prototype.
+  - "Dodawaj nowe zajęcia z filtra" is stored with the tab but has no effect until the backend sends new classes of the field.
+  - Deleting the account clears the user's tabs and added classes.
+  - Data is stored per `user.id|email` (the auth mock reuses `u-5`, `u-6`… after a reload) and keeps copies of added classes, so the plan shows them without the network; fresh field-plan data replaces the copies once loaded.
+  - `tabLabel` and `saveTab` take the type labels / tab name from the caller, because `theme.ts` imports `global.css`, which Jest cannot load.
+- Fragile / not covered: the mock field plan has only 3 classes of other groups; the plan browser starts with "dr Anna Nowak" picked, as the prototype does; personalization is device-only (open question above); everything sits in one secure-store / localStorage value, so it should stay small (the installed expo-secure-store has no size limit, older ones warned above 2 KB); a write that happens before the saved data has loaded would replace the other users' data (not reachable today); the provider and screens have no render tests (the repo has no render test setup).

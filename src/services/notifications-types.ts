@@ -1,3 +1,4 @@
+import type { GroupChoice } from '@/data/groups';
 import type { AuthUser } from '@/services/auth-types';
 
 /**
@@ -29,7 +30,9 @@ export interface AppNotification {
   readAt: string | null;
 }
 
-export type NotificationsUser = Pick<AuthUser, 'id' | 'role'>;
+export type NotificationsUser = Pick<AuthUser, 'id' | 'role'> & {
+  groups?: GroupChoice | null;
+};
 
 export type NotificationsListResult =
   | { ok: true; items: AppNotification[] }

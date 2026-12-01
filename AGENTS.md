@@ -32,18 +32,18 @@ The team plans in Jira and records decisions in Confluence. Read them before the
 
 Exists (the app runs on mock data only and does not call the backend yet):
 
-- Expo app with role-based routing: `src/app/` has a folder per role, `student/`, `lecturer/`, `starosta/` and `admin/`, plus `sign-up.tsx` and `group-choice.tsx`,, guarded by `<Stack.Protected>` with the access matrix in `src/state/home-route.ts` (SCRUM-44).
-- Login, sign-up, password reset and one-time group choice screens (SCRUM-43).
-- Persistent session in secure storage (`expo-secure-store`, `localStorage` on web) that restores offline (SCRUM-44).
-- Auth client contract `src/services/auth-types.ts`, the only entry point `src/services/auth.ts`, its mock `src/services/auth-mock.ts`.
+- Expo app with role-based routing: `src/app/` has a folder per role, `student/`, `lecturer/`, `starosta/` and `admin/`, plus `sign-up.tsx`, `verify-email.tsx` and `group-choice.tsx`, guarded by `<Stack.Protected>` with the access matrix in `src/state/home-route.ts` (SCRUM-44, SCRUM-54).
+- Login, domain-derived sign-up, 6-digit e-mail verification, 6-digit password reset confirmation and one-time group choice screens on the mock (SCRUM-43, SCRUM-54).
+- Persistent session in secure storage (`expo-secure-store`, `localStorage` on web) that restores offline, revalidates via `"who am I"` (`getCurrentUser`) when back online, and signs out safely on 401 while keeping the stored plan (SCRUM-44, SCRUM-54).
+- Auth client contract `src/services/auth-types.ts`, the only entry point `src/services/auth.ts` (with mock-only demo gate `isDemoSignInAvailable`), its mock `src/services/auth-mock.ts`.
 - Shared theme `src/constants/theme.ts` and UI primitives `src/components/ui/` taken from the Figma prototype (SCRUM-37).
 - PoC screens on mock data: student plan and week grid, lecturer change notice form, admin panel and XLSX import screen that only checks the file type (SCRUM-38).
 - Jest unit tests (`jest-expo`) next to the code in `__tests__/` folders.
 - Backend skeleton in `backend/` (Node 24, TypeScript, Fastify v5, PostgreSQL 17 in Docker Compose, `node-pg-migrate` `.sql` migrations, `GET /health`, `node:test` unit and integration tests) and GitHub Actions CI in `.github/workflows/ci.yml` (SCRUM-48).
-- Backend accounts (SCRUM-42, unfinished): `POST /auth/sign-up`, `POST /auth/sign-in`, `GET /auth/me`, sign-out of one or all sessions (by the user or by an admin), server-side sessions in PostgreSQL, argon2id password hashing, sign-in attempt limit, route guard with default deny, `app_user`, `role_assignment` and `session` schema, first-admin seed script. What does not work yet is listed in `backend/README.md`.
+- Backend accounts (SCRUM-42, SCRUM-49): `POST /auth/sign-up`, `POST /auth/sign-in`, `GET /auth/me`, sign-out of one or all sessions (by the user or by an admin), server-side sessions in PostgreSQL (`session` with 32-byte SHA-256 `token_hash`), argon2id password hashing, sign-in attempt limit, route guard with default deny, 5-table accounts schema (`app_user` with `email_verified_at` and lowercase e-mail check, `role_assignment`, `session`, `email_domain_role` seeded with `student.pk.edu.pl`, `doktorant.pk.edu.pl`, `pk.edu.pl` and connected to sign-up/sign-in/`seed:admin`, and `email_verification` table schema), first-admin seed script (`seed:admin`), dev/test demo seed (`db:seed` using `SEED_DEMO_PASSWORD`, blocked when `NODE_ENV=production`), and PostgreSQL integration tests (plus `db:reset` + `db:seed` smoke test in CI). What does not work yet (e.g. e-mail verification and password-reset endpoints) is listed in `backend/README.md`.
 - Backend authorization (SCRUM-53): the pure `can` module `backend/src/auth/permissions.ts` with the 15-action by 4-role matrix, a guard that checks role, action and ownership with default deny (routes declare `'public'`, a role list or `{ action, resource }`), security headers on every response, CORS limited to `CORS_ORIGINS`, log redaction of secrets. Proved with test-only routes, since no class endpoints exist yet. The matrix is in `docs/sections/accounts/permissions.md`, the threat table in `docs/sections/accounts/security.md`.
 
-Planned, does not exist yet: the Phase 0 API contract and mock API, e-mail verification and password reset, backend domain endpoints and database schema other than accounts, plan parsing, offline storage of the plan, sync, push notifications, change notices on a server, export. Do not search for them, import them or describe them as existing. Their status is in Jira and in the section todo files.
+Planned, does not exist yet: the Phase 0 API contract and mock API, backend e-mail verification and password-reset endpoints (SCRUM-52; only the email_verification table exists), backend domain endpoints and database schema other than accounts, plan parsing, offline storage of the plan, sync, push notifications, change notices on a server, export. Do not search for them, import them or describe them as existing. Their status is in Jira and in the section todo files.
 
 ## Repository map
 
@@ -101,7 +101,7 @@ Backend (inside `backend/`, or with `npm --prefix backend ...` from root; see `b
 | dev server | `npm --prefix backend run dev` (or `npm --prefix backend run start`) |
 | apply migrations | `npm --prefix backend run db:migrate` |
 | reset local database | `npm --prefix backend run db:reset` (refuses `NODE_ENV=production`) |
-| seed database | `npm --prefix backend run db:seed` |
+| seed database | `npm --prefix backend run db:seed` (needs `SEED_DEMO_PASSWORD`; refuses `NODE_ENV=production`) |
 | seed the first admin | `npm --prefix backend run seed:admin` (needs `ADMIN_EMAIL` and `ADMIN_PASSWORD`) |
 | lint | `npm --prefix backend run lint` |
 | typecheck | `npm --prefix backend run typecheck` |
@@ -179,7 +179,7 @@ Ticket in progress: SCRUM-N · Branch: feat/SCRUM-N-... · Next step: SCRUM-N.2
 2. **The contract is shared.** Once the Phase 0 contract exists, an endpoint or payload changes only together with the contract and a note to the team. The frontend contract types follow it.
 3. **Offline-first.** Anything the plan screen or reminders need must be readable from device storage without a network. A network failure shows the stored data with a stale notice, never an empty screen.
 4. **The server decides permissions.** Frontend guards (`src/state/home-route.ts`) are navigation only. Every protected backend action checks role and ownership with default deny.
-5. **Secrets stay out of the repo.** Tokens go to `expo-secure-store`; `.env` is never read, printed or committed. Test accounts live only in mock data.
+5. **Secrets stay out of the repo.** Tokens go to `expo-secure-store`; `.env` is never read, printed or committed. Demo account passwords never have hardcoded defaults in backend code (`db:seed` is dev/test-only, refuses `NODE_ENV=production`, and reads `SEED_DEMO_PASSWORD` from the environment; `seed:admin` is used in production).
 6. **Polish UI, English code.** All user-facing copy (titles, buttons, labels, empty, error and notification texts) is Polish. Everything else is English: file and folder names, route segments, identifiers, string-literal ids (`'room'`, `'occurrence'`, `'lecture'`), comments, docs and commits. When an id is shown to the user, map it to its Polish label in one place (as `ClassKindLabels` in `theme.ts` does), never use the Polish word as the id. Route folders are plain names (`student/`); parentheses are only for structural layout groups such as `lecturer/(tabs)/`.
 7. **Theme tokens only.** Colors, spacing, radius and typography come from `src/constants/theme.ts`; light and dark mode both work. Mobile first, web usable; use `*.web.tsx` when web behavior differs.
 8. **React Compiler and typed routes are on** (`app.json`). Write compiler-compatible code: derive state during render, never call `setState` synchronously in `useEffect`, never mutate props or state.
@@ -239,7 +239,7 @@ Agents never commit, push, merge or open a pull request on their own. They propo
 | Section | Jira | ROADMAP items | Folder |
 |---|---|---|---|
 | App shell and UI system | SCRUM-34 (done: SCRUM-37, SCRUM-38) | F1–F4, J1 | `docs/sections/app-shell/` |
-| Accounts and roles | SCRUM-36 (SCRUM-41, SCRUM-42; done: SCRUM-43, SCRUM-44) | K1, K2, C2, J2, J5 (starosta assignment) | `docs/sections/accounts/` |
+| Accounts and roles | SCRUM-36 (SCRUM-41, SCRUM-42; done: SCRUM-43, SCRUM-44, SCRUM-54) | K1, K2, C2, J2, J5 (starosta assignment) | `docs/sections/accounts/` |
 | Plan import | SCRUM-35 (SCRUM-39, SCRUM-40 OCR spike) | P1–P3, J5 (import) | `docs/sections/plan-import/` |
 | Schedule: groups, main plan, offline | no epic yet | P4–P7, F5, C3, C4, J4 (groups) | `docs/sections/schedule/` |
 | Changes and notifications | no epic yet | K3–K6, C5, J3, J4 (room proposals), J6 | `docs/sections/changes-notifications/` |

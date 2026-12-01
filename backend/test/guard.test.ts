@@ -44,7 +44,7 @@ async function setup(t: Ctx, sessionStore: SessionStore = createMemorySessionSto
 
   async function createUser(email: string, baseRole: 'student' | 'lecturer', verified = true) {
     const { rows } = await pool.query<{ id: string }>(
-      `INSERT INTO app_user (email, password_hash, base_role, verified_at)
+      `INSERT INTO app_user (email, password_hash, base_role, email_verified_at)
        VALUES ($1, 'not-a-real-hash', $2, ${verified ? 'now()' : 'NULL'}) RETURNING id`,
       [email, baseRole],
     );

@@ -82,7 +82,7 @@ async function run(t: CleanupContext, level: LogLevel) {
     payload: { email: EMAIL, password: PASSWORD },
   });
   assert.equal(signUp.statusCode, 201);
-  await pool.query('UPDATE app_user SET verified_at = now() WHERE email = $1', [EMAIL]);
+  await pool.query('UPDATE app_user SET email_verified_at = now() WHERE email = $1', [EMAIL]);
   const { rows } = await pool.query('SELECT password_hash FROM app_user WHERE email = $1', [EMAIL]);
   const hash = rows[0].password_hash as string;
 

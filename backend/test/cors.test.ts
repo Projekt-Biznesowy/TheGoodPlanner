@@ -13,6 +13,7 @@ function build(t: Ctx, corsOrigins?: string[]) {
   const sessionStore = createMemorySessionStore();
   const accounts: AccountsRepo = {
     findByEmail: async () => undefined,
+    findDomainRole: async () => undefined,
     findPrincipalById: async (id) => ({
       id,
       email: 'a@student.pk.edu.pl',

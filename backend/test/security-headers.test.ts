@@ -18,6 +18,7 @@ function build(t: Ctx, principalRole?: 'student', db: { query: () => Promise<unk
   const sessionStore = createMemorySessionStore();
   const accounts: AccountsRepo = {
     findByEmail: async () => undefined,
+    findDomainRole: async () => undefined,
     findPrincipalById: async (id) =>
       principalRole
         ? { id, email: 'a@student.pk.edu.pl', baseRole: principalRole, assignmentRoles: [], verifiedAt: new Date() }

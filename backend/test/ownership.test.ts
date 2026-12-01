@@ -71,7 +71,7 @@ async function setup(t: Ctx, options: Options = {}) {
     lecturerId?: string,
   ) {
     const { rows } = await pool.query<{ id: string }>(
-      `INSERT INTO app_user (email, password_hash, base_role, verified_at)
+      `INSERT INTO app_user (email, password_hash, base_role, email_verified_at)
        VALUES ($1, 'not-a-real-hash', $2, now()) RETURNING id`,
       [email, role === 'lecturer' ? 'lecturer' : 'student'],
     );
@@ -238,7 +238,7 @@ test('an ownership route in an encapsulated plugin gets 403 for a non-owner and 
   await app.ready();
   t.after(() => app.close());
   const { rows } = await pool.query<{ id: string }>(
-    `INSERT INTO app_user (email, password_hash, base_role, verified_at)
+    `INSERT INTO app_user (email, password_hash, base_role, email_verified_at)
      VALUES ('n@pk.edu.pl', 'not-a-real-hash', 'lecturer', now()) RETURNING id`,
   );
   const headers = { authorization: `Bearer ${await sessionStore.issue(rows[0]!.id)}` };

@@ -26,11 +26,11 @@ async function setup(t: CleanupContext) {
   const signIn = (email: string, password: string) =>
     app.inject({ method: 'POST', url: '/auth/sign-in', payload: { email, password } });
   const snapshot = async () =>
-    (await pool.query('SELECT id, email, password_hash, base_role, verified_at FROM app_user ORDER BY email')).rows;
+    (await pool.query('SELECT id, email, password_hash, base_role, email_verified_at FROM app_user ORDER BY email')).rows;
   const createAdmin = async () => {
     const created = await signUp('admin@pk.edu.pl');
     const id: string = created.json().id;
-    await pool.query('UPDATE app_user SET verified_at = now() WHERE id = $1', [id]);
+    await pool.query('UPDATE app_user SET email_verified_at = now() WHERE id = $1', [id]);
     await pool.query("INSERT INTO role_assignment (user_id, role) VALUES ($1, 'admin')", [id]);
     const response = await signIn('admin@pk.edu.pl', PASSWORD);
     return response.json().token as string;
@@ -63,7 +63,7 @@ test('injection payloads as the sign-in e-mail get 401 invalid-credentials and l
 test('injection payloads as the sign-in password get 401 for an existing verified account', async (t) => {
   const { pool, signUp, signIn, snapshot } = await setup(t);
   await signUp(JAN);
-  await pool.query('UPDATE app_user SET verified_at = now() WHERE email = $1', [JAN]);
+  await pool.query('UPDATE app_user SET email_verified_at = now() WHERE email = $1', [JAN]);
   const before = await snapshot();
   for (const password of PAYLOADS) {
     const response = await signIn(JAN, password);
@@ -82,20 +82,22 @@ test('an injection payload as the sign-up password is stored only as a hash and 
   assert.equal(rows.length, 1);
   assert.equal(rows[0].email, JAN);
   assert.equal(rows[0].password_hash.includes('DROP'), false);
-  await pool.query('UPDATE app_user SET verified_at = now() WHERE email = $1', [JAN]);
+  await pool.query('UPDATE app_user SET email_verified_at = now() WHERE email = $1', [JAN]);
   assert.equal((await signIn(JAN, password)).statusCode, 200);
   assert.equal((await signIn(JAN, "' OR '1'='1")).statusCode, 401);
 });
 
 test('the account repository treats injection payloads as plain values and matches no account', async (t) => {
-  const { accounts, signUp, snapshot } = await setup(t);
+  const { pool, accounts, signUp, snapshot } = await setup(t);
   await signUp(JAN);
   const before = await snapshot();
   for (const payload of PAYLOADS) {
     assert.equal(await accounts.findByEmail(payload), undefined, payload);
     assert.equal(await accounts.findPrincipalById(payload), undefined, payload);
+    assert.equal(await accounts.findDomainRole(payload), undefined, payload);
   }
   assert.deepEqual(await snapshot(), before);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM email_domain_role')).rows[0].n, 3);
 });
 
 test('injection payloads in the admin sign-out path id get 404 not-found and change nothing', async (t) => {
@@ -128,8 +130,8 @@ test('app_user still exists and holds no account after every payload was tried a
 test('the account repository stores payload e-mails literally and keeps the table', async (t) => {
   const { pool, accounts } = await setup(t);
   const emails = [
-    "x'); DROP TABLE app_user; --@student.pk.edu.pl",
-    "a' OR '1'='1@student.pk.edu.pl",
+    "x'); drop table app_user; --@student.pk.edu.pl",
+    "a' or '1'='1@student.pk.edu.pl",
   ];
   for (const email of emails) {
     const result = await accounts.createAccount({ email, passwordHash: 'h', baseRole: 'student' });

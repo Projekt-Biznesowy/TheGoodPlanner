@@ -30,16 +30,18 @@ screen ──► state provider ──► src/services/<domain>.ts (entry point)
 | Error format | one shape for all endpoints | this section |
 | Fixtures | real PK XLSX plans | plan-import (SCRUM-39) |
 
-The contract format is **OpenAPI 3.1** (`contract/openapi.yaml`, to be created in SCRUM-49), paired with manual TypeScript contract types (`src/services/*-types.ts`) in the Expo app (decided in SCRUM-46).
+The contract format is **OpenAPI 3.1** (`contract/openapi.yaml`, ticket key TBD under epic `SCRUM-45`; `SCRUM-49` covers the initial users database and sign-in integration), paired with manual TypeScript contract types (`src/services/*-types.ts`) in the Expo app (decided in SCRUM-46).
 
-## Backend & infrastructure decisions (SCRUM-46, SCRUM-48)
+## Backend & infrastructure decisions (SCRUM-46, SCRUM-48, SCRUM-49)
 
 - **Runtime & framework:** Node.js 24, TypeScript, and Fastify v5 in `backend/` using the `buildApp(deps)` dependency-injection pattern for unit and integration testing.
 - **Database & migrations:** PostgreSQL 17 (run locally via `backend/docker-compose.yml` on `127.0.0.1:54330`), raw SQL via `pg`, and `node-pg-migrate` applying numbered `.sql` files in `backend/migrations/`.
+- **Accounts schema (`0002`–`0004`, SCRUM-42, SCRUM-49):** five tables (`app_user`, `role_assignment`, `session`, `email_domain_role`, `email_verification`). `app_user` keeps `base_role` (`SCRUM-42`/`SCRUM-50` compatibility), renames `verified_at` → `email_verified_at`, and enforces lowercase e-mail (`CHECK (email = lower(email))` + unique lower index). `email_domain_role` seeds `student.pk.edu.pl` → `student`, `doktorant.pk.edu.pl` → `student`, and `pk.edu.pl` → `lecturer` and drives `POST /auth/sign-up`, `POST /auth/sign-in`, and `seed:admin`. `email_verification` stores 32-byte `bytea` `code_hash` and `purpose` (`email_verify` | `password_reset`) for upcoming verification/reset endpoints.
+- **Seeding:** `db:seed` (`backend/scripts/seed.ts`) is dev/test-only (refuses `NODE_ENV=production`) and reads a single `SEED_DEMO_PASSWORD` env var (no hardcoded default, 10–256 chars) to idempotently seed `app_meta`, baseline `email_domain_role` rows, and one verified demo account per role (`student`, `starosta`, `lecturer`, `admin`). `seed:admin` remains the production first-admin bootstrap script.
 - **Test isolation:** Node's built-in `node:test` runner executes unit tests and PostgreSQL integration tests that provision throwaway databases from `TEST_DATABASE_URL` (validated not to match `DATABASE_URL`).
 - **XLSX parsing:** PK plan XLSX parsing runs on the backend.
 - **Demo hosting:** Neon (PostgreSQL 17) and Render (Web Service).
-- **CI:** GitHub Actions (`.github/workflows/ci.yml`) runs `npx expo lint`, `npx tsc --noEmit`, and `npm test` for the app, and `lint`, `typecheck`, `db:migrate`, and `test` against a `postgres:17` service for the backend.
+- **CI:** GitHub Actions (`.github/workflows/ci.yml`) runs `npx expo lint`, `npx tsc --noEmit`, and `npm test` for the app, and `lint`, `typecheck`, `db:migrate`, a `db:reset` + `db:seed` smoke test (with a synthetic CI-only `SEED_DEMO_PASSWORD`), and `npm test` against a `postgres:17` service for the backend.
 
 ## Integration order (C6)
 

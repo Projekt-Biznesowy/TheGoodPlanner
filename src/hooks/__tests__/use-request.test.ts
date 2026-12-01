@@ -25,7 +25,10 @@ describe('request failure messages', () => {
   test('each screen says what did not work', () => {
     expect(REQUEST_FAILED).toEqual({
       signIn: 'Nie udało się zalogować. Spróbuj ponownie.',
-      passwordReset: 'Nie udało się wysłać linku. Spróbuj ponownie.',
+      passwordReset: 'Nie udało się wysłać kodu. Spróbuj ponownie.',
+      passwordResetConfirm: 'Nie udało się ustawić nowego hasła. Spróbuj ponownie.',
+      verifyEmail: 'Nie udało się potwierdzić kodu. Spróbuj ponownie.',
+      resendCode: 'Nie udało się ponownie wysłać kodu. Spróbuj ponownie.',
       signUp: 'Nie udało się założyć konta. Spróbuj ponownie.',
       saveGroups: 'Nie udało się zapisać wyboru. Spróbuj ponownie.',
     });

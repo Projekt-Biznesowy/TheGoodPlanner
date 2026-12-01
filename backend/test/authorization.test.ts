@@ -28,7 +28,7 @@ async function setup(t: Ctx, routes: Record<string, unknown>) {
 
   async function tokenFor(role: Role) {
     const { rows } = await pool.query<{ id: string }>(
-      `INSERT INTO app_user (email, password_hash, base_role, verified_at)
+      `INSERT INTO app_user (email, password_hash, base_role, email_verified_at)
        VALUES ($1, 'not-a-real-hash', $2, now()) RETURNING id`,
       [`${role}@pk.edu.pl`, role === 'lecturer' ? 'lecturer' : 'student'],
     );

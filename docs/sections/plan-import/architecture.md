@@ -29,7 +29,7 @@ in the app and API      uploader, id)                per-row error report       
 ```
 
 - Sprint 1 stops after storing the file: no parsing (SCRUM-39).
-- The app's import screen already checks the extension (`classifyPickedFile`) and simulates validation; the server repeats every check.
+- The app's import screen (`src/app/admin/import.tsx`) checks the extension (`classifyPickedFile`), parses into `StructuredPlan` (`src/data/plan-parser.ts`, owned by Piotr Kątniak), and adapts the result into a per-row validation report via `src/data/import-report.ts` (SCRUM-76): live row-checking progress during `"Parser sprawdza plik"`, `"N poprawnych / N błędów / N grup"` counters, `"BŁĘDY W PLIKU"` list (`"w. <row> · <problem> · <column>"`), and gating `"Zastąp plan semestru"` until `errorCount === 0` with `"Wgraj poprawiony plik"` otherwise. The server repeats every check.
 
 ## Data (Confluence ERD)
 

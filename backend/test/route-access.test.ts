@@ -11,6 +11,7 @@ type Ctx = { after: (fn: () => Promise<void>) => void };
 const accounts: AccountsRepo = {
   findByEmail: async () => undefined,
   findPrincipalById: async () => undefined,
+  findDomainRole: async () => undefined,
   createAccount: async () => {
     throw new Error('not used');
   },

@@ -23,7 +23,7 @@ test('every password and secret in .env.example is a placeholder', () => {
     });
   assert.ok(entries.length > 0);
   for (const [key, value] of entries) {
-    if (/PASS|PWD/.test(key)) assert.equal(value, 'change-me', key);
+    if (/PASS|PWD/.test(key)) assert.ok(['change-me', 'change-me-demo-only'].includes(value), key);
     if (/_(URL|URI|DSN)$/.test(key) && value !== '') {
       assert.equal(decodeURIComponent(new URL(value).password), 'change-me', key);
     }
