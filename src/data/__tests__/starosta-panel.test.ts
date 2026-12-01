@@ -16,6 +16,7 @@ import {
   pendingCount,
   reasonText,
   requestTimeLabel,
+  shownLab,
   shownRequests,
   subgroupSeats,
   type SubgroupSeats,
@@ -170,5 +171,23 @@ describe('after an action', () => {
   test('a move of a person who changed group cannot be retried', () => {
     expect(moveErrorMessage('invalid-target', 'L4')).toBe('Ta osoba jest już w innej podgrupie.');
     expect(moveErrorMessage('not-allowed', 'L4')).toBe('Ta osoba nie należy do Twojej grupy.');
+  });
+});
+
+describe('shown subgroup', () => {
+  const codes = ['L1', 'L2', 'L3', 'L4'];
+
+  test('a picked subgroup of the group is shown', () => {
+    expect(shownLab('L2', codes, 'L3')).toBe('L2');
+  });
+
+  test('without a pick the own lab of the starosta is shown', () => {
+    expect(shownLab(null, codes, 'L3')).toBe('L3');
+  });
+
+  test('a pick from another group falls back to the own lab, then the first one', () => {
+    expect(shownLab('L7', codes, 'L3')).toBe('L3');
+    expect(shownLab('L7', codes, 'L9')).toBe('L1');
+    expect(shownLab(null, [], undefined)).toBe('');
   });
 });

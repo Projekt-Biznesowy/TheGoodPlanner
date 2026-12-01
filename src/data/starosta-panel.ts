@@ -133,3 +133,14 @@ export function reloadsAfter(failure: PanelFailure): boolean {
 export function keepsCardAfter(failure: PanelFailure): boolean {
   return failure === 'not-pending';
 }
+
+/** The lab subgroup on screen: the pick while it belongs to the group, else the starosta's own lab, else the first. */
+export function shownLab(picked: string | null, codes: string[], ownLab: string | undefined): string {
+  if (picked && codes.includes(picked)) {
+    return picked;
+  }
+  if (ownLab && codes.includes(ownLab)) {
+    return ownLab;
+  }
+  return codes[0] ?? '';
+}

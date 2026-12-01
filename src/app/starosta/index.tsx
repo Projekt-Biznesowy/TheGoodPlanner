@@ -15,6 +15,7 @@ import {
   occupancyLine,
   reasonText,
   requestTimeLabel,
+  shownLab as pickShownLab,
 } from '@/data/starosta-panel';
 import { useStarostaPanel } from '@/hooks/use-starosta-panel';
 import { useTheme } from '@/hooks/use-theme';
@@ -30,7 +31,7 @@ export default function StarostaPanelScreen() {
   const [openMemberId, setOpenMemberId] = useState<string | null>(null);
 
   const codes = panel.deanGroup ? labCodes(panel.deanGroup) : [];
-  const shownLab = pickedLab ?? user?.groups?.lab ?? codes[0] ?? '';
+  const shownLab = pickShownLab(pickedLab, codes, user?.groups?.lab);
   const backToGroup = () => (router.canGoBack() ? router.back() : router.replace('/student/group'));
 
   const renderRequest = (request: GroupChangeRequest) => {
@@ -264,7 +265,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.two,
   },
   content: {
-    paddingHorizontal: 20,
+    paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.two,
     paddingBottom: Spacing.four,
   },
@@ -272,7 +273,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
-    gap: 20,
+    gap: Spacing.xl,
   },
   tiles: {
     flexDirection: 'row',
@@ -282,7 +283,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 64,
     borderRadius: Radius.lg,
-    paddingVertical: 10,
+    paddingVertical: Spacing.sm + Spacing.half,
     paddingHorizontal: Spacing.md,
     justifyContent: 'center',
     gap: Spacing.half,
@@ -312,7 +313,7 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: Radius.xl,
     borderWidth: 1,
-    padding: 14,
+    padding: Spacing.md + Spacing.half,
     gap: Spacing.two,
   },
   cardTop: {
@@ -322,10 +323,12 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   person: {
+    flexShrink: 1,
     fontSize: 15,
     ...font(800),
   },
   time: {
+    flexShrink: 0,
     ...Type.caption,
     ...font(400),
   },
@@ -346,7 +349,8 @@ const styles = StyleSheet.create({
   },
   decision: {
     flex: 1,
-    height: 42,
+    minHeight: 42,
+    paddingVertical: Spacing.two,
     borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
@@ -367,11 +371,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   listEmpty: {
-    padding: 14,
+    padding: Spacing.md + Spacing.half,
   },
   member: {
     paddingVertical: Spacing.two,
-    paddingHorizontal: 14,
+    paddingHorizontal: Spacing.md + Spacing.half,
     gap: Spacing.two,
   },
   memberRow: {
@@ -387,9 +391,10 @@ const styles = StyleSheet.create({
     ...font(600),
   },
   moveButton: {
-    height: 34,
+    minHeight: 34,
+    paddingVertical: Spacing.one,
     paddingHorizontal: Spacing.md,
-    borderRadius: 10,
+    borderRadius: Radius.md,
     borderWidth: 1,
     justifyContent: 'center',
   },
@@ -400,13 +405,14 @@ const styles = StyleSheet.create({
   targets: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: Spacing.one + Spacing.half,
     paddingBottom: Spacing.one,
   },
   target: {
-    height: 34,
+    minHeight: 34,
+    paddingVertical: Spacing.one,
     paddingHorizontal: Spacing.md,
-    borderRadius: 17,
+    borderRadius: Radius.pill,
     justifyContent: 'center',
   },
 });
