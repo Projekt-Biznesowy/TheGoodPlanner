@@ -2,7 +2,9 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { ClassKindColors, ClassKindLabels, type ClassKindAll, font } from '@/constants/theme';
 import type { ChangeKind, ScheduleDay } from '@/data/mock-schedule';
+import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
 import { toMinutes } from '@/data/schedule-changes';
+import { dayOffLabel } from '@/data/semester';
 import { useTheme } from '@/hooks/use-theme';
 
 /** Week grid from the prototype screen "Student · Plan (tydzień)" (StudentTydzien). 1 minute = 1 dp. */
@@ -57,50 +59,63 @@ export function WeekGrid({ days, todayId }: WeekGridProps) {
           ))}
         </View>
 
-        {days.map((day) => (
-          <View key={day.id} style={[styles.column, { backgroundColor: theme.weekColumn }]}>
-            {day.classes.map((item) => {
-              const kind = ClassKindColors[item.kind];
-              const fg = theme[kind.text];
-              const start = toMinutes(item.startTime);
-              const end = toMinutes(item.endTime);
-              const border =
-                item.changeKind === 'extra'
-                  ? { borderWidth: 2, borderStyle: 'dashed' as const, borderColor: fg }
-                  : item.changeKind === 'room' || item.changeKind === 'time'
-                    ? { borderWidth: 2, borderColor: theme.warning }
-                    : { borderWidth: 1, borderColor: 'transparent' };
+        {days.map((day) => {
+          const holiday = day.date ? dayOffLabel(WINTER_SEMESTER_2026, day.date) : null;
+          if (holiday) {
+            return (
+              <View
+                key={day.id}
+                accessibilityLabel={`${day.shortLabel} ${day.dayNumber}: ${holiday}`}
+                style={[styles.column, styles.holiday, { backgroundColor: theme.backgroundElement }]}>
+                <Text style={[styles.holidayText, { color: theme.textSecondary }]}>{holiday}</Text>
+              </View>
+            );
+          }
+          return (
+            <View key={day.id} style={[styles.column, { backgroundColor: theme.weekColumn }]}>
+              {day.classes.map((item) => {
+                const kind = ClassKindColors[item.kind];
+                const fg = theme[kind.text];
+                const start = toMinutes(item.startTime);
+                const end = toMinutes(item.endTime);
+                const border =
+                  item.changeKind === 'extra'
+                    ? { borderWidth: 2, borderStyle: 'dashed' as const, borderColor: fg }
+                    : item.changeKind === 'room' || item.changeKind === 'time'
+                      ? { borderWidth: 2, borderColor: theme.warning }
+                      : { borderWidth: 1, borderColor: 'transparent' };
 
-              return (
-                <View
-                  key={item.id}
-                  style={[
-                    styles.tile,
-                    border,
-                    { top: start - DAY_START + 1, height: end - start - 2, backgroundColor: theme[kind.bg] },
-                  ]}>
-                  <Text style={[styles.tileKind, { color: fg }]}>{ClassKindLabels[item.kind]}</Text>
-                  <Text
-                    numberOfLines={2}
-                    style={[styles.tileTitle, { color: fg }, item.cancelled && styles.cancelled]}>
-                    {item.title}
-                  </Text>
-                  <Text numberOfLines={1} style={[styles.tileRoom, { color: fg }]}>
-                    {tileRoom(item.room)}
-                  </Text>
-                  {item.changeKind ? (
+                return (
+                  <View
+                    key={item.id}
+                    style={[
+                      styles.tile,
+                      border,
+                      { top: start - DAY_START + 1, height: end - start - 2, backgroundColor: theme[kind.bg] },
+                    ]}>
+                    <Text style={[styles.tileKind, { color: fg }]}>{ClassKindLabels[item.kind]}</Text>
                     <Text
-                      numberOfLines={SIGNS[item.changeKind].includes(' ') ? 2 : 1}
-                      ellipsizeMode="clip"
-                      style={[styles.tileSign, { color: fg }]}>
-                      {SIGNS[item.changeKind]}
+                      numberOfLines={2}
+                      style={[styles.tileTitle, { color: fg }, item.cancelled && styles.cancelled]}>
+                      {item.title}
                     </Text>
-                  ) : null}
-                </View>
-              );
-            })}
-          </View>
-        ))}
+                    <Text numberOfLines={1} style={[styles.tileRoom, { color: fg }]}>
+                      {tileRoom(item.room)}
+                    </Text>
+                    {item.changeKind ? (
+                      <Text
+                        numberOfLines={SIGNS[item.changeKind].includes(' ') ? 2 : 1}
+                        ellipsizeMode="clip"
+                        style={[styles.tileSign, { color: fg }]}>
+                        {SIGNS[item.changeKind]}
+                      </Text>
+                    ) : null}
+                  </View>
+                );
+              })}
+            </View>
+          );
+        })}
       </View>
 
       <View style={styles.legend}>
@@ -165,6 +180,17 @@ const styles = StyleSheet.create({
     minWidth: 0,
     height: GRID_HEIGHT,
     borderRadius: 10,
+  },
+  holiday: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  holidayText: {
+    fontSize: 11,
+    lineHeight: 15,
+    textAlign: 'center',
+    ...font(700),
   },
   tile: {
     position: 'absolute',

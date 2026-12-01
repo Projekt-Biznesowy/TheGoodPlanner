@@ -1,22 +1,44 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Icon, type IconName } from '@/components/icon';
-import { font, Type } from '@/constants/theme';
+import { Icon } from '@/components/icon';
+import { FormError } from '@/components/ui';
+import { ClassKindLabels, font, Type } from '@/constants/theme';
+import { buildPlanIcs, PLAN_ICS_FILENAME } from '@/data/ics-export';
+import { SCHEDULE_DAYS } from '@/data/mock-schedule';
+import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
+import { useRequest } from '@/hooks/use-request';
 import { useTheme } from '@/hooks/use-theme';
+import { sharePlanFile } from '@/services/plan-export';
+import { useSchedule } from '@/state/schedule-store';
 
-const OPTIONS: { icon: IconName; label: string }[] = [
-  { icon: 'calPlus', label: 'Plik .ics do kalendarza' },
-  { icon: 'file', label: 'Jako PDF (ten tydzień)' },
-];
+const EXPORT_ERROR = 'Nie udało się wyeksportować planu. Spróbuj ponownie.';
 
 interface ExportSheetProps {
   visible: boolean;
   onClose: () => void;
 }
 
-/** "Eksportuj plan" bottom sheet from the prototype week screen. Export itself is out of this PoC. */
+/**
+ * "Eksportuj plan" bottom sheet from the prototype week screen, also opened from Settings.
+ * Exports the student's plan for the whole semester as an .ics file; PDF waits for the team's decision (D10).
+ */
 export function ExportSheet({ visible, onClose }: ExportSheetProps) {
   const theme = useTheme();
+  const { days } = useSchedule();
+  const exporting = useRequest();
+
+  const exportIcs = () =>
+    exporting.run(async () => {
+      const content = buildPlanIcs({
+        week: days,
+        base: SCHEDULE_DAYS,
+        calendar: WINTER_SEMESTER_2026,
+        now: new Date(),
+        kindLabels: ClassKindLabels,
+      });
+      await sharePlanFile(content, PLAN_ICS_FILENAME);
+      onClose();
+    });
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -28,16 +50,20 @@ export function ExportSheet({ visible, onClose }: ExportSheetProps) {
           <Text style={[styles.lead, { color: theme.textSecondary }]}>
             Plik .ics dodasz do Kalendarza Google, Outlooka lub Apple. Po zmianach w planie pobierz go ponownie.
           </Text>
-          {OPTIONS.map((option) => (
-            <Pressable
-              key={option.label}
-              accessibilityRole="button"
-              onPress={onClose}
-              style={[styles.option, { backgroundColor: theme.backgroundElement }]}>
-              <Icon name={option.icon} size={22} color={theme.text} />
-              <Text style={[styles.optionText, { color: theme.text }]}>{option.label}</Text>
-            </Pressable>
-          ))}
+          {exporting.failed ? <FormError message={EXPORT_ERROR} /> : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ busy: exporting.busy, disabled: exporting.busy }}
+            disabled={exporting.busy}
+            onPress={() => void exportIcs()}
+            style={({ pressed }) => [
+              styles.option,
+              { backgroundColor: theme.backgroundElement },
+              (pressed || exporting.busy) && styles.pressed,
+            ]}>
+            <Icon name="calPlus" size={22} color={theme.text} />
+            <Text style={[styles.optionText, { color: theme.text }]}>Plik .ics do kalendarza</Text>
+          </Pressable>
         </View>
       </View>
     </Modal>
@@ -84,5 +110,8 @@ const styles = StyleSheet.create({
   optionText: {
     fontSize: 15,
     ...font(600),
+  },
+  pressed: {
+    opacity: 0.7,
   },
 });
