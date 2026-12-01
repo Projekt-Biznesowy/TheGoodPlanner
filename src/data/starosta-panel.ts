@@ -1,4 +1,4 @@
-import { formatRequestDate } from '@/data/group-changes';
+import { formatRequestDate, waitingForStarosta } from '@/data/group-changes';
 import type {
   GroupChangeRequest,
   GroupChangesError,
@@ -99,8 +99,9 @@ export function shownRequests(requests: GroupChangeRequest[], decidedIds: readon
   return requests.filter((request) => request.status === 'pending' || decidedIds.includes(request.id));
 }
 
-export function pendingCount(requests: GroupChangeRequest[]): number {
-  return requests.filter((request) => request.status === 'pending').length;
+/** Requests waiting for the starosta's decision; their own request is not counted, as on the Grupa tab. */
+export function pendingCount(requests: GroupChangeRequest[], starostaId: string): number {
+  return waitingForStarosta(requests, starostaId);
 }
 
 export function labMembers(members: GroupMember[], code: string): GroupMember[] {

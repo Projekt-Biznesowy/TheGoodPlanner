@@ -119,7 +119,13 @@ describe('requests on the panel', () => {
     const newestFirst = [...afterDecision].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
     expect(shownRequests(newestFirst, ['r-2']).map((request) => request.id)).toEqual(['r-3', 'r-2']);
-    expect(pendingCount(newestFirst)).toBe(1);
+    expect(pendingCount(newestFirst, 'u-4')).toBe(1);
+  });
+
+  test('a waiting request of the starosta is not counted, as on the Grupa tab', () => {
+    const own: GroupChangeRequest = { ...seed[2], id: 'r-9', studentId: 'u-4', studentName: 'Marek Zieliński' };
+
+    expect(pendingCount([...seed, own], 'u-4')).toBe(2);
   });
 });
 

@@ -149,7 +149,7 @@ export function useStarostaPanel() {
   return {
     status,
     requests: loaded ? shownRequests(loaded.requests, decidedIds) : [],
-    pending: loaded ? pendingCount(loaded.requests) : 0,
+    pending: loaded ? pendingCount(loaded.requests, user?.id ?? '') : 0,
     members: loaded?.members ?? [],
     seats: loaded?.seats ?? {},
     loadedAt: loaded?.loadedAt ?? null,
