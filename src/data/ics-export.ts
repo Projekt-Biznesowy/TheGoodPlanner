@@ -64,6 +64,8 @@ function toOccurrence(item: ScheduleClassItem, date: string): PlanOccurrence {
  */
 export function planOccurrences({ week, base, calendar }: PlanSource): PlanOccurrence[] {
   const shownDates = new Set(week.map((day) => day.date).filter((date): date is string => Boolean(date)));
+  // A Teams link belongs to the whole class series, so the one saved in the live plan goes to every meeting.
+  const liveTeamsUrls = new Map(week.flatMap((day) => day.classes).map((item) => [item.id, item.teamsUrl]));
   const occurrences: PlanOccurrence[] = [];
 
   for (const day of week) {
@@ -86,9 +88,10 @@ export function planOccurrences({ week, base, calendar }: PlanSource): PlanOccur
       if (item.changeKind === 'extra') {
         continue;
       }
+      const series = liveTeamsUrls.has(item.id) ? { ...item, teamsUrl: liveTeamsUrls.get(item.id) } : item;
       for (const date of dates) {
-        if (!shownDates.has(date) && teachingDay(calendar, date) && meetsOn(item, calendar, date)) {
-          occurrences.push(toOccurrence(item, date));
+        if (!shownDates.has(date) && teachingDay(calendar, date) && meetsOn(series, calendar, date)) {
+          occurrences.push(toOccurrence(series, date));
         }
       }
     }

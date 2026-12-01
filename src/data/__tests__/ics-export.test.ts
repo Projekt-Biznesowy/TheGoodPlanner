@@ -176,4 +176,24 @@ describe('format', () => {
     const text = ics(patchClass(SCHEDULE_DAYS, 'mon-4', { teamsUrl: 'https://teams.microsoft.com/l/meetup-join/abc' }));
     expect(eventAt(text, '20261109T140000')).toContain('Teams: https://teams.microsoft.com/l/meetup-join/abc');
   });
+
+  test('a Teams link saved for a class reaches every meeting of the class', () => {
+    const text = ics(patchClass(SCHEDULE_DAYS, 'mon-4', { teamsUrl: 'https://teams.microsoft.com/l/meetup-join/abc' }));
+
+    expect(eventAt(text, '20261116T140000')).toContain('Teams: https://teams.microsoft.com/l/meetup-join/abc');
+    expect(eventAt(text, '20270125T140000')).toContain('Teams: https://teams.microsoft.com/l/meetup-join/abc');
+  });
+
+  test('a removed Teams link is gone from every meeting', () => {
+    const base = patchClass(SCHEDULE_DAYS, 'mon-4', { teamsUrl: 'https://teams.microsoft.com/l/meetup-join/old' });
+    const text = buildPlanIcs({
+      week: patchClass(base, 'mon-4', { teamsUrl: '' }),
+      base,
+      calendar: WINTER_SEMESTER_2026,
+      now: NOW,
+      kindLabels: KIND_LABELS,
+    });
+
+    expect(text).not.toContain('meetup-join/old');
+  });
 });
