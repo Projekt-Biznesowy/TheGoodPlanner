@@ -17,6 +17,7 @@ test('loadConfig uses DATABASE_URL and defaults PORT to 3000', () => {
   assert.deepEqual(config, {
     port: 3000,
     databaseUrl: 'postgres://planner:secret@127.0.0.1:54330/planner',
+    corsOrigins: [],
   });
 });
 
@@ -29,6 +30,7 @@ test('loadConfig accepts custom PORT and postgresql:// scheme', () => {
   assert.deepEqual(config, {
     port: 4000,
     databaseUrl: 'postgresql://planner:secret@localhost:5432/planner',
+    corsOrigins: [],
   });
 });
 
@@ -197,4 +199,52 @@ test('GET /health returns 200 when database responds and 503 when unreachable', 
   const errRes = await brokenApp.inject({ method: 'GET', url: '/health' });
   assert.equal(errRes.statusCode, 503);
   assert.deepEqual(errRes.json(), { status: 'error', database: 'unreachable' });
+});
+
+const DB = { DATABASE_URL: 'postgres://planner:secret@127.0.0.1:54330/planner' };
+
+test('loadConfig parses comma-separated CORS_ORIGINS into exact origins', () => {
+  const config = loadConfig({
+    ...DB,
+    CORS_ORIGINS: ' http://localhost:8081 , https://app.example.pl,http://localhost:8081',
+  });
+  assert.deepEqual(config.corsOrigins, ['http://localhost:8081', 'https://app.example.pl']);
+});
+
+test('loadConfig allows no origin when CORS_ORIGINS is empty or unset', () => {
+  assert.deepEqual(loadConfig({ ...DB, CORS_ORIGINS: '' }).corsOrigins, []);
+  assert.deepEqual(loadConfig({ ...DB, CORS_ORIGINS: ' , ' }).corsOrigins, []);
+  assert.deepEqual(loadConfig(DB).corsOrigins, []);
+});
+
+test('loadConfig refuses a wildcard in CORS_ORIGINS', () => {
+  assert.throws(() => loadConfig({ ...DB, CORS_ORIGINS: '*' }), /wildcard/);
+  assert.throws(() => loadConfig({ ...DB, CORS_ORIGINS: 'https://*.example.pl' }), /wildcard/);
+  assert.throws(() => loadConfig({ ...DB, CORS_ORIGINS: 'http://localhost:8081,*' }), /wildcard/);
+});
+
+test('loadConfig refuses CORS_ORIGINS entries that are not bare origins', () => {
+  const bad = [
+    'localhost:8081',
+    'example.pl',
+    'http://localhost:8081/',
+    'http://localhost:8081/app',
+    'ftp://example.pl',
+    'http://localhost:8081?x=1',
+    'null',
+  ];
+  for (const entry of bad) {
+    assert.throws(() => loadConfig({ ...DB, CORS_ORIGINS: entry }), /CORS_ORIGINS/, entry);
+  }
+});
+
+test('loadConfig names the normalized origin when an entry differs only in form', () => {
+  assert.throws(
+    () => loadConfig({ ...DB, CORS_ORIGINS: 'HTTP://LOCALHOST:8081' }),
+    /did you mean http:\/\/localhost:8081\?/,
+  );
+  assert.throws(
+    () => loadConfig({ ...DB, CORS_ORIGINS: 'http://localhost:80' }),
+    /did you mean http:\/\/localhost\?/,
+  );
 });

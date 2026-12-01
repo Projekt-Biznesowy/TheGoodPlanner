@@ -1,6 +1,7 @@
 export interface Config {
   port: number;
   databaseUrl: string;
+  corsOrigins: string[];
 }
 
 const PG_COMPAT_VARS = ['PGHOST', 'PGPORT', 'PGUSER', 'PGPASSWORD', 'PGDATABASE'] as const;
@@ -90,11 +91,43 @@ function databaseTargetKey(url: URL): string {
   return `${url.hostname.toLowerCase()}:${port}/${dbName}`;
 }
 
+function parseCorsOrigins(rawValue: string | undefined): string[] {
+  const entries = (rawValue ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== '');
+  const origins = entries.map((entry) => {
+    if (entry.includes('*')) {
+      throw new Error('CORS_ORIGINS must list exact origins; wildcards are not allowed');
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(entry);
+    } catch {
+      throw new Error(`CORS_ORIGINS entry is not a valid origin: ${entry}`);
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error(`CORS_ORIGINS entry must use http or https: ${entry}`);
+    }
+    if (parsed.origin !== entry) {
+      if (entry.startsWith(`${parsed.origin}/`) || entry.includes('?') || entry.includes('#')) {
+        throw new Error(
+          `CORS_ORIGINS entry must be scheme://host[:port] with no path, query or trailing slash: ${entry}`,
+        );
+      }
+      throw new Error(`CORS_ORIGINS entry is not in normalized form: ${entry} (did you mean ${parsed.origin}?)`);
+    }
+    return parsed.origin;
+  });
+  return [...new Set(origins)];
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const rawPort = env.PORT?.trim();
   const port = rawPort ? parsePort('PORT', rawPort) : 3000;
   const databaseUrl = resolveDatabaseUrl(env);
-  return { port, databaseUrl };
+  const corsOrigins = parseCorsOrigins(env.CORS_ORIGINS);
+  return { port, databaseUrl, corsOrigins };
 }
 
 export function loadTestDatabaseUrl(env: NodeJS.ProcessEnv = process.env): string {

@@ -88,6 +88,14 @@ test('adding a route with public inside a list fails', (t) => {
   );
 });
 
+test('adding a route with an allow-if-owner action and no resource loader fails', (t) => {
+  const app = build(t);
+  assert.throws(
+    () => app.get('/owned', { config: { access: { action: 'read-own-plan' } } }, async () => ({ ok: true })),
+    /GET \/owned action 'read-own-plan' needs a resource loader/,
+  );
+});
+
 test('adding a POST route that declares no access fails', (t) => {
   const app = build(t);
   assert.throws(() => app.post('/undeclared', async () => ({ ok: true })), /POST \/undeclared declares no access/);
