@@ -34,12 +34,39 @@ test('sign-up with a student domain creates an unverified student and answers 20
   assert.deepEqual(rows, [{ email: 'jan@student.pk.edu.pl', base_role: 'student', email_verified_at: null }]);
 });
 
+test('sign-up with the doctoral domain creates an unverified student', async (t) => {
+  const { pool, signUp } = await setup(t);
+  const response = await signUp({ email: 'marek@doktorant.pk.edu.pl', password: PASSWORD });
+  assert.equal(response.statusCode, 201);
+  assert.deepEqual(response.json(), {
+    id: response.json().id,
+    email: 'marek@doktorant.pk.edu.pl',
+    role: 'student',
+    verified: false,
+  });
+  const { rows } = await pool.query('SELECT email, base_role, email_verified_at FROM app_user');
+  assert.deepEqual(rows, [{ email: 'marek@doktorant.pk.edu.pl', base_role: 'student', email_verified_at: null }]);
+});
+
 test('sign-up with the staff domain creates a lecturer', async (t) => {
   const { pool, signUp } = await setup(t);
   const response = await signUp({ email: 'anna@pk.edu.pl', password: PASSWORD });
   assert.equal(response.statusCode, 201);
   const { rows } = await pool.query('SELECT base_role FROM app_user');
   assert.equal(rows[0].base_role, 'lecturer');
+});
+
+test('email_domain_role rows in the database drive sign-up domain acceptance', async (t) => {
+  const { pool, signUp } = await setup(t);
+  await pool.query("INSERT INTO email_domain_role (domain, role) VALUES ('custom.pk.edu.pl', 'lecturer')");
+  const added = await signUp({ email: 'guest@custom.pk.edu.pl', password: PASSWORD });
+  assert.equal(added.statusCode, 201);
+  assert.equal(added.json().role, 'lecturer');
+
+  await pool.query("DELETE FROM email_domain_role WHERE domain = 'student.pk.edu.pl'");
+  const removed = await signUp({ email: 'jan@student.pk.edu.pl', password: PASSWORD });
+  assert.equal(removed.statusCode, 400);
+  assert.deepEqual(removed.json(), { error: 'invalid-input' });
 });
 
 test('a role field sent by the client is ignored', async (t) => {
@@ -64,8 +91,9 @@ test('domains outside the table are rejected with invalid-input and nothing is s
     'a@evilpk.edu.pl',
     'a@pk.edu.pl.evil.com',
     'a@x.pk.edu.pl',
-    'a@doktorant.pk.edu.pl',
     'a@student.pk.edu.pl@evil.com',
+    'a@pk\u0000.edu.pl',
+    'a@<bad>.pk.edu.pl',
     '@pk.edu.pl',
     'no-at-sign',
     '',
@@ -197,6 +225,7 @@ test('a repository failure answers 500 internal without leaking details', async 
     accounts: {
       findByEmail: async () => undefined,
       findPrincipalById: async () => undefined,
+      findDomainRole: async () => 'student',
       createAccount: async () => {
         throw new Error('connection to db-secret-host refused');
       },

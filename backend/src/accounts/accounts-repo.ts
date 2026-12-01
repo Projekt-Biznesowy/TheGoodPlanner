@@ -18,6 +18,7 @@ export interface AccountRecord extends PrincipalRecord {
 export interface AccountsRepo {
   findByEmail(email: string): Promise<AccountRecord | undefined>;
   findPrincipalById(id: string): Promise<PrincipalRecord | undefined>;
+  findDomainRole(domain: string): Promise<BaseRole | undefined>;
   createAccount(input: {
     email: string;
     passwordHash: string;
@@ -75,6 +76,15 @@ export function createAccountsRepo(pool: Pool): AccountsRepo {
       );
       const row = rows[0];
       return row ? toPrincipal(row) : undefined;
+    },
+    async findDomainRole(domain) {
+      const normalized = domain.trim().toLowerCase();
+      if (!normalized) return undefined;
+      const { rows } = await pool.query<{ role: BaseRole }>(
+        'SELECT role FROM email_domain_role WHERE domain = $1',
+        [normalized],
+      );
+      return rows[0]?.role;
     },
     async createAccount({ email, passwordHash, baseRole }) {
       try {

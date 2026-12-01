@@ -145,6 +145,35 @@ test('a lecturer keeps the lecturer role without assignments', async (t) => {
   assert.equal(response.json().user.role, 'lecturer');
 });
 
+test('a doctoral student signs in with the student role', async (t) => {
+  const { signUp, signIn, verify } = await setup(t);
+  await signUp('marek@doktorant.pk.edu.pl');
+  await verify('marek@doktorant.pk.edu.pl');
+  const response = await signIn({ email: 'marek@doktorant.pk.edu.pl', password: PASSWORD });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().user.role, 'student');
+});
+
+test('email_domain_role rows in the database drive sign-in domain acceptance and malformed domains return 401', async (t) => {
+  const { pool, issued, signUp, signIn, verify } = await setup(t);
+  await pool.query("INSERT INTO email_domain_role (domain, role) VALUES ('custom.pk.edu.pl', 'lecturer')");
+  await signUp('guest@custom.pk.edu.pl');
+  await verify('guest@custom.pk.edu.pl');
+  const allowed = await signIn({ email: 'guest@custom.pk.edu.pl', password: PASSWORD });
+  assert.equal(allowed.statusCode, 200);
+  assert.equal(allowed.json().user.role, 'lecturer');
+
+  await pool.query("DELETE FROM email_domain_role WHERE domain = 'custom.pk.edu.pl'");
+  const denied = await signIn({ email: 'guest@custom.pk.edu.pl', password: PASSWORD });
+  assert.equal(denied.statusCode, 401);
+  assert.deepEqual(denied.json(), { error: 'invalid-credentials' });
+
+  const malformed = await signIn({ email: 'a@student\u0000.pk.edu.pl', password: PASSWORD });
+  assert.equal(malformed.statusCode, 401);
+  assert.deepEqual(malformed.json(), { error: 'invalid-credentials' });
+  assert.equal(issued.length, 1);
+});
+
 test('missing, non-string and oversized fields are rejected with invalid-input and no session', async (t) => {
   const { issued, signIn } = await setup(t);
   const payloads = [

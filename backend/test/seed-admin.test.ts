@@ -112,6 +112,26 @@ test('a student e-mail gets the student base role and still the admin assignment
   assert.deepEqual(await counts(pool), { users: 1, assignments: 1 });
 });
 
+test('a doctoral e-mail gets the student base role and the admin assignment', async (t) => {
+  const { pool, seed } = await setup(t);
+  await seed({ email: 'root@doktorant.pk.edu.pl' });
+  const { rows } = await pool.query('SELECT base_role FROM app_user');
+  assert.equal(rows[0].base_role, 'student');
+  assert.deepEqual(await counts(pool), { users: 1, assignments: 1 });
+});
+
+test('email_domain_role rows in the database drive seedAdmin domain acceptance', async (t) => {
+  const { pool, seed } = await setup(t);
+  await pool.query("INSERT INTO email_domain_role (domain, role) VALUES ('custom.pk.edu.pl', 'lecturer')");
+  const result = await seed({ email: 'boss@custom.pk.edu.pl' });
+  assert.equal(result.created, true);
+  const { rows } = await pool.query('SELECT base_role FROM app_user WHERE id = $1', [result.id]);
+  assert.equal(rows[0].base_role, 'lecturer');
+
+  await pool.query("DELETE FROM email_domain_role WHERE domain = 'student.pk.edu.pl'");
+  await assert.rejects(seed({ email: 'root@student.pk.edu.pl' }), /PK domain/);
+});
+
 test('an e-mail outside the PK domains is refused and nothing is written', async (t) => {
   const { pool, seed } = await setup(t);
   await assert.rejects(seed({ email: 'admin@example.com' }), /PK domain/);
