@@ -29,6 +29,8 @@ export interface ScheduleClassItem {
   remote?: boolean;
   /** Optional saved Microsoft Teams meeting URL. */
   teamsUrl?: string;
+  /** Set on classes added from the plan browser, e.g. "GL2 · L5". */
+  groupLabel?: string;
 }
 
 export interface ScheduleDay {
