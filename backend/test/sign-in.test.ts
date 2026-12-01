@@ -29,7 +29,7 @@ async function setup(t: Ctx) {
   const signIn = (payload: unknown) =>
     app.inject({ method: 'POST', url: '/auth/sign-in', payload: payload as object });
   const verify = (email: string) =>
-    pool.query('UPDATE app_user SET verified_at = now() WHERE email = $1', [email]);
+    pool.query('UPDATE app_user SET email_verified_at = now() WHERE email = $1', [email]);
   return { pool, sessionStore, issued, signUp, signIn, verify };
 }
 

@@ -33,11 +33,11 @@ interface AccountRow {
   email: string;
   password_hash: string;
   base_role: BaseRole;
-  verified_at: Date | null;
+  email_verified_at: Date | null;
   assignment_roles: string[];
 }
 
-const SELECT_ACCOUNT = `SELECT u.id, u.email, u.password_hash, u.base_role, u.verified_at,
+const SELECT_ACCOUNT = `SELECT u.id, u.email, u.password_hash, u.base_role, u.email_verified_at,
                 COALESCE(array_agg(a.role) FILTER (WHERE a.id IS NOT NULL), '{}') AS assignment_roles
            FROM app_user u
            LEFT JOIN role_assignment a ON a.user_id = u.id AND a.active`;
@@ -47,7 +47,7 @@ function toPrincipal(row: AccountRow): PrincipalRecord {
     id: row.id,
     email: row.email,
     baseRole: row.base_role,
-    verifiedAt: row.verified_at,
+    verifiedAt: row.email_verified_at,
     assignmentRoles: row.assignment_roles,
   };
 }

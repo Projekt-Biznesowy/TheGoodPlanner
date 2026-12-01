@@ -39,7 +39,7 @@ export async function seedAdmin(pool: Pool, input: SeedAdminInput): Promise<Seed
   try {
     await client.query('BEGIN');
     const inserted = await client.query<{ id: string }>(
-      `INSERT INTO app_user (email, password_hash, base_role, verified_at) VALUES ($1, $2, $3, now())
+      `INSERT INTO app_user (email, password_hash, base_role, email_verified_at) VALUES ($1, $2, $3, now())
        ON CONFLICT ((lower(email))) DO NOTHING RETURNING id`,
       [email, passwordHash, baseRole],
     );
@@ -48,12 +48,12 @@ export async function seedAdmin(pool: Pool, input: SeedAdminInput): Promise<Seed
     if (created) {
       id = inserted.rows[0]!.id;
     } else {
-      const existing = await client.query<{ id: string; verified_at: Date | null }>(
-        'SELECT id, verified_at FROM app_user WHERE lower(email) = $1',
+      const existing = await client.query<{ id: string; email_verified_at: Date | null }>(
+        'SELECT id, email_verified_at FROM app_user WHERE lower(email) = $1',
         [email],
       );
       const row = existing.rows[0]!;
-      if (!row.verified_at) {
+      if (!row.email_verified_at) {
         throw new Error('account exists but is unverified; remove it or verify it first');
       }
       id = row.id;

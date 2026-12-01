@@ -38,11 +38,11 @@ test('seeding creates a verified account with one active admin assignment from t
   const { pool, seed } = await setup(t);
   const result = await seed();
   assert.equal(result.created, true);
-  const user = await pool.query('SELECT email, base_role, verified_at FROM app_user');
+  const user = await pool.query('SELECT email, base_role, email_verified_at FROM app_user');
   assert.equal(user.rowCount, 1);
   assert.equal(user.rows[0].email, EMAIL);
   assert.equal(user.rows[0].base_role, 'lecturer');
-  assert.notEqual(user.rows[0].verified_at, null);
+  assert.notEqual(user.rows[0].email_verified_at, null);
   const roles = await pool.query('SELECT user_id, role, scope, assigned_by, active FROM role_assignment');
   assert.deepEqual(roles.rows, [
     { user_id: result.id, role: 'admin', scope: null, assigned_by: null, active: true },
@@ -71,7 +71,7 @@ test('a second run changes nothing and creates no duplicates', async (t) => {
 test('a verified existing account gets the admin assignment and keeps its password hash', async (t) => {
   const { pool, seed } = await setup(t);
   const existing = await pool.query(
-    "INSERT INTO app_user (email, password_hash, base_role, verified_at) VALUES ($1, 'existing-hash', 'lecturer', now()) RETURNING id",
+    "INSERT INTO app_user (email, password_hash, base_role, email_verified_at) VALUES ($1, 'existing-hash', 'lecturer', now()) RETURNING id",
     [EMAIL],
   );
   const result = await seed();
@@ -89,9 +89,9 @@ test('an unverified existing account is refused and left untouched', async (t) =
     [EMAIL],
   );
   await assert.rejects(seed(), /unverified/);
-  const { rows } = await pool.query('SELECT password_hash, verified_at FROM app_user');
+  const { rows } = await pool.query('SELECT password_hash, email_verified_at FROM app_user');
   assert.equal(rows[0].password_hash, 'existing-hash');
-  assert.equal(rows[0].verified_at, null);
+  assert.equal(rows[0].email_verified_at, null);
   assert.deepEqual(await counts(pool), { users: 1, assignments: 0 });
 });
 
@@ -100,8 +100,8 @@ test('two concurrent seeds leave exactly one verified admin account', async (t) 
   const results = await Promise.allSettled([seed(), seed()]);
   assert.equal(results.filter((r) => r.status === 'fulfilled').length, 2);
   assert.deepEqual(await counts(pool), { users: 1, assignments: 1 });
-  const { rows } = await pool.query('SELECT verified_at FROM app_user');
-  assert.notEqual(rows[0].verified_at, null);
+  const { rows } = await pool.query('SELECT email_verified_at FROM app_user');
+  assert.notEqual(rows[0].email_verified_at, null);
 });
 
 test('a student e-mail gets the student base role and still the admin assignment', async (t) => {

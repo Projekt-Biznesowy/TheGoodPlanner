@@ -30,8 +30,8 @@ test('sign-up with a student domain creates an unverified student and answers 20
   const response = await signUp({ email: 'jan@student.pk.edu.pl', password: PASSWORD });
   assert.equal(response.statusCode, 201);
   assert.equal('token' in response.json(), false);
-  const { rows } = await pool.query('SELECT email, base_role, verified_at FROM app_user');
-  assert.deepEqual(rows, [{ email: 'jan@student.pk.edu.pl', base_role: 'student', verified_at: null }]);
+  const { rows } = await pool.query('SELECT email, base_role, email_verified_at FROM app_user');
+  assert.deepEqual(rows, [{ email: 'jan@student.pk.edu.pl', base_role: 'student', email_verified_at: null }]);
 });
 
 test('sign-up with the staff domain creates a lecturer', async (t) => {
