@@ -1,5 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
 
+import { MOCK_ACCOUNTS } from '@/data/mock-accounts';
 import { DEFAULT_PREFERENCES } from '@/data/preferences';
 import {
   ADMIN_SETTINGS,
@@ -43,6 +44,11 @@ describe('profileDescription', () => {
     expect(profileDescription({ role: 'student', field: 'Informatyka, I st., rok 2', groups: null })).toBe(
       'Student · Informatyka, I st., rok 2',
     );
+  });
+
+  test('the demo admin is described as in the admin settings', () => {
+    const admin = MOCK_ACCOUNTS.find((account) => account.role === 'admin')!;
+    expect(profileDescription(admin)).toBe('Administrator · Informatyka');
   });
 
   test('lecturer and admin show their role', () => {
