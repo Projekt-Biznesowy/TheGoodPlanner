@@ -24,7 +24,7 @@ interface ExportSheetProps {
  */
 export function ExportSheet({ visible, onClose }: ExportSheetProps) {
   const theme = useTheme();
-  const { days } = useSchedule();
+  const { days, series, weekMonday } = useSchedule();
   const exporting = useRequest();
 
   const exportIcs = () =>
@@ -32,6 +32,7 @@ export function ExportSheet({ visible, onClose }: ExportSheetProps) {
       const content = buildPlanIcs({
         week: days,
         base: SCHEDULE_DAYS,
+        series: { from: weekMonday, days: series },
         calendar: WINTER_SEMESTER_2026,
         now: new Date(),
         kindLabels: ClassKindLabels,

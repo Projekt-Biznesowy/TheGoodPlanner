@@ -1,6 +1,6 @@
 import type { ScheduleClassItem, ScheduleDay } from '@/data/mock-schedule';
 import type { SemesterCalendar } from '@/data/mock-semester';
-import { addDays, meetsOn, weekdayIndex, weekParity } from '@/data/semester';
+import { addDays, dayOffLabel, meetsOn, weekdayIndex, weekParity } from '@/data/semester';
 
 const MONTHS_GENITIVE = [
   'stycznia',
@@ -61,7 +61,7 @@ export function datedWeek(template: ScheduleDay[], calendar: SemesterCalendar, m
 }
 
 /**
- * Any other week of the semester, from the series: no extra classes and no one-time change marks.
+ * Any other week of the semester, from the series: no extra classes, no cancelled series and no one-time change marks.
  * A Teams link belongs to the whole series, so it comes from the live plan.
  */
 export function seriesWeek(
@@ -74,12 +74,31 @@ export function seriesWeek(
   const series = base.map(({ hasNoticeDot: _notice, ...day }) => ({
     ...day,
     classes: day.classes
-      .filter((item) => item.changeKind !== 'extra')
+      .filter((item) => item.changeKind !== 'extra' && !item.cancelled)
       .map(({ changeKind: _kind, changeNotice: _text, cancelled: _cancelled, ...item }) =>
         liveTeamsUrls.has(item.id) ? { ...item, teamsUrl: liveTeamsUrls.get(item.id) } : item,
       ),
   }));
   return datedWeek(series, calendar, monday);
+}
+
+/**
+ * The days of the week of `monday`: the live plan for the live week, the series changed by lecturers
+ * for later weeks, and the series from before those changes for earlier weeks.
+ */
+export function browsedWeek(input: {
+  live: ScheduleDay[];
+  base: ScheduleDay[];
+  series: ScheduleDay[];
+  calendar: SemesterCalendar;
+  liveMonday: string;
+  monday: string;
+}): ScheduleDay[] {
+  const { live, base, series, calendar, liveMonday, monday } = input;
+  if (monday === liveMonday) {
+    return live;
+  }
+  return seriesWeek(monday > liveMonday ? series : base, live, calendar, monday);
 }
 
 export interface RunningClass {
@@ -94,8 +113,11 @@ function minutes(time: string): number {
   return hours * 60 + mins;
 }
 
-/** The class taking place at `minutesNow` (minutes after midnight), or null. */
-export function runningClass(day: ScheduleDay, minutesNow: number): RunningClass | null {
+/** The class taking place at `minutesNow` (minutes after midnight), or null; nothing runs on a day off. */
+export function runningClass(day: ScheduleDay, minutesNow: number, calendar: SemesterCalendar): RunningClass | null {
+  if (day.date && dayOffLabel(calendar, day.date)) {
+    return null;
+  }
   const item = day.classes.find(
     (entry) => !entry.cancelled && minutes(entry.startTime) <= minutesNow && minutesNow < minutes(entry.endTime),
   );

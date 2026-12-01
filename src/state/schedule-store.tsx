@@ -1,44 +1,54 @@
-import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useReducer } from 'react';
+import { AppState } from 'react-native';
 
+import { type LivePlan, type LivePlanAction, startLivePlan, updateLivePlan } from '@/data/live-plan';
 import { SCHEDULE_DAYS, type ScheduleDay } from '@/data/mock-schedule';
 import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
-import { datedWeek } from '@/data/plan-week';
-import { applyChange, type ChangeNotice, setTeamsUrl } from '@/data/schedule-changes';
-import { currentWeekMonday, localIsoDate } from '@/data/semester';
+import type { ChangeNotice } from '@/data/schedule-changes';
+import { localIsoDate } from '@/data/semester';
 
 interface ScheduleValue {
   /** The live week: the current calendar week, where lecturers' changes land. */
   days: ScheduleDay[];
-  /** Monday of the live week, fixed when the app starts. */
+  /** The series every week repeats, with lecturers' whole-series changes. */
+  series: ScheduleDay[];
+  /** Monday of the live week. */
   weekMonday: string;
-  /** The device date when the app started. */
-  today: string;
   applyChange: (notice: ChangeNotice) => void;
   setTeamsUrl: (classId: string, url: string) => void;
 }
 
 const ScheduleContext = createContext<ScheduleValue | null>(null);
 
-function startWeek() {
-  const today = localIsoDate(new Date());
-  const weekMonday = currentWeekMonday(WINTER_SEMESTER_2026, today);
-  return { today, weekMonday, days: datedWeek(SCHEDULE_DAYS, WINTER_SEMESTER_2026, weekMonday) };
+function reducer(state: LivePlan, action: LivePlanAction): LivePlan {
+  return updateLivePlan(state, action, WINTER_SEMESTER_2026);
 }
 
 /** In-memory mock plan shared by the student plan and lecturer screens. */
 export function ScheduleProvider({ children }: { children: ReactNode }) {
-  const [start] = useState(startWeek);
-  const [days, setDays] = useState<ScheduleDay[]>(start.days);
+  const [plan, dispatch] = useReducer(reducer, undefined, () =>
+    startLivePlan(WINTER_SEMESTER_2026, SCHEDULE_DAYS, localIsoDate(new Date())),
+  );
+
+  // An app resumed from the background (or a browser tab shown again) moves to the new week.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        dispatch({ type: 'resume', today: localIsoDate(new Date()) });
+      }
+    });
+    return () => subscription.remove();
+  }, []);
 
   const value = useMemo<ScheduleValue>(
     () => ({
-      days,
-      weekMonday: start.weekMonday,
-      today: start.today,
-      applyChange: (notice) => setDays((current) => applyChange(current, notice)),
-      setTeamsUrl: (classId, url) => setDays((current) => setTeamsUrl(current, classId, url)),
+      days: plan.days,
+      series: plan.series,
+      weekMonday: plan.weekMonday,
+      applyChange: (notice) => dispatch({ type: 'change', notice }),
+      setTeamsUrl: (classId, url) => dispatch({ type: 'teams', classId, url }),
     }),
-    [days, start],
+    [plan],
   );
 
   return <ScheduleContext.Provider value={value}>{children}</ScheduleContext.Provider>;

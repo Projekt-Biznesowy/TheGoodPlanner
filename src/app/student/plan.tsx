@@ -25,7 +25,7 @@ import {
 } from '@/data/mock-schedule';
 import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
 import { groupsHeader } from '@/data/groups';
-import { runningClass, seriesWeek, weekLabel } from '@/data/plan-week';
+import { browsedWeek, runningClass, weekLabel } from '@/data/plan-week';
 import { localIsoDate, semesterMondays } from '@/data/semester';
 import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
@@ -36,7 +36,7 @@ type ViewMode = 'day' | 'week';
 
 export default function PlanScreen() {
   const theme = useTheme();
-  const { days, weekMonday, today } = useSchedule();
+  const { days, series, weekMonday } = useSchedule();
   const { user } = useSession();
   // Groups chosen at onboarding; the "KONTA DEMO" student keeps the default label.
   const groupsLabel = user?.groups ? groupsHeader(user.groups) : USER_GROUPS_LABEL;
@@ -44,22 +44,32 @@ export default function PlanScreen() {
   const [viewMode, setViewMode] = useState<ViewMode>('day');
   const [exportOpen, setExportOpen] = useState(false);
   const isWeek = viewMode === 'week';
-  const [shownMonday, setShownMonday] = useState(weekMonday);
-  const [selectedDayId, setSelectedDayId] = useState<string>(
-    () => days.find((day) => day.date === today)?.id ?? days[0].id,
-  );
+  // Null follows the calendar: the live week and today's day, also after the week changes.
+  const [browsedMonday, setBrowsedMonday] = useState<string | null>(null);
+  const [pickedDayId, setPickedDayId] = useState<string | null>(null);
   const now = useNow();
 
   // The live week carries lecturers' changes; any other week comes from the series.
+  const shownMonday = browsedMonday ?? weekMonday;
   const isLiveWeek = shownMonday === weekMonday;
-  const shownDays = isLiveWeek ? days : seriesWeek(SCHEDULE_DAYS, days, WINTER_SEMESTER_2026, shownMonday);
+  const shownDays = browsedWeek({
+    live: days,
+    base: SCHEDULE_DAYS,
+    series,
+    calendar: WINTER_SEMESTER_2026,
+    liveMonday: weekMonday,
+    monday: shownMonday,
+  });
   const mondays = semesterMondays(WINTER_SEMESTER_2026);
   const weekIndex = mondays.indexOf(shownMonday);
+  const goToWeek = (monday: string) => setBrowsedMonday(monday === weekMonday ? null : monday);
   const nowDate = localIsoDate(now);
   const todayId = shownDays.find((day) => day.date === nowDate)?.id;
+  // Day ids repeat in every week, so today's weekday stays picked while browsing.
+  const liveTodayId = days.find((day) => day.date === nowDate)?.id;
 
   const selectedDay =
-    shownDays.find((day) => day.id === selectedDayId) ?? shownDays[0];
+    shownDays.find((day) => day.id === (pickedDayId ?? liveTodayId)) ?? shownDays[0];
 
   const filterClasses = (classes: ScheduleClassItem[]) =>
     activeTab === 'labs' ? classes.filter((item) => item.kind === 'lab') : classes;
@@ -67,7 +77,7 @@ export default function PlanScreen() {
   const visibleClasses = filterClasses(selectedDay.classes);
   const running =
     viewMode === 'day' && isLiveWeek && selectedDay.date === nowDate
-      ? runningClass(selectedDay, now.getHours() * 60 + now.getMinutes())
+      ? runningClass(selectedDay, now.getHours() * 60 + now.getMinutes(), WINTER_SEMESTER_2026)
       : null;
 
   const handlePocAction = (title: string) => {
@@ -171,9 +181,9 @@ export default function PlanScreen() {
 
           {isWeek && (
             <WeekNav
-              onPrevious={weekIndex > 0 ? () => setShownMonday(mondays[weekIndex - 1]) : undefined}
-              onNext={weekIndex < mondays.length - 1 ? () => setShownMonday(mondays[weekIndex + 1]) : undefined}
-              onCurrent={isLiveWeek ? undefined : () => setShownMonday(weekMonday)}
+              onPrevious={weekIndex > 0 ? () => goToWeek(mondays[weekIndex - 1]) : undefined}
+              onNext={weekIndex < mondays.length - 1 ? () => goToWeek(mondays[weekIndex + 1]) : undefined}
+              onCurrent={isLiveWeek ? undefined : () => setBrowsedMonday(null)}
             />
           )}
 
@@ -191,7 +201,7 @@ export default function PlanScreen() {
                 return (
                   <Pressable
                     key={day.id}
-                    onPress={() => setSelectedDayId(day.id)}
+                    onPress={() => setPickedDayId(day.id)}
                     style={({ pressed }) => [
                       styles.dayTile,
                       {

@@ -2,7 +2,7 @@ import { describe, expect, test } from '@jest/globals';
 
 import { SCHEDULE_DAYS, type ScheduleClassItem, type ScheduleDay } from '@/data/mock-schedule';
 import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
-import { datedWeek, runningClass, seriesWeek, weekLabel } from '@/data/plan-week';
+import { browsedWeek, datedWeek, runningClass, seriesWeek, weekLabel } from '@/data/plan-week';
 
 const calendar = WINTER_SEMESTER_2026;
 
@@ -93,7 +93,7 @@ describe('class running now', () => {
   const tuesday = datedWeek(SCHEDULE_DAYS, calendar, '2026-11-30')[1];
 
   test('a class that has just started', () => {
-    const running = runningClass(tuesday, 10 * 60);
+    const running = runningClass(tuesday, 10 * 60, calendar);
 
     expect(running?.item.id).toBe('tue-2');
     expect(running?.remainingMinutes).toBe(90);
@@ -101,18 +101,49 @@ describe('class running now', () => {
   });
 
   test('a class in progress', () => {
-    const running = runningClass(tuesday, 10 * 60 + 30);
+    const running = runningClass(tuesday, 10 * 60 + 30, calendar);
 
     expect(running?.remainingMinutes).toBe(60);
     expect(running?.progress).toBeCloseTo(1 / 3);
   });
 
   test('no class at its end time', () => {
-    expect(runningClass(tuesday, 11 * 60 + 30)).toBeNull();
+    expect(runningClass(tuesday, 11 * 60 + 30, calendar)).toBeNull();
+  });
+
+  test('no class runs on a day off', () => {
+    const breakTuesday = datedWeek(SCHEDULE_DAYS, calendar, '2027-01-04')[1];
+
+    expect(breakTuesday.date).toBe('2027-01-05');
+    expect(runningClass(breakTuesday, 10 * 60 + 30, calendar)).toBeNull();
   });
 
   test('a cancelled class is not running', () => {
     const cancelled = { ...tuesday, classes: tuesday.classes.map((item) => ({ ...item, cancelled: true })) };
-    expect(runningClass(cancelled, 10 * 60 + 30)).toBeNull();
+    expect(runningClass(cancelled, 10 * 60 + 30, calendar)).toBeNull();
+  });
+});
+
+describe('browsed week', () => {
+  const live = datedWeek(patchClass(SCHEDULE_DAYS, 'mon-2', { room: 's. 3.12' }), calendar, '2026-11-30');
+  const series = patchClass(SCHEDULE_DAYS, 'mon-3', { cancelled: true, room: 's. 9.99' });
+  const pick = (monday: string) =>
+    browsedWeek({ live, base: SCHEDULE_DAYS, series, calendar, liveMonday: '2026-11-30', monday });
+
+  test('the live week is the live plan', () => {
+    expect(pick('2026-11-30')).toBe(live);
+  });
+
+  test('a later week takes the series and leaves out a cancelled series', () => {
+    expect(pick('2026-12-07')[0].date).toBe('2026-12-07');
+    expect(classIds(pick('2026-12-07'))).not.toContain('mon-3');
+  });
+
+  test('an earlier week keeps the series from before the change', () => {
+    expect(classIds(pick('2026-11-23'))).toContain('mon-3');
+  });
+
+  test('9.11 shows the holiday on Wednesday', () => {
+    expect(pick('2026-11-09')[2].date).toBe('2026-11-11');
   });
 });

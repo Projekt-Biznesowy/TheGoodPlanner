@@ -197,3 +197,30 @@ describe('format', () => {
     expect(text).not.toContain('meetup-join/old');
   });
 });
+
+describe('changes for the whole series', () => {
+  function seriesIcs(series: ScheduleDay[]): string {
+    return buildPlanIcs({
+      week: SCHEDULE_DAYS,
+      base: SCHEDULE_DAYS,
+      series: { from: '2026-11-09', days: series },
+      calendar: WINTER_SEMESTER_2026,
+      now: NOW,
+      kindLabels: KIND_LABELS,
+    });
+  }
+
+  test('a new room for the series applies from the live week on', () => {
+    const text = seriesIcs(patchClass(SCHEDULE_DAYS, 'mon-2', { room: 's. 3.12' }));
+
+    expect(eventAt(text, '20261123T101500')).toContain('LOCATION:s. 3.12');
+    expect(eventAt(text, '20261102T101500')).toContain('LOCATION:s. 2.14');
+  });
+
+  test('a cancelled series leaves the later weeks only', () => {
+    const text = seriesIcs(patchClass(SCHEDULE_DAYS, 'mon-3', { cancelled: true }));
+
+    expect(hasStart(text, '20261123T121500')).toBe(false);
+    expect(hasStart(text, '20261102T121500')).toBe(true);
+  });
+});

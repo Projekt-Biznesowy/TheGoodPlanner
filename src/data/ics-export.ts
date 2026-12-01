@@ -22,6 +22,8 @@ interface PlanSource {
   week: ScheduleDay[];
   /** The series every other week of the semester repeats. */
   base: ScheduleDay[];
+  /** The series after lecturers' whole-series changes, used from the live week on (`from` is its Monday). */
+  series?: { from: string; days: ScheduleDay[] };
   calendar: SemesterCalendar;
 }
 
@@ -52,7 +54,7 @@ function toOccurrence(item: ScheduleClassItem, date: string): PlanOccurrence {
  * Every class meeting of the semester: the shown week from the live plan (cancelled classes left out),
  * every other week from the series, week A / B by parity, days off skipped.
  */
-export function planOccurrences({ week, base, calendar }: PlanSource): PlanOccurrence[] {
+export function planOccurrences({ week, base, series, calendar }: PlanSource): PlanOccurrence[] {
   const shownDates = new Set(week.map((day) => day.date).filter((date): date is string => Boolean(date)));
   // A Teams link belongs to the whole class series, so the one saved in the live plan goes to every meeting.
   const liveTeamsUrls = new Map(week.flatMap((day) => day.classes).map((item) => [item.id, item.teamsUrl]));
@@ -69,19 +71,29 @@ export function planOccurrences({ week, base, calendar }: PlanSource): PlanOccur
     }
   }
 
-  for (const day of base) {
-    if (!day.date) {
-      continue;
-    }
-    const dates = semesterDates(calendar, weekdayIndex(day.date));
-    for (const item of day.classes) {
-      if (item.changeKind === 'extra') {
+  // Before the live week the series as it was; from the live week on, with whole-series changes (a cancelled series stops).
+  const sources = series
+    ? [
+        { days: base, uses: (date: string) => date < series.from, dropCancelled: false },
+        { days: series.days, uses: (date: string) => date >= series.from, dropCancelled: true },
+      ]
+    : [{ days: base, uses: () => true, dropCancelled: false }];
+
+  for (const source of sources) {
+    for (const day of source.days) {
+      if (!day.date) {
         continue;
       }
-      const series = liveTeamsUrls.has(item.id) ? { ...item, teamsUrl: liveTeamsUrls.get(item.id) } : item;
-      for (const date of dates) {
-        if (!shownDates.has(date) && teachingDay(calendar, date) && meetsOn(calendar, series.recurrence, date)) {
-          occurrences.push(toOccurrence(series, date));
+      const dates = semesterDates(calendar, weekdayIndex(day.date)).filter(source.uses);
+      for (const item of day.classes) {
+        if (item.changeKind === 'extra' || (source.dropCancelled && item.cancelled)) {
+          continue;
+        }
+        const meeting = liveTeamsUrls.has(item.id) ? { ...item, teamsUrl: liveTeamsUrls.get(item.id) } : item;
+        for (const date of dates) {
+          if (!shownDates.has(date) && teachingDay(calendar, date) && meetsOn(calendar, meeting.recurrence, date)) {
+            occurrences.push(toOccurrence(meeting, date));
+          }
         }
       }
     }
