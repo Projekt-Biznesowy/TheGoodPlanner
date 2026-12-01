@@ -1,16 +1,25 @@
 import { describe, expect, test } from '@jest/globals';
 
+import { AUTH_ERRORS, REQUEST_FAILED, resendCooldownMessage } from '@/data/auth-messages';
 import {
-  EMAIL_DOMAINS,
+  CODE_TTL_SECONDS,
+  EMAIL_DOMAIN_ROLES,
+  MAX_CODE_ATTEMPTS,
   MIN_PASSWORD_LENGTH,
   normalizeEmail,
+  normalizeVerificationCode,
+  RESEND_COOLDOWN_SECONDS,
+  roleForEmail,
+  VERIFICATION_CODE_LENGTH,
   validateLogin,
+  validateNewPassword,
+  validatePasswordResetConfirm,
   validateResetEmail,
   validateSignUp,
+  validateVerificationCode,
 } from '@/data/auth-rules';
 
 const validSignUp = {
-  role: 'student' as const,
   name: 'Kasia Wiśniewska',
   email: 'kasia.w@student.pk.edu.pl',
   password: 'dziesiec10',
@@ -19,6 +28,33 @@ const validSignUp = {
 describe('normalizeEmail', () => {
   test('trims spaces and lowercases', () => {
     expect(normalizeEmail('  Kasia.W@Student.PK.edu.pl ')).toBe('kasia.w@student.pk.edu.pl');
+  });
+});
+
+describe('roleForEmail', () => {
+  test('maps student.pk.edu.pl and doktorant.pk.edu.pl to student and pk.edu.pl to lecturer', () => {
+    expect(EMAIL_DOMAIN_ROLES).toEqual({
+      'student.pk.edu.pl': 'student',
+      'doktorant.pk.edu.pl': 'student',
+      'pk.edu.pl': 'lecturer',
+    });
+    expect(roleForEmail('kasia.w@student.pk.edu.pl')).toBe('student');
+    expect(roleForEmail('  jan.kowalski@DOKTORANT.PK.EDU.PL ')).toBe('student');
+    expect(roleForEmail('Anna.Nowak@PK.edu.pl')).toBe('lecturer');
+  });
+
+  test('rejects non-PK domains, subdomains, look-alikes, and malformed addresses', () => {
+    expect(roleForEmail('jan@gmail.com')).toBeNull();
+    expect(roleForEmail('jan@pk.edu.pl.evil.com')).toBeNull();
+    expect(roleForEmail('jan@student.pk.edu.pl.evil.com')).toBeNull();
+    expect(roleForEmail('jan@fakepk.edu.pl')).toBeNull();
+    expect(roleForEmail('jan@sub.student.pk.edu.pl')).toBeNull();
+    expect(roleForEmail('jan@admin.pk.edu.pl')).toBeNull();
+    expect(roleForEmail('a@b@student.pk.edu.pl')).toBeNull();
+    expect(roleForEmail('@student.pk.edu.pl')).toBeNull();
+    expect(roleForEmail('student.pk.edu.pl')).toBeNull();
+    expect(roleForEmail('jan kowalski@student.pk.edu.pl')).toBeNull();
+    expect(roleForEmail('')).toBeNull();
   });
 });
 
@@ -46,30 +82,24 @@ describe('validateLogin', () => {
 });
 
 describe('validateSignUp', () => {
-  test('a valid student passes', () => {
+  test('accepts student, doktorant, and lecturer PK domains without requiring a role parameter', () => {
     expect(validateSignUp(validSignUp)).toEqual({});
+    expect(validateSignUp({ ...validSignUp, email: 'jan@doktorant.pk.edu.pl' })).toEqual({});
+    expect(validateSignUp({ ...validSignUp, email: 'Anna.Nowak@PK.edu.pl ' })).toEqual({});
   });
 
-  test('a student needs the student domain', () => {
-    expect(validateSignUp({ ...validSignUp, email: 'jan@pk.edu.pl' })).toEqual({
-      email: 'Użyj maila uczelnianego w domenie @student.pk.edu.pl',
+  test('ignores any legacy role parameter and checks only the PK domain table', () => {
+    expect(validateSignUp({ ...validSignUp, role: 'lecturer', email: 'jan@student.pk.edu.pl' })).toEqual({});
+    expect(validateSignUp({ ...validSignUp, role: 'student', email: 'jan@pk.edu.pl' })).toEqual({});
+  });
+
+  test('rejects non-PK and look-alike domains with the unsupported domain error', () => {
+    expect(validateSignUp({ ...validSignUp, email: 'jan@gmail.com' })).toEqual({
+      email: AUTH_ERRORS.unsupportedDomain,
     });
-  });
-
-  test('a lecturer cannot use the student domain', () => {
-    expect(validateSignUp({ ...validSignUp, role: 'lecturer', email: 'jan@student.pk.edu.pl' })).toEqual({
-      email: 'Użyj maila uczelnianego w domenie @pk.edu.pl',
+    expect(validateSignUp({ ...validSignUp, email: 'jan@pk.edu.pl.evil.com' })).toEqual({
+      email: AUTH_ERRORS.unsupportedDomain,
     });
-  });
-
-  test('a lecturer address on the staff domain passes', () => {
-    expect(validateSignUp({ ...validSignUp, role: 'lecturer', email: 'Anna.Nowak@PK.edu.pl ' })).toEqual({});
-  });
-
-  test('a domain look-alike is rejected', () => {
-    expect(validateSignUp({ ...validSignUp, role: 'lecturer', email: 'jan@pk.edu.pl.evil.com' }).email).toBe(
-      'Użyj maila uczelnianego w domenie @pk.edu.pl',
-    );
   });
 
   test('a bad format is reported before the domain', () => {
@@ -87,10 +117,6 @@ describe('validateSignUp', () => {
   test('a name made of spaces is missing', () => {
     expect(validateSignUp({ ...validSignUp, name: '   ' })).toEqual({ name: 'Podaj imię i nazwisko' });
   });
-
-  test('domains live in one constant', () => {
-    expect(EMAIL_DOMAINS).toEqual({ student: 'student.pk.edu.pl', lecturer: 'pk.edu.pl' });
-  });
 });
 
 describe('validateResetEmail', () => {
@@ -98,5 +124,70 @@ describe('validateResetEmail', () => {
     expect(validateResetEmail('')).toBe('Podaj e-mail uczelniany');
     expect(validateResetEmail('kasia@')).toBe('Wpisz poprawny adres e-mail');
     expect(validateResetEmail('kasia.w@student.pk.edu.pl')).toBeUndefined();
+  });
+});
+
+describe('verification code rules', () => {
+  test('exposes the agreed code constants', () => {
+    expect(VERIFICATION_CODE_LENGTH).toBe(6);
+    expect(MAX_CODE_ATTEMPTS).toBe(5);
+    expect(CODE_TTL_SECONDS).toBe(900);
+    expect(RESEND_COOLDOWN_SECONDS).toBe(60);
+  });
+
+  test('normalizeVerificationCode removes spaces and dashes without dropping non-digits', () => {
+    expect(normalizeVerificationCode(' 123 456 ')).toBe('123456');
+    expect(normalizeVerificationCode('123-456')).toBe('123456');
+    expect(normalizeVerificationCode('12ab56')).toBe('12ab56');
+  });
+
+  test('validateVerificationCode accepts 6 digits and rejects empty, short, long, or non-digit values', () => {
+    expect(validateVerificationCode('')).toBe('Podaj 6-cyfrowy kod');
+    expect(validateVerificationCode('   ')).toBe('Podaj 6-cyfrowy kod');
+    expect(validateVerificationCode('12345')).toBe('Kod musi składać się z 6 cyfr');
+    expect(validateVerificationCode('1234567')).toBe('Kod musi składać się z 6 cyfr');
+    expect(validateVerificationCode('12345a')).toBe('Kod musi składać się z 6 cyfr');
+    expect(validateVerificationCode('123456')).toBeUndefined();
+    expect(validateVerificationCode(' 123-456 ')).toBeUndefined();
+  });
+});
+
+describe('validateNewPassword and validatePasswordResetConfirm', () => {
+  test('validateNewPassword requires a non-empty password of at least 10 characters', () => {
+    expect(validateNewPassword('')).toBe('Podaj nowe hasło');
+    expect(validateNewPassword('short123')).toBe('Hasło musi mieć co najmniej 10 znaków');
+    expect(validateNewPassword('bezpieczne10')).toBeUndefined();
+  });
+
+  test('validatePasswordResetConfirm validates both code and newPassword', () => {
+    expect(validatePasswordResetConfirm({ code: '', newPassword: '' })).toEqual({
+      code: 'Podaj 6-cyfrowy kod',
+      newPassword: 'Podaj nowe hasło',
+    });
+    expect(validatePasswordResetConfirm({ code: '12345', newPassword: '123456789' })).toEqual({
+      code: 'Kod musi składać się z 6 cyfr',
+      newPassword: 'Hasło musi mieć co najmniej 10 znaków',
+    });
+    expect(validatePasswordResetConfirm({ code: ' 123 456 ', newPassword: 'bezpieczne10' })).toEqual({});
+  });
+});
+
+describe('auth Polish copy', () => {
+  test('covers code, domain, unverified, rate limit, and cooldown messages with no mentions of link', () => {
+    expect(REQUEST_FAILED.passwordReset).toBe('Nie udało się wysłać kodu. Spróbuj ponownie.');
+    expect(AUTH_ERRORS.invalidCode).toBeTruthy();
+    expect(AUTH_ERRORS.codeExpired).toBeTruthy();
+    expect(AUTH_ERRORS.codeBlocked).toContain('5');
+    expect(AUTH_ERRORS.unsupportedDomain).toContain('doktorant.pk.edu.pl');
+    expect(AUTH_ERRORS.unverified).toContain('6-cyfrowy kod');
+    expect(AUTH_ERRORS.tooManyAttempts).toBeTruthy();
+    expect(AUTH_ERRORS.resendCooldown).toBeTruthy();
+    expect(resendCooldownMessage(42)).toBe('Nowy kod możesz wysłać za 42 s.');
+    expect(resendCooldownMessage(0)).toBe('Nowy kod możesz wysłać za 0 s.');
+
+    const allMessages = [...Object.values(REQUEST_FAILED), ...Object.values(AUTH_ERRORS), resendCooldownMessage(15)];
+    for (const message of allMessages) {
+      expect(message.toLowerCase()).not.toContain('link');
+    }
   });
 });
