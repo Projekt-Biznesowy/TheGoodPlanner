@@ -42,7 +42,7 @@ Exists (the app runs on mock data only and does not call the backend yet):
 - Backend skeleton in `backend/` (Node 24, TypeScript, Fastify v5, PostgreSQL 17 in Docker Compose, `node-pg-migrate` `.sql` migrations, `GET /health`, `node:test` unit and integration tests) and GitHub Actions CI in `.github/workflows/ci.yml` (SCRUM-48).
 - Backend accounts (SCRUM-42, unfinished): `POST /auth/sign-up`, `POST /auth/sign-in`, `GET /auth/me`, sign-out of one or all sessions (by the user or by an admin), server-side sessions in PostgreSQL, argon2id password hashing, sign-in attempt limit, route guard with default deny, `app_user`, `role_assignment` and `session` schema, first-admin seed script. What does not work yet is listed in `backend/README.md`.
 
-Planned, does not exist yet: the Phase 0 API contract and mock API, e-mail verification and password reset, the central permission module, backend domain endpoints and database schema other than accounts, plan parsing, offline storage of the plan, sync, push notifications, change notices on a server, export. Do not search for them, import them or describe them as existing. Their status is in Jira and in the section todo files.
+Planned, does not exist yet: the Phase 0 API contract and mock API, e-mail verification and password reset, the central permission module, backend domain endpoints and database schema other than accounts, plan parsing, offline storage of the plan, sync, push notifications, change notices on a server, plan export from the backend (the app's own `.ics` export exists, SCRUM-61). Do not search for them, import them or describe them as existing. Their status is in Jira and in the section todo files.
 
 ## Repository map
 
