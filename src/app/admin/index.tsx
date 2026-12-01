@@ -4,30 +4,19 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icon';
-import { ScreenHeader, TextField } from '@/components/ui';
+import { ErrorState, FormError, LoadingState, ScreenHeader, TextField } from '@/components/ui';
 import { font, MaxContentWidth } from '@/constants/theme';
+import { useStarostaRoles } from '@/hooks/use-starosta-roles';
 import { useTheme } from '@/hooks/use-theme';
-
-const GROUP_INFO: Record<string, string> = {
-  GL1: 'Informatyka, rok 2 · 62 osoby',
-  GL2: 'Informatyka, rok 2 · 60 osób',
-  GL3: 'Informatyka, rok 2 · 58 osób',
-  GL7: 'Teleinformatyka, rok 2 · 20 osób',
-};
-
-const INITIAL_LEADERS: Record<string, string | null> = {
-  GL1: 'Ola Mróz',
-  GL2: null,
-  GL3: 'Kuba Wrona',
-  GL7: 'Bartek Lis',
-};
 
 /** Admin panel from AdminPanel.dc.html (Figma "Administrator · Plan i starości"). */
 export default function AdminPanelScreen() {
   const theme = useTheme();
-  const [leaders, setLeaders] = useState(INITIAL_LEADERS);
+  const roles = useStarostaRoles();
   const [granting, setGranting] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState<string | null>(null);
   const [email, setEmail] = useState('j.nowak@student.pk.edu.pl');
+  const busy = roles.busyGroup !== null;
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
@@ -56,71 +45,108 @@ export default function AdminPanelScreen() {
           <Text style={[styles.sectionLead, { color: theme.textSecondary }]}>
             Kto zostaje starostą, ustalacie mailowo poza aplikacją. Tu tylko nadajesz albo odbierasz rolę.
           </Text>
-          <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            {Object.keys(leaders).map((code, index) => {
-              const leader = leaders[code];
-              const open = granting === code;
-              return (
-                <View
-                  key={code}
-                  style={[styles.groupRow, index > 0 && { borderTopWidth: 1, borderTopColor: theme.border }]}>
-                  <View style={styles.groupLine}>
-                    <Text style={[styles.groupCode, { backgroundColor: theme.backgroundElement, color: theme.primaryInk }]}>
-                      {code}
-                    </Text>
-                    <View style={styles.groupTexts}>
-                      <Text style={[styles.groupLeader, { color: theme.text }]}>{leader ?? 'Brak starosty'}</Text>
-                      <Text style={[styles.groupInfo, { color: theme.textSecondary }]}>{GROUP_INFO[code]}</Text>
-                    </View>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => {
-                        if (leader) {
-                          setLeaders({ ...leaders, [code]: null });
-                          setGranting(null);
-                        } else {
-                          setGranting(open ? null : code);
-                        }
-                      }}
-                      style={[
-                        styles.groupButton,
-                        leader
-                          ? { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1 }
-                          : { backgroundColor: theme.primarySoft },
-                      ]}>
-                      <Text style={[styles.groupButtonText, { color: leader ? theme.danger : theme.primaryInk }]}>
-                        {leader ? 'Odbierz rolę' : open ? 'Anuluj' : 'Nadaj rolę'}
+          {roles.status === 'loading' ? <LoadingState variant="cards" count={2} /> : null}
+          {roles.status === 'error' ? (
+            <ErrorState title="Nie udało się wczytać starostów" onRetry={roles.reload} />
+          ) : null}
+          {roles.status === 'ready' ? (
+            <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+              {roles.rows.map((row, index) => {
+                const code = row.deanGroup;
+                const leader = row.starosta;
+                const open = granting === code && !leader;
+                const confirming = revoking === code && leader !== null;
+                const error = roles.errors[code];
+                return (
+                  <View
+                    key={code}
+                    style={[styles.groupRow, index > 0 && { borderTopWidth: 1, borderTopColor: theme.border }]}>
+                    <View style={styles.groupLine}>
+                      <Text
+                        style={[styles.groupCode, { backgroundColor: theme.backgroundElement, color: theme.primaryInk }]}>
+                        {code}
                       </Text>
-                    </Pressable>
-                  </View>
-                  {!leader && open ? (
-                    <View style={styles.grantForm}>
-                      <Text style={[styles.grantLabel, { color: theme.textSecondary }]}>E-mail studenta z grupy {code}</Text>
-                      <View style={styles.grantRow}>
-                        <TextField
-                          compact
-                          value={email}
-                          onChangeText={setEmail}
-                          keyboardType="email-address"
-                          autoCapitalize="none"
-                          containerStyle={styles.grantInputWrap}
-                        />
+                      <View style={styles.groupTexts}>
+                        <Text style={[styles.groupLeader, { color: theme.text }]}>{leader?.name ?? 'Brak starosty'}</Text>
+                        <Text style={[styles.groupInfo, { color: theme.textSecondary }]}>{row.info}</Text>
+                      </View>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={leader ? `Odbierz rolę: ${leader.name}, ${code}` : `Nadaj rolę starosty w ${code}`}
+                        disabled={busy}
+                        onPress={() => {
+                          roles.clearError(code);
+                          if (leader) {
+                            setRevoking(confirming ? null : code);
+                            setGranting(null);
+                          } else {
+                            setGranting(open ? null : code);
+                            setRevoking(null);
+                          }
+                        }}
+                        style={[
+                          styles.groupButton,
+                          leader
+                            ? { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1 }
+                            : { backgroundColor: theme.primarySoft },
+                          busy && styles.dimmed,
+                        ]}>
+                        <Text style={[styles.groupButtonText, { color: leader ? theme.danger : theme.primaryInk }]}>
+                          {leader ? (confirming ? 'Anuluj' : 'Odbierz rolę') : open ? 'Anuluj' : 'Nadaj rolę'}
+                        </Text>
+                      </Pressable>
+                    </View>
+                    {confirming && leader ? (
+                      <View style={styles.grantForm}>
+                        <Text style={[styles.grantLabel, { color: theme.textSecondary }]}>
+                          Odebrać rolę starosty: {leader.name}?
+                        </Text>
                         <Pressable
                           accessibilityRole="button"
-                          onPress={() => {
-                            setLeaders({ ...leaders, [code]: 'Jan Nowak' });
-                            setGranting(null);
+                          disabled={busy}
+                          onPress={async () => {
+                            if (await roles.revoke(code)) {
+                              setRevoking(null);
+                            }
                           }}
-                          style={[styles.grantButton, { backgroundColor: theme.primary }]}>
-                          <Text style={[styles.groupButtonText, { color: theme.primaryText }]}>Nadaj</Text>
+                          style={[styles.grantButton, styles.confirmButton, { backgroundColor: theme.danger }, busy && styles.dimmed]}>
+                          <Text style={[styles.groupButtonText, { color: theme.primaryText }]}>Odbierz</Text>
                         </Pressable>
                       </View>
-                    </View>
-                  ) : null}
-                </View>
-              );
-            })}
-          </View>
+                    ) : null}
+                    {open ? (
+                      <View style={styles.grantForm}>
+                        <Text style={[styles.grantLabel, { color: theme.textSecondary }]}>E-mail studenta z grupy {code}</Text>
+                        <View style={styles.grantRow}>
+                          <TextField
+                            compact
+                            value={email}
+                            onChangeText={setEmail}
+                            keyboardType="email-address"
+                            autoCapitalize="none"
+                            accessibilityLabel={`E-mail studenta z grupy ${code}`}
+                            containerStyle={styles.grantInputWrap}
+                          />
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={busy}
+                            onPress={async () => {
+                              if (await roles.assign(code, email)) {
+                                setGranting(null);
+                              }
+                            }}
+                            style={[styles.grantButton, { backgroundColor: theme.primary }, busy && styles.dimmed]}>
+                            <Text style={[styles.groupButtonText, { color: theme.primaryText }]}>Nadaj</Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    ) : null}
+                    {error ? <FormError message={error} /> : null}
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
         </View>
 
         <Pressable
@@ -194,6 +220,8 @@ const styles = StyleSheet.create({
   grantRow: { flexDirection: 'row', gap: 8 },
   grantInputWrap: { flex: 1, minWidth: 0 },
   grantButton: { height: 42, paddingHorizontal: 14, borderRadius: 10, justifyContent: 'center' },
+  confirmButton: { alignSelf: 'flex-start' },
+  dimmed: { opacity: 0.6 },
   settings: {
     minHeight: 52,
     borderRadius: 16,
