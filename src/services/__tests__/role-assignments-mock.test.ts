@@ -91,12 +91,20 @@ describe('revoking the role', () => {
     expect(await setup().roles.revoke(admin, 'GL2')).toEqual({ ok: false, error: 'not-found' });
   });
 
-  test('after revoking, the group can get a new starosta', async () => {
+  test('after revoking, the group can get its starosta back', async () => {
+    const { auth, roles } = setup();
+    await roles.revoke(admin, 'GL1');
+    const granted = await roles.assign(admin, { deanGroup: 'GL1', email: marek.email });
+
+    expect(granted.ok && granted.value.starosta?.name).toBe('Marek Zieliński');
+    expect(await roleAfterSignIn(auth, marek.email, marek.password)).toBe('starosta');
+  });
+
+  test('a student without chosen groups cannot take a freed group', async () => {
     const { roles } = setup();
     await roles.revoke(admin, 'GL1');
-    const granted = await roles.assign(admin, { deanGroup: 'GL1', email: 'kasia.w@student.pk.edu.pl' });
 
-    expect(granted.ok ? granted.value.starosta?.name : granted.error).toBe('other-group');
+    expect(await roles.assign(admin, { deanGroup: 'GL1', email: 'kasia.w@student.pk.edu.pl' })).toEqual({ ok: false, error: 'other-group' });
   });
 });
 

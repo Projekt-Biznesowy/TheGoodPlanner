@@ -100,3 +100,12 @@ export function assignErrorMessage(failure: AssignFailure, deanGroup: string): s
       return 'Nie udało się zapisać roli. Spróbuj ponownie.';
   }
 }
+
+/** Screen reader label of a group row's button; it follows the visible text ("Anuluj" while a form is open). */
+export function groupActionLabel(input: { deanGroup: string; leaderName: string | null; open: boolean }): string {
+  const { deanGroup, leaderName, open } = input;
+  if (leaderName) {
+    return open ? `Anuluj odbieranie roli w ${deanGroup}` : `Odbierz rolę: ${leaderName}, ${deanGroup}`;
+  }
+  return open ? `Anuluj nadawanie roli w ${deanGroup}` : `Nadaj rolę starosty w ${deanGroup}`;
+}

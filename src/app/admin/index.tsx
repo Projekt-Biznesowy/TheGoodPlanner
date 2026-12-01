@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '@/components/icon';
 import { ErrorState, FormError, LoadingState, ScreenHeader, TextField } from '@/components/ui';
 import { font, MaxContentWidth } from '@/constants/theme';
+import { groupActionLabel } from '@/data/role-assignments';
 import { useStarostaRoles } from '@/hooks/use-starosta-roles';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -72,7 +73,7 @@ export default function AdminPanelScreen() {
                       </View>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={leader ? `Odbierz rolę: ${leader.name}, ${code}` : `Nadaj rolę starosty w ${code}`}
+                        accessibilityLabel={groupActionLabel({ deanGroup: code, leaderName: leader?.name ?? null, open: open || confirming })}
                         disabled={busy}
                         onPress={() => {
                           roles.clearError(code);
@@ -103,6 +104,7 @@ export default function AdminPanelScreen() {
                         </Text>
                         <Pressable
                           accessibilityRole="button"
+                          accessibilityLabel={`Odbierz rolę starosty: ${leader.name}`}
                           disabled={busy}
                           onPress={async () => {
                             if (await roles.revoke(code)) {
@@ -129,6 +131,7 @@ export default function AdminPanelScreen() {
                           />
                           <Pressable
                             accessibilityRole="button"
+                            accessibilityLabel={`Nadaj rolę starosty w ${code}: ${email.trim()}`}
                             disabled={busy}
                             onPress={async () => {
                               if (await roles.assign(code, email)) {

@@ -1,6 +1,12 @@
 import { describe, expect, test } from '@jest/globals';
 
-import { assignErrorMessage, checkAssignment, effectiveRole, type RoleAssignment } from '@/data/role-assignments';
+import {
+  assignErrorMessage,
+  checkAssignment,
+  effectiveRole,
+  groupActionLabel,
+  type RoleAssignment,
+} from '@/data/role-assignments';
 
 const starostaGl1: RoleAssignment = { userId: 'u-4', role: 'starosta', scope: 'GL1', assignedBy: 'u-3', active: true };
 const jan = { id: 'u-5', role: 'student' as const, groups: { deanGroup: 'GL2' } };
@@ -68,5 +74,14 @@ describe('messages', () => {
     expect(assignErrorMessage({ error: 'already-starosta', otherGroup: 'GL1' }, 'GL2')).toBe('Ten student jest już starostą grupy GL1.');
     expect(assignErrorMessage({ error: 'group-taken' }, 'GL2')).toBe('Grupa GL2 ma już starostę.');
     expect(assignErrorMessage({ error: 'network' }, 'GL2')).toBe('Nie udało się zapisać roli. Spróbuj ponownie.');
+  });
+});
+
+describe('screen reader labels', () => {
+  test('the row button says what it does in each state', () => {
+    expect(groupActionLabel({ deanGroup: 'GL2', leaderName: null, open: false })).toBe('Nadaj rolę starosty w GL2');
+    expect(groupActionLabel({ deanGroup: 'GL2', leaderName: null, open: true })).toBe('Anuluj nadawanie roli w GL2');
+    expect(groupActionLabel({ deanGroup: 'GL1', leaderName: 'Marek Zieliński', open: false })).toBe('Odbierz rolę: Marek Zieliński, GL1');
+    expect(groupActionLabel({ deanGroup: 'GL1', leaderName: 'Marek Zieliński', open: true })).toBe('Anuluj odbieranie roli w GL1');
   });
 });
