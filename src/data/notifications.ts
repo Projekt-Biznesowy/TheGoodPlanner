@@ -37,6 +37,28 @@ export const LECTURER_FILTERS: NotificationFilter[] = [
   { id: 'changes', label: 'Zmiany' },
 ];
 
+export const LECTURER_FOOTER_NOTE =
+  'Propozycje sal od starostów wymagają Twojej decyzji. Zmiany zgłoszone przez Ciebie trafiają od razu do planu studentów; powiadomienia push wymagają internetu.';
+
+export const LECTURER_PROPOSALS_BANNER_SUBTITLE =
+  'Przejdź do zakładki Propozycje, aby przyjąć lub odrzucić.';
+
+/** Formats the lecturer inbox banner title for pending room proposals, or returns null when zero. */
+export function waitingProposalsBannerTitle(pendingCount: number): string | null {
+  if (pendingCount <= 0) {
+    return null;
+  }
+  if (pendingCount === 1) {
+    return '1 propozycja sali czeka';
+  }
+  const mod10 = pendingCount % 10;
+  const mod100 = pendingCount % 100;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return `${pendingCount} propozycje sal czekają`;
+  }
+  return `${pendingCount} propozycji sal czeka`;
+}
+
 export function filterNotifications(items: AppNotification[], filter: NotificationFilterId): AppNotification[] {
   switch (filter) {
     case 'all':
