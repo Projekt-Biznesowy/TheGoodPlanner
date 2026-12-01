@@ -10,6 +10,7 @@ export function stubAccountDeps(): Pick<AppDeps, 'accounts' | 'sessionStore'> {
   const accounts: AccountsRepo = {
     findByEmail: unused,
     findPrincipalById: unused,
+    findDomainRole: unused,
     createAccount: unused,
   };
   return { accounts, sessionStore: createMemorySessionStore() };

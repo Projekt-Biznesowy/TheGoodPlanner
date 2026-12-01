@@ -41,7 +41,7 @@ Backend: the accounts module, once the backend directory exists.
 - Passwords are never logged, returned or stored in plain text; tokens only in `expo-secure-store` (web: `localStorage` fallback, already in `session-storage.web.ts`).
 - E-mail domains per role are defined in one place (`EMAIL_DOMAIN_ROLES` in `src/data/auth-rules.ts`); the backend repeats the check, because client validation is only UX.
 - A route guard in the app is not a permission check. Every rule in the permission matrix is enforced by the server.
-- Demo accounts and the `signInDemo` path exist only in the mock and are never shipped as backend seed data.
+- The `signInDemo` path exists only in the frontend mock. Backend dev/test demo accounts are seeded only by `db:seed` (blocked when `NODE_ENV=production`, password from `SEED_DEMO_PASSWORD` with no hardcoded default), never by `seed:admin`.
 
 ## Handoffs
 

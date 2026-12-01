@@ -1,9 +1,11 @@
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
 import { loadConfig } from '../src/config.ts';
 import { createPool } from '../src/db.ts';
 import { loadLocalEnv } from '../src/env.ts';
-import { normalizeEmail, roleForEmail } from '../src/accounts/email-domains.ts';
+import { createAccountsRepo } from '../src/accounts/accounts-repo.ts';
+import { parseEmail } from '../src/accounts/email-domains.ts';
 import { hashPassword } from '../src/accounts/password.ts';
 
 export const MIN_ADMIN_PASSWORD_LENGTH = 10;
@@ -22,9 +24,8 @@ export interface SeedAdminResult {
 
 export async function seedAdmin(pool: Pool, input: SeedAdminInput): Promise<SeedAdminResult> {
   if (!input.email) throw new Error('ADMIN_EMAIL is required');
-  const email = normalizeEmail(input.email);
-  const baseRole = roleForEmail(email);
-  if (!baseRole) throw new Error('ADMIN_EMAIL must be an address in a PK domain');
+  const parsed = parseEmail(input.email);
+  if (!parsed) throw new Error('ADMIN_EMAIL must be an address in a PK domain');
   const password = input.password;
   if (!password) throw new Error('ADMIN_PASSWORD is required');
   if (password.length < MIN_ADMIN_PASSWORD_LENGTH) {
@@ -33,13 +34,16 @@ export async function seedAdmin(pool: Pool, input: SeedAdminInput): Promise<Seed
   if (password.length > MAX_ADMIN_PASSWORD_LENGTH) {
     throw new Error(`ADMIN_PASSWORD must be at most ${MAX_ADMIN_PASSWORD_LENGTH} characters`);
   }
+  const baseRole = await createAccountsRepo(pool).findDomainRole(parsed.domain);
+  if (!baseRole) throw new Error('ADMIN_EMAIL must be an address in a PK domain');
+  const email = parsed.email;
   const passwordHash = await hashPassword(password);
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const inserted = await client.query<{ id: string }>(
-      `INSERT INTO app_user (email, password_hash, base_role, verified_at) VALUES ($1, $2, $3, now())
+      `INSERT INTO app_user (email, password_hash, base_role, email_verified_at) VALUES ($1, $2, $3, now())
        ON CONFLICT ((lower(email))) DO NOTHING RETURNING id`,
       [email, passwordHash, baseRole],
     );
@@ -48,12 +52,12 @@ export async function seedAdmin(pool: Pool, input: SeedAdminInput): Promise<Seed
     if (created) {
       id = inserted.rows[0]!.id;
     } else {
-      const existing = await client.query<{ id: string; verified_at: Date | null }>(
-        'SELECT id, verified_at FROM app_user WHERE lower(email) = $1',
+      const existing = await client.query<{ id: string; email_verified_at: Date | null }>(
+        'SELECT id, email_verified_at FROM app_user WHERE lower(email) = $1',
         [email],
       );
       const row = existing.rows[0]!;
-      if (!row.verified_at) {
+      if (!row.email_verified_at) {
         throw new Error('account exists but is unverified; remove it or verify it first');
       }
       id = row.id;
@@ -77,7 +81,11 @@ export async function seedAdmin(pool: Pool, input: SeedAdminInput): Promise<Seed
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+function isExecutedDirectly(): boolean {
+  return Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+}
+
+if (isExecutedDirectly()) {
   loadLocalEnv();
   try {
     const pool = createPool(loadConfig().databaseUrl);

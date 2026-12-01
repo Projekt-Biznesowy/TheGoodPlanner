@@ -82,6 +82,15 @@ Passwords are hashed with argon2id (`backend/src/accounts/password.ts`, constant
 - Accepted MVP risks: anyone can lock out a known e-mail on purpose with 5 bad passwords, and renew it every 15 minutes. A softer measure (CAPTCHA or an e-mail code instead of a hard block) is for later. The IP limit does not stop distributed spraying (botnet, IPv6 /64 pools; later: key IPv6 by /64); only the e-mail limit does.
 - Store: two maps in server memory; expired keys are swept lazily, at most once a minute, on the next attempt, and a key holds at most its limit in timestamps. The number of keys has no hard cap; it is bounded only by the failures inside one window. The counters are lost on restart and are per instance, so with several instances the real limits multiply by the instance count; the MVP runs one. Moving to Postgres or Redis means a new implementation of the same interface. `request.ip` is the socket address; behind a reverse proxy it needs `trustProxy`, otherwise all users share one IP counter.
 
+## Accounts schema (SCRUM-42, SCRUM-49)
+
+- `backend/migrations/0002_accounts.sql` and `0004_users_schema_completion.sql`:
+  - `app_user`: stores lowercase `email` (`CHECK (email = lower(email))` + unique index on `lower(email)`), `$argon2id$` `password_hash`, `base_role` (`student` | `lecturer`, preserved for `SCRUM-42` and `SCRUM-50` compatibility), and `email_verified_at`.
+  - `role_assignment`: stores active/historical `starosta` (with optional `scope`) and `admin` grants.
+  - `email_domain_role`: stores allowed PK domains (`student.pk.edu.pl` → `student`, `doktorant.pk.edu.pl` → `student`, `pk.edu.pl` → `lecturer`). `POST /auth/sign-up`, `POST /auth/sign-in`, and `seed:admin` resolve base roles from this table via `AccountsRepo.findDomainRole(domain)` (`backend/src/accounts/email-domains.ts` handles syntax/normalization only).
+  - `email_verification`: stores 32-byte `bytea` `code_hash` (matching `session.token_hash`), `purpose` (`email_verify` | `password_reset`), `attempts`, `max_attempts` (`5`), `expires_at`, and `used_at` ahead of the verification/password-reset endpoints (`SCRUM-52`).
+- Dev/test seeding (`npm --prefix backend run db:seed`) refuses `NODE_ENV=production` and uses `SEED_DEMO_PASSWORD` to idempotently create one verified demo account per role (`student`, `starosta`, `lecturer`, `admin`); production bootstrap uses `npm --prefix backend run seed:admin`.
+
 ## Session table
 
 `backend/migrations/0003_session.sql`, used by `backend/src/session/pg-session-store.ts`. SCRUM-49 also lists this table; it was written under SCRUM-42 because the store cannot be tested without it.
@@ -103,7 +112,7 @@ Passwords are hashed with argon2id (`backend/src/accounts/password.ts`, constant
 
 ## Open questions
 
-- Is `doktorant.pk.edu.pl` mapped to `student`, and does `doktorant.admin.pk.edu.pl` exist? (team; unconfirmed domain, research.md section 2)
+- ~~Is `doktorant.pk.edu.pl` mapped to `student`,~~ and does `doktorant.admin.pk.edu.pl` exist? (`doktorant.pk.edu.pl` → `student` is seeded in `email_domain_role` under `SCRUM-49`; `doktorant.admin.pk.edu.pl` remains unconfirmed, team, `research.md` section 2)
 - Can PK IT register an Entra ID app and allow user consent, for the later login upgrade? (PK IT; research.md section 1)
 - How are `pk.edu.pl` lecturers linked to an imported lecturer record, and who fixes a failed link? (team; permission matrix assumptions)
 - Are 30 days sliding with a 90-day cap and a `localStorage` token on web acceptable? (team; research.md section 3)
