@@ -16,6 +16,7 @@ Every user sees a plan built from their groups, with applied change notices, and
 - Plan tabs (`main`, `labs`), week grid with week A/B, the `TERAZ` card, an `.ics` export sheet without a real export.
 
 - Nothing is stored on the device except the session.
+- Week export (SCRUM-61): `buildPlanIcs` (`src/data/ics-export.ts`) turns the plan into one .ics event per class meeting of the semester (Europe/Warsaw, week A/B, no days off or cancelled meetings) from the demo semester calendar (`src/data/mock-semester.ts`); `sharePlanFile` shares it on the phone (`expo-sharing`) or downloads it on the web; the week grid shows days off as a holiday column.
 - Group change requests (SCRUM-62): the `group-changes` contract with an in-memory mock (`src/services/group-changes*`) keeps requests and each student's assignment; the Grupa tab (`src/app/student/group.tsx`, `useMyGroup`) shows the groups, sends and cancels requests and copies groups changed by the service into the session. The starosta methods (`listRequests`, `approve`, `reject`, `moveStudent`, `listMembers`) wait for the panel in SCRUM-72.
 
 

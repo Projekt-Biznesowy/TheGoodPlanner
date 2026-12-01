@@ -4,7 +4,7 @@ Epic: SCRUM-58 Role screens: every app screen working on mock data · Created 20
 Sources: SCRUM-62, SCRUM-72 (starosta panel, uses the contract built here); Figma "Student · Moja grupa i zmiana grupy"; `StudentGrupy.dc.html` and `StarostaGrupa.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`).
 
 ## Current state
-Ticket in progress: SCRUM-61 · Branch: feat/SCRUM-61-week-ics-export · Next step: SCRUM-61.1
+Ticket in progress: SCRUM-61 (all steps done, pull request pending) · Branch: feat/SCRUM-61-week-ics-export · Next step: none in SCRUM-61; the plan browser's added classes join the export once both pull requests are merged
 
 ## Steps
 
@@ -27,19 +27,19 @@ Ticket in progress: SCRUM-61 · Branch: feat/SCRUM-61-week-ics-export · Next st
   - Depends on: SCRUM-62.3
 
 ### SCRUM-61 Student weekly plan: holidays and .ics export
-- [ ] SCRUM-61.1 Semester calendar and plan dates
+- [x] SCRUM-61.1 Semester calendar and plan dates
   - Files: `src/data/mock-semester.ts`, `src/data/semester.ts`, `src/data/__tests__/semester.test.ts`, `src/data/mock-schedule.ts`
   - Done when: tests cover days off, week A/B parity from the week A Monday and the dates of one weekday across the semester.
   - Depends on: none
-- [ ] SCRUM-61.2 Plan .ics file for the whole semester
+- [x] SCRUM-61.2 Plan .ics file for the whole semester
   - Files: `src/data/ics-export.ts`, `src/data/__tests__/ics-export.test.ts`
   - Done when: tests cover the Europe/Warsaw time zone, week A/B, cancelled classes, days off, semester bounds, changes in the shown week only, escaping and line folding.
   - Depends on: SCRUM-61.1
-- [ ] SCRUM-61.3 Sharing, export sheet and holiday column
+- [x] SCRUM-61.3 Sharing, export sheet and holiday column
   - Files: `src/services/plan-export.ts`, `src/services/plan-export.web.ts`, `src/components/export-sheet.tsx`, `src/components/week-grid.tsx`, `package.json`
   - Done when: the sheet offers only the .ics file, shares or downloads it and shows an error on failure; the week shows the holiday column instead of classes.
   - Depends on: SCRUM-61.2
-- [ ] SCRUM-61.4 Browser check and section docs
+- [x] SCRUM-61.4 Browser check and section docs
   - Files: `docs/sections/schedule/schedule_todo.md`, `docs/sections/schedule/architecture.md`
   - Done when: the holiday column and the downloaded file are checked in the browser in light and dark mode, and the handoff entry is written.
   - Depends on: SCRUM-61.3
@@ -63,4 +63,13 @@ Ticket in progress: SCRUM-61 · Branch: feat/SCRUM-61-week-ics-export · Next st
 - Done: a failed cancel stays on the ready screen and shows `cancelError` on the pending card, because `load()` runs only after a successful cancel. A second tap is ignored with `cancellingRef`. `load()` clears `cancelError`. The comment in `group-changes-mock.test.ts` is gone; the test name states the new sign-in.
 - Next conversation needs to know: the same rule as send — reload only on success, so a network failure does not replace the action error with the full-screen "Nie udało się wczytać grup".
 - Fragile / not covered: `useMyGroup` itself has no component test; the cancel outcome (success vs thrown request) is covered by `cancelOutcome` in `group-changes.test.ts`.
+
+### 2026-12-01 · SCRUM-61.1–SCRUM-61.4
+- Done: the demo semester calendar (`src/data/mock-semester.ts`: 1.10.2026–31.01.2027, week A from 9.11, days off 11.11 and 23.12–6.01) with date helpers (`src/data/semester.ts`); plan dates and `recurrence` (`weekly` / `weekA` / `weekB`) in `mock-schedule.ts`; `buildPlanIcs` (`src/data/ics-export.ts`): one event per class meeting of the semester in Europe/Warsaw, without days off and cancelled meetings; `sharePlanFile` (`src/services/plan-export*`: share sheet on the phone via `expo-sharing`, download on the web); the export sheet with only the .ics option and an error message; the vertical holiday column in the week grid.
+- Next conversation needs to know:
+  - The shown week (9–13.11) comes from the live plan with lecturers' changes; every other week repeats `SCHEDULE_DAYS`, whose built-in demo changes count as the series values. A move or extra class on a day off is dropped.
+  - Classes added in the plan browser (PR #17) are not exported yet: once both pull requests are merged, pass them to `buildPlanIcs` (they meet every week).
+  - The lecturer settings variant opens the same sheet; a lecturer export needs the lecturer's plan data, which the mock does not have yet.
+  - PDF waits for the team's decision D10; the day view still shows classes on 11.11 until the "Dzień wolny" state of the day plan.
+- Fragile / not covered: the semester dates and days off are demo data (the data model has no calendar table); the share sheet on a phone was not tried in Expo Go in this session, only the web download (the file content is covered by tests).
 
