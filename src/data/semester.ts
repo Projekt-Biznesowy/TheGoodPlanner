@@ -1,3 +1,4 @@
+import type { ClassRecurrence } from '@/data/mock-schedule';
 import type { SemesterCalendar } from '@/data/mock-semester';
 
 /** Dates are ISO strings (YYYY-MM-DD) handled in UTC, so the device time zone never shifts a day. */
@@ -44,4 +45,47 @@ export function semesterDates(calendar: SemesterCalendar, weekday: number): stri
     dates.push(date);
   }
   return dates;
+}
+
+/** Week A / B classes meet only in their week; other classes every week. */
+export function meetsOn(calendar: SemesterCalendar, recurrence: ClassRecurrence | undefined, iso: string): boolean {
+  if (recurrence === 'weekA') {
+    return weekParity(calendar, iso) === 'A';
+  }
+  if (recurrence === 'weekB') {
+    return weekParity(calendar, iso) === 'B';
+  }
+  return true;
+}
+
+export function mondayOf(iso: string): string {
+  return addDays(iso, -weekdayIndex(iso));
+}
+
+/** Mondays of every week that has a semester day, first to last. */
+export function semesterMondays(calendar: SemesterCalendar): string[] {
+  const last = toTime(mondayOf(calendar.end));
+  const mondays: string[] = [];
+  for (let monday = mondayOf(calendar.start); toTime(monday) <= last; monday = addDays(monday, 7)) {
+    mondays.push(monday);
+  }
+  return mondays;
+}
+
+/** The week the plan opens on: today's week, the next one at the weekend, kept inside the semester. */
+export function currentWeekMonday(calendar: SemesterCalendar, today: string): string {
+  const monday = weekdayIndex(today) >= 5 ? addDays(mondayOf(today), 7) : mondayOf(today);
+  const first = mondayOf(calendar.start);
+  const last = mondayOf(calendar.end);
+  if (toTime(monday) < toTime(first)) {
+    return first;
+  }
+  return toTime(monday) > toTime(last) ? last : monday;
+}
+
+/** Today's date on the device (local time), as an ISO date. */
+export function localIsoDate(now: Date): string {
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
 }

@@ -1,6 +1,6 @@
 import type { ClassKind, ScheduleClassItem, ScheduleDay } from '@/data/mock-schedule';
 import type { SemesterCalendar } from '@/data/mock-semester';
-import { dayOffLabel, semesterDates, weekdayIndex, weekParity } from '@/data/semester';
+import { dayOffLabel, meetsOn, semesterDates, weekdayIndex } from '@/data/semester';
 
 export const PLAN_ICS_FILENAME = 'plan-zajec.ics';
 
@@ -28,16 +28,6 @@ interface PlanSource {
 function minutes(time: string): number {
   const [hours, mins] = time.split(':').map(Number);
   return hours * 60 + mins;
-}
-
-function meetsOn(item: ScheduleClassItem, calendar: SemesterCalendar, date: string): boolean {
-  if (item.recurrence === 'weekA') {
-    return weekParity(calendar, date) === 'A';
-  }
-  if (item.recurrence === 'weekB') {
-    return weekParity(calendar, date) === 'B';
-  }
-  return true;
 }
 
 function teachingDay(calendar: SemesterCalendar, date: string): boolean {
@@ -73,7 +63,7 @@ export function planOccurrences({ week, base, calendar }: PlanSource): PlanOccur
       continue;
     }
     for (const item of day.classes) {
-      if (!item.cancelled && meetsOn(item, calendar, day.date)) {
+      if (!item.cancelled && meetsOn(calendar, item.recurrence, day.date)) {
         occurrences.push(toOccurrence(item, day.date));
       }
     }
@@ -90,7 +80,7 @@ export function planOccurrences({ week, base, calendar }: PlanSource): PlanOccur
       }
       const series = liveTeamsUrls.has(item.id) ? { ...item, teamsUrl: liveTeamsUrls.get(item.id) } : item;
       for (const date of dates) {
-        if (!shownDates.has(date) && teachingDay(calendar, date) && meetsOn(series, calendar, date)) {
+        if (!shownDates.has(date) && teachingDay(calendar, date) && meetsOn(calendar, series.recurrence, date)) {
           occurrences.push(toOccurrence(series, date));
         }
       }
