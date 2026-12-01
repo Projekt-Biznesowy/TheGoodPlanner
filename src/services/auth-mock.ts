@@ -1,45 +1,172 @@
-import { normalizeEmail, validateSignUp } from '@/data/auth-rules';
+import {
+  CODE_TTL_SECONDS,
+  MAX_CODE_ATTEMPTS,
+  MIN_PASSWORD_LENGTH,
+  normalizeEmail,
+  normalizeVerificationCode,
+  RESEND_COOLDOWN_SECONDS,
+  roleForEmail,
+  validateNewPassword,
+  validateResetEmail,
+  validateVerificationCode,
+} from '@/data/auth-rules';
 import { type GroupChoice, INITIAL_CHOICE } from '@/data/groups';
 import { MOCK_ACCOUNTS, type MockAccount } from '@/data/mock-accounts';
-import type { AuthService, AuthUser } from '@/services/auth-types';
+import type {
+  AuthService,
+  AuthUser,
+  CodeDispatchResult,
+  CodeVerifyError,
+  VerificationPurpose,
+} from '@/services/auth-types';
 
-interface AuthMockOptions {
-  accounts?: MockAccount[];
+export const MOCK_VERIFICATION_CODE = '123456';
+
+export type MockAccountSeed = MockAccount & { verified?: boolean };
+
+export interface AuthMockOptions {
+  accounts?: MockAccountSeed[];
   /** Simulated network delay, so the screens can show their loading state. */
   delayMs?: number;
+  /** Injected clock returning epoch milliseconds (used by expiry and cooldown tests). */
+  now?: () => number;
+  /** Custom 6-digit code generator; defaults to `MOCK_VERIFICATION_CODE`. */
+  codeGenerator?: (context: { email: string; purpose: VerificationPurpose; sequence: number }) => string;
+}
+
+interface StoredMockAccount extends MockAccount {
+  verified: boolean;
+}
+
+interface VerificationRecord {
+  code: string;
+  expiresAtMs: number;
+  resendAvailableAtMs: number;
+  attempts: number;
+}
+
+interface ActiveTokenRecord {
+  userId: string;
+  fallbackGroups: GroupChoice | null;
 }
 
 function copyGroups(groups: GroupChoice | null): GroupChoice | null {
   return groups ? { ...groups } : null;
 }
 
-function toUser(account: MockAccount): AuthUser {
+function toUser(account: StoredMockAccount, fallbackGroups: GroupChoice | null = null): AuthUser {
   return {
     id: account.id,
     role: account.role,
     name: account.name,
     email: account.email,
     field: account.field,
-    groups: copyGroups(account.groups),
+    groups: copyGroups(account.groups ?? fallbackGroups),
   };
 }
 
-/** In-memory auth service. Each instance has its own copy of the accounts. */
-export function createAuthMock({ accounts = MOCK_ACCOUNTS, delayMs = 400 }: AuthMockOptions = {}): AuthService {
-  const store: MockAccount[] = accounts.map((account) => ({ ...account, groups: copyGroups(account.groups) }));
+function codeKey(email: string, purpose: VerificationPurpose): string {
+  return `${purpose}:${email}`;
+}
+
+/** In-memory auth service. Each instance has its own copy of accounts, codes, and active tokens. */
+export function createAuthMock({
+  accounts = MOCK_ACCOUNTS,
+  delayMs = 400,
+  now = () => Date.now(),
+  codeGenerator = () => MOCK_VERIFICATION_CODE,
+}: AuthMockOptions = {}): AuthService {
+  const store: StoredMockAccount[] = accounts.map((account) => ({
+    ...account,
+    email: normalizeEmail(account.email),
+    groups: copyGroups(account.groups),
+    verified: account.verified ?? true,
+  }));
+  const activeTokens = new Map<string, ActiveTokenRecord>();
+  const codes = new Map<string, VerificationRecord>();
+
   let nextId = store.length + 1;
   let tokenSeq = 0;
+  let codeSeq = 0;
 
   const wait = () => (delayMs > 0 ? new Promise<void>((resolve) => setTimeout(resolve, delayMs)) : Promise.resolve());
   const findByEmail = (email: string) => store.find((account) => account.email === normalizeEmail(email));
-  const issueToken = (userId: string) => `mock-token-${userId}-${++tokenSeq}`;
+
+  const issueToken = (userId: string, fallbackGroups: GroupChoice | null = null) => {
+    const token = `mock-token-${userId}-${++tokenSeq}`;
+    activeTokens.set(token, { userId, fallbackGroups: copyGroups(fallbackGroups) });
+    return token;
+  };
+
+  const revokeAllTokensFor = (userId: string) => {
+    for (const [token, session] of activeTokens.entries()) {
+      if (session.userId === userId) {
+        activeTokens.delete(token);
+      }
+    }
+  };
+
+  const issueCode = (email: string, purpose: VerificationPurpose) => {
+    const currentTime = now();
+    const record: VerificationRecord = {
+      code: codeGenerator({ email, purpose, sequence: ++codeSeq }),
+      expiresAtMs: currentTime + CODE_TTL_SECONDS * 1000,
+      resendAvailableAtMs: currentTime + RESEND_COOLDOWN_SECONDS * 1000,
+      attempts: 0,
+    };
+    codes.set(codeKey(email, purpose), record);
+  };
+
+  const checkResendCooldown = (email: string, purpose: VerificationPurpose): CodeDispatchResult | null => {
+    const existing = codes.get(codeKey(email, purpose));
+    const currentTime = now();
+    if (existing && currentTime < existing.resendAvailableAtMs) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((existing.resendAvailableAtMs - currentTime) / 1000));
+      return { ok: false, error: 'resend-cooldown', retryAfterSeconds };
+    }
+    return null;
+  };
+
+  const consumeCode = (
+    email: string,
+    purpose: VerificationPurpose,
+    normalizedCode: string,
+  ): { ok: true } | { ok: false; error: CodeVerifyError } => {
+    const key = codeKey(email, purpose);
+    const record = codes.get(key);
+    if (!record) {
+      return { ok: false, error: 'invalid-code' };
+    }
+    if (record.attempts >= MAX_CODE_ATTEMPTS) {
+      return { ok: false, error: 'code-blocked' };
+    }
+    if (now() >= record.expiresAtMs) {
+      return { ok: false, error: 'code-expired' };
+    }
+    if (normalizedCode !== record.code) {
+      record.attempts += 1;
+      if (record.attempts >= MAX_CODE_ATTEMPTS) {
+        return { ok: false, error: 'code-blocked' };
+      }
+      return { ok: false, error: 'invalid-code' };
+    }
+    codes.delete(key);
+    return { ok: true };
+  };
 
   return {
     async signIn(email, password) {
       await wait();
-      const account = findByEmail(email);
+      const normalized = normalizeEmail(email);
+      if (!normalized || !password) {
+        return { ok: false, error: 'invalid-input' };
+      }
+      const account = findByEmail(normalized);
       if (!account || account.password !== password) {
         return { ok: false, error: 'invalid-credentials' };
+      }
+      if (!account.verified) {
+        return { ok: false, error: 'unverified' };
       }
       return { ok: true, session: { token: issueToken(account.id), user: toUser(account) } };
     },
@@ -50,42 +177,151 @@ export function createAuthMock({ accounts = MOCK_ACCOUNTS, delayMs = 400 }: Auth
       if (!account) {
         throw new Error(`No demo account configured for role ${role}`);
       }
-      const user = toUser(account);
       // Demo shortcuts jump straight to the role's home screen even when the student account starts without groups.
-      if ((role === 'student' || role === 'starosta') && !user.groups) {
-        user.groups = { ...INITIAL_CHOICE };
-      }
-      return { token: issueToken(account.id), user };
+      const fallbackGroups =
+        (role === 'student' || role === 'starosta') && !account.groups ? { ...INITIAL_CHOICE } : null;
+      return { token: issueToken(account.id, fallbackGroups), user: toUser(account, fallbackGroups) };
     },
 
     async signUp(input) {
       await wait();
-      if (Object.keys(validateSignUp(input)).length > 0) {
+      const email = normalizeEmail(input.email);
+      const name = input.name.trim();
+      if (!name || validateResetEmail(email) || input.password.length < MIN_PASSWORD_LENGTH) {
         return { ok: false, error: 'invalid-input' };
       }
-      if (findByEmail(input.email)) {
+      const role = roleForEmail(email);
+      if (!role) {
+        return { ok: false, error: 'unsupported-domain' };
+      }
+      if (findByEmail(email)) {
         return { ok: false, error: 'email-taken' };
       }
-      const account: MockAccount = {
+      const account: StoredMockAccount = {
         id: `u-${nextId++}`,
-        role: input.role,
-        name: input.name.trim(),
-        email: normalizeEmail(input.email),
+        role,
+        name,
+        email,
         password: input.password,
-        field: input.role === 'student' ? input.field : null,
+        field: role === 'student' ? input.field : null,
         groups: null,
+        verified: false,
       };
       store.push(account);
+      issueCode(email, 'email-verify');
+      return {
+        ok: true,
+        status: 'pending-verification',
+        email,
+        role,
+        expiresInSeconds: CODE_TTL_SECONDS,
+        resendAfterSeconds: RESEND_COOLDOWN_SECONDS,
+      };
+    },
+
+    async verifyEmail({ email, code }) {
+      await wait();
+      const normalizedEmail = normalizeEmail(email);
+      const normalizedCode = normalizeVerificationCode(code);
+      if (validateResetEmail(normalizedEmail) || validateVerificationCode(normalizedCode)) {
+        return { ok: false, error: 'invalid-input' };
+      }
+      const account = findByEmail(normalizedEmail);
+      const check = consumeCode(normalizedEmail, 'email-verify', normalizedCode);
+      if (!check.ok) {
+        return check;
+      }
+      if (!account) {
+        return { ok: false, error: 'invalid-code' };
+      }
+      account.verified = true;
       return { ok: true, session: { token: issueToken(account.id), user: toUser(account) } };
     },
 
-    async signOut(_token) {
+    async resendCode({ email, purpose }) {
       await wait();
+      const normalizedEmail = normalizeEmail(email);
+      if (validateResetEmail(normalizedEmail) || (purpose !== 'email-verify' && purpose !== 'password-reset')) {
+        return { ok: false, error: 'invalid-input' };
+      }
+      const cooldown = checkResendCooldown(normalizedEmail, purpose);
+      if (cooldown) {
+        return cooldown;
+      }
+      const account = findByEmail(normalizedEmail);
+      if (account && (purpose === 'password-reset' || !account.verified)) {
+        issueCode(normalizedEmail, purpose);
+      }
+      return {
+        ok: true,
+        email: normalizedEmail,
+        expiresInSeconds: CODE_TTL_SECONDS,
+        resendAfterSeconds: RESEND_COOLDOWN_SECONDS,
+      };
     },
 
-    async requestPasswordReset() {
-      // No e-mail is sent on the mock; the screen only confirms the request.
+    async signOut(token) {
       await wait();
+      activeTokens.delete(token);
+    },
+
+    async getCurrentUser(token) {
+      await wait();
+      const session = activeTokens.get(token);
+      if (!session) {
+        return { ok: false, error: 'unauthorized' };
+      }
+      const account = store.find((candidate) => candidate.id === session.userId);
+      if (!account || !account.verified) {
+        activeTokens.delete(token);
+        return { ok: false, error: 'unauthorized' };
+      }
+      return { ok: true, user: toUser(account, session.fallbackGroups) };
+    },
+
+    async requestPasswordReset(email) {
+      await wait();
+      const normalizedEmail = normalizeEmail(email);
+      if (validateResetEmail(normalizedEmail)) {
+        return { ok: false, error: 'invalid-input' };
+      }
+      const cooldown = checkResendCooldown(normalizedEmail, 'password-reset');
+      if (cooldown) {
+        return cooldown;
+      }
+      if (findByEmail(normalizedEmail)) {
+        issueCode(normalizedEmail, 'password-reset');
+      }
+      return {
+        ok: true,
+        email: normalizedEmail,
+        expiresInSeconds: CODE_TTL_SECONDS,
+        resendAfterSeconds: RESEND_COOLDOWN_SECONDS,
+      };
+    },
+
+    async confirmPasswordReset({ email, code, newPassword }) {
+      await wait();
+      const normalizedEmail = normalizeEmail(email);
+      const normalizedCode = normalizeVerificationCode(code);
+      if (
+        validateResetEmail(normalizedEmail) ||
+        validateVerificationCode(normalizedCode) ||
+        validateNewPassword(newPassword)
+      ) {
+        return { ok: false, error: 'invalid-input' };
+      }
+      const account = findByEmail(normalizedEmail);
+      const check = consumeCode(normalizedEmail, 'password-reset', normalizedCode);
+      if (!check.ok) {
+        return check;
+      }
+      if (!account) {
+        return { ok: false, error: 'invalid-code' };
+      }
+      account.password = newPassword;
+      revokeAllTokensFor(account.id);
+      return { ok: true };
     },
 
     async saveGroupChoice(userId, choice) {

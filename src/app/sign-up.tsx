@@ -12,7 +12,6 @@ import { FIELDS } from '@/data/groups';
 import { useRequest } from '@/hooks/use-request';
 import { useTheme } from '@/hooks/use-theme';
 import { authService } from '@/services/auth';
-import { useSession } from '@/state/session';
 
 const ROLE_CARDS: { role: SignUpRole; title: string; description: string; icon: IconName }[] = [
   { role: 'student', title: 'Student', description: 'Plan z Twoich grup, przypomnienia', icon: 'cap' },
@@ -26,7 +25,6 @@ const EMAIL_TAKEN = 'Konto z tym adresem już istnieje';
 /** Sign-up, step 1 of 2 (Rejestracja.dc.html). Students continue to the group choice. */
 export default function SignUpScreen() {
   const theme = useTheme();
-  const { signInWithSession } = useSession();
 
   const [role, setRole] = useState<SignUpRole>('student');
   const [name, setName] = useState('');
@@ -55,9 +53,8 @@ export default function SignUpScreen() {
       return;
     }
     request.run(async () => {
-      const result = await authService.signUp({ role, name, email, password, field: isStudent ? field : null });
+      const result = await authService.signUp({ name, email, password, field: isStudent ? field : null });
       if (result.ok) {
-        await signInWithSession(result.session);
         return;
       }
       if (result.error === 'email-taken') {

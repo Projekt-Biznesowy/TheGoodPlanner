@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { authService, type AuthSession, type AuthUser, type UserRole } from '@/services/auth';
+import { authService, type AuthSession, type AuthUser, isDemoSignInAvailable, type UserRole } from '@/services/auth';
 import { clearSession, loadSession, saveSession } from '@/services/session-storage';
 
 interface SessionValue {
@@ -48,6 +48,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signInDemo = useCallback(async (nextRole: UserRole) => {
+    if (!isDemoSignInAvailable() || !authService.signInDemo) {
+      throw new Error('Demo sign-in is unavailable');
+    }
     const next = await authService.signInDemo(nextRole);
     await saveSession(next);
     sessionRef.current = next;
