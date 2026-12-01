@@ -225,3 +225,21 @@ describe('starosta methods', () => {
     expect(members.map((member) => member.id)).toEqual(expect.arrayContaining(['u-1', 'u-4']));
   });
 });
+
+describe('starosta panel flow', () => {
+  test('moving someone out of a full lab frees a seat for an approval', async () => {
+    const service = fresh();
+
+    expect(await service.approve(marek, 'r-3')).toEqual({ ok: false, error: 'group-full' });
+
+    valueOf(await service.moveStudent(marek, { studentId: 's-7', kind: 'lab', toGroup: 'L4' }));
+    const afterMove = valueOf(await service.getMyGroups(marek));
+    expect(sizeOf(afterMove.groups, 'L3')).toBe(15);
+    expect(sizeOf(afterMove.options.lab, 'L4')).toBe(16);
+
+    expect(valueOf(await service.approve(marek, 'r-3')).status).toBe('accepted');
+    const members = valueOf(await service.listMembers(marek));
+    expect(members.find((member) => member.id === 's-4')?.choice.lab).toBe('L3');
+    expect(valueOf(await service.listRequests(marek)).find((request) => request.id === 'r-3')?.status).toBe('accepted');
+  });
+});

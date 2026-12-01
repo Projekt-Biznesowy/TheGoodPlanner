@@ -4,9 +4,9 @@ Epic: SCRUM-36 Accounts, roles and authorization · Created 2026-11-24 by the bo
 Sources: SCRUM-36, SCRUM-41, SCRUM-42, SCRUM-54, SCRUM-52 (referenced), SCRUM-33, SCRUM-31; Confluence "atrybuty jakosciowe", "18.11", "Model danych (ERD)", "Otwarte kwestie i ryzyka".
 
 ## Current state
-Ticket in progress: SCRUM-53 (due 2026-12-02), all steps done · Branch: feat/SCRUM-53-authorization-module (`main` with SCRUM-42, SCRUM-49 and SCRUM-54 merged in on 2026-12-01) · Next step: push the branch, open the SCRUM-53 pull request to `main` and post the Jira comment.
+Ticket in progress: SCRUM-75 (all steps done, pull request pending) · Branch: feat/SCRUM-75-starosta-role (from main at 628c1ca) · Next step: none in SCRUM-75; the backend endpoints come with SCRUM-55
 
-~~Ticket in progress: SCRUM-54 (all steps done, ready for PR) · Branch: feat/SCRUM-54-email-verification-and-session (created 2026-12-01 from up-to-date main at b41461b) · Next step: open PR to `main` and share the `src/services/auth-types.ts` note with the team~~ (2026-12-01: merged to `main` as PR #25)
+~~Ticket in progress: SCRUM-54 (all steps done, ready for PR) · Branch: feat/SCRUM-54-email-verification-and-session (created 2026-12-01 from up-to-date main at b41461b) · Next step: open PR to `main` and share the `src/services/auth-types.ts` note with the team~~ (2026-12-01: PR #25 merged to main)
 
 ~~Ticket in progress: SCRUM-41 (all steps done, findings await team acceptance) · Branch: spike/SCRUM-41-auth-approach (created 2026-11-24 from `chore/agent-workflow-and-english-names`, because the section docs are not on `main` yet) · Next step: the user posts `spikes/SCRUM-41-auth/findings.md` to Jira; SCRUM-42 steps are written after the team accepts it~~ (2026-11-24: superseded, the user started SCRUM-42 locally before the team accepted the findings, to meet the deadline)
 
@@ -217,6 +217,24 @@ Acceptance criteria:
 ### K2 Admin assigns and revokes the starosta role
 ~~No Jira ticket yet.~~ (2026-11-30: SCRUM-55, due 2026-12-09, depends on SCRUM-49 and SCRUM-53. No steps yet.)
 
+### SCRUM-75 Admin panel: assign and revoke the starosta role through the service
+- [x] SCRUM-75.1 Role assignment rules
+  - Files: `src/data/role-assignments.ts`, `src/data/__tests__/role-assignments.test.ts`
+  - Done when: tests cover the effective role (admin, then starosta, then the base role; a revoked assignment is ignored) and every refusal of a grant with its message.
+  - Depends on: none
+- [x] SCRUM-75.2 Role-assignments contract and shared mock state
+  - Files: `src/services/role-assignments*.ts`, `src/services/mock-directory.ts`, `src/data/mock-role-assignments.ts`, `src/data/mock-accounts.ts`, `src/services/auth-mock.ts`, `src/services/group-changes-mock.ts`
+  - Done when: flow tests show a granted GL2 student signing in as starosta, a revoked starosta signing in (and restoring the session) as student, and the group's starosta name following the assignments.
+  - Depends on: SCRUM-75.1
+- [x] SCRUM-75.3 Admin panel on the service
+  - Files: `src/app/admin/index.tsx`, `src/hooks/use-starosta-roles.ts`
+  - Done when: the panel lists the groups from the service, grants with the validation messages, revokes after an in-row confirmation and blocks double taps.
+  - Depends on: SCRUM-75.2
+- [x] SCRUM-75.4 Browser check and section docs
+  - Files: `docs/sections/accounts/accounts_todo.md`, `docs/sections/accounts/architecture.md`
+  - Done when: the acceptance criteria are checked in the browser in light and dark mode and the handoff entry is written.
+  - Depends on: SCRUM-75.3
+
 ## Open questions
 - [x] The SCRUM-41 hard stop (2026-11-20) has passed and the ticket is In Progress: move it, take the ticket's default, or do research only (user, Jira SCRUM-41)
   - Decided 2026-11-24: moved to 2026-11-24; the full spike is done today. The user updates the Jira due date.
@@ -396,7 +414,12 @@ Acceptance criteria:
 - Next conversation needs to know: all steps `SCRUM-54.1`–`SCRUM-54.6` are complete; open the PR from `feat/SCRUM-54-email-verification-and-session` to `main` and share the `src/services/auth-types.ts` note with the team (especially `SCRUM-52` / Phase 0 C6 integration).
 - Fragile / not covered: visual rendering in light and dark mode was verified by code/token inspection (`useTheme()` against `Colors.light` and `Colors.dark` in `src/constants/theme.ts`) rather than live device/browser screenshots in this session; check on phone or browser when testing the PR. Running `npx expo lint` inside the sandbox required `EXPO_NO_TELEMETRY=1`.
 
-### 2026-12-01 · SCRUM-53 merge of main
-- Done: merged `origin/main` (SCRUM-42, SCRUM-47, SCRUM-49, SCRUM-54) into the SCRUM-53 branch. Conflicts in `AGENTS.md`, `backend/.env.example` and this file; both sides kept. No SCRUM-53 production code changed. SCRUM-53 tests follow `email_verified_at`, the lowercase e-mail constraint, `AccountsRepo.findDomainRole` and the new demo password placeholder; `security.md` describes the domain lookup.
-- Next conversation needs to know: sign-in and sign-up now look the e-mail domain up in `email_domain_role` before reading an account.
-- Fragile / not covered: the local test role `scrum53_agent` is not a superuser, so dropping a test database can fail with "permission denied to terminate process"; CI uses a superuser.
+### 2026-12-01 · SCRUM-75.1–SCRUM-75.4
+- Done: the admin panel grants and revokes the starosta role through the `role-assignments` contract (`listStarostas`, `assign`, `revoke`) on an in-memory mock. Assignments mirror `role_assignment` (role `starosta`, scope = dean group, `assignedBy`, `active`); `effectiveRole` (admin, then starosta, then base) decides the role the auth mock returns on sign-in and session restore. `src/services/mock-directory.ts` holds the assignments and a read view of the auth mock's accounts, shared by the auth, group-changes and role mocks; the group-changes mock now takes each group's starosta name from it. New demo account Jan Nowak (GL2 student, `j.nowak@student.pk.edu.pl`).
+- Next conversation needs to know:
+  - The demo account seeded as `starosta` (Marek) is a student with a seeded GL1 assignment; after "Odbierz rolę" the demo "Starosta" shortcut signs in a student.
+  - One active starosta per group and one group per student; doctoral addresses count as student (same rule as sign-up).
+  - The role changes on the next sign-in or session restore, as in the backend (the role is read on each request there).
+  - Kuba Wrona (GL3) and Bartek Lis (GL7) have no demo accounts, only names and e-mails.
+- Fragile / not covered: everything is in memory, so a reload restores the demo assignments; no notification tells the student about a new role; the backend endpoints belong to SCRUM-55.
+

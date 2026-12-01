@@ -166,3 +166,6 @@ A log is read by more people and kept longer than the database, so a secret that
 - How are `pk.edu.pl` lecturers linked to an imported lecturer record, and who fixes a failed link? (team; permission matrix assumptions)
 - Are 30 days sliding with a 90-day cap and a `localStorage` token on web acceptable? (team; research.md section 3)
 
+## Starosta role in the app (SCRUM-75)
+
+- `role-assignments` contract (`src/services/role-assignments*.ts`) with a mock on `src/services/mock-directory.ts`; `effectiveRole` in `src/data/role-assignments.ts` mirrors the backend rule (admin before starosta before the base role). The auth mock reads the role from the assignments, so a grant or revoke applies on the next sign-in or session restore. The admin panel (`src/app/admin/index.tsx`, `useStarostaRoles`) lists the groups, grants with validation and revokes after confirmation.
