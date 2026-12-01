@@ -54,7 +54,7 @@ export function checkAssignment(input: {
   deanGroup: string;
   account: AssignCandidate | null;
   assignments: RoleAssignment[];
-}): { ok: true } | ({ ok: false } & AssignFailure) {
+}): { ok: true } | { ok: false; error: AssignError; otherGroup?: string } {
   const { email, deanGroup, account, assignments } = input;
   const normalized = normalizeEmail(email);
   if (!EMAIL_FORMAT.test(normalized)) {

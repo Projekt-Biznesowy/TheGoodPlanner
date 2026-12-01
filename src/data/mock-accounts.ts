@@ -44,4 +44,14 @@ export const MOCK_ACCOUNTS: MockAccount[] = [
     field: INITIAL_CHOICE.field,
     groups: { ...INITIAL_CHOICE },
   },
+  {
+    // GL2 student the admin can make starosta (SCRUM-75); the admin panel suggests this address.
+    id: 'u-5',
+    role: 'student',
+    name: 'Jan Nowak',
+    email: 'j.nowak@student.pk.edu.pl',
+    password: 'demo-student-2',
+    field: INITIAL_CHOICE.field,
+    groups: { field: INITIAL_CHOICE.field, deanGroup: 'GL2', lab: 'L5', exercise: 'C3' },
+  },
 ];

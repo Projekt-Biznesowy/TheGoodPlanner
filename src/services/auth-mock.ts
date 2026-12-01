@@ -13,6 +13,7 @@ import {
 } from '@/data/auth-rules';
 import { type GroupChoice, INITIAL_CHOICE } from '@/data/groups';
 import { MOCK_ACCOUNTS, type MockAccount } from '@/data/mock-accounts';
+import { effectiveRole } from '@/data/role-assignments';
 import type {
   AuthService,
   AuthUser,
@@ -20,6 +21,7 @@ import type {
   CodeVerifyError,
   VerificationPurpose,
 } from '@/services/auth-types';
+import { type MockDirectory, mockDirectory } from '@/services/mock-directory';
 
 export const MOCK_VERIFICATION_CODE = '123456';
 
@@ -33,6 +35,8 @@ export interface AuthMockOptions {
   now?: () => number;
   /** Custom 6-digit code generator; defaults to `MOCK_VERIFICATION_CODE`. */
   codeGenerator?: (context: { email: string; purpose: VerificationPurpose; sequence: number }) => string;
+  /** Shared mock state; when given, the role comes from the starosta and admin assignments (SCRUM-75). */
+  directory?: MockDirectory;
 }
 
 interface StoredMockAccount extends MockAccount {
@@ -94,6 +98,7 @@ export function createAuthMock({
   delayMs = 400,
   now = () => Date.now(),
   codeGenerator = () => MOCK_VERIFICATION_CODE,
+  directory,
 }: AuthMockOptions = {}): AuthService {
   const store: StoredMockAccount[] = accounts.map((account) => ({
     ...account,
@@ -101,6 +106,20 @@ export function createAuthMock({
     groups: copyGroups(account.groups),
     verified: account.verified ?? true,
   }));
+  directory?.attachAccounts(() =>
+    store.map((account) => ({
+      id: account.id,
+      name: account.name,
+      email: account.email,
+      role: account.role,
+      groups: copyGroups(account.groups),
+    })),
+  );
+  // The role an account works with right now; without a directory it is the stored role.
+  const asUser = (account: StoredMockAccount, fallbackGroups: GroupChoice | null = null): AuthUser => {
+    const user = toUser(account, fallbackGroups);
+    return directory ? { ...user, role: effectiveRole(account.id, account.role, directory.assignments()) } : user;
+  };
   const seededVerifiedIds = new Set(store.filter((account) => account.verified).map((account) => account.id));
   const activeTokens = new Map<string, ActiveTokenRecord>();
   const revokedTokens = new Set<string>();
@@ -196,7 +215,7 @@ export function createAuthMock({
       if (!account.verified) {
         return { ok: false, error: 'unverified' };
       }
-      return { ok: true, session: { token: issueToken(account.id), user: toUser(account) } };
+      return { ok: true, session: { token: issueToken(account.id), user: asUser(account) } };
     },
 
     async signInDemo(role) {
@@ -208,7 +227,7 @@ export function createAuthMock({
       // Demo shortcuts jump straight to the role's home screen even when the student account starts without groups.
       const fallbackGroups =
         (role === 'student' || role === 'starosta') && !account.groups ? { ...INITIAL_CHOICE } : null;
-      return { token: issueToken(account.id, fallbackGroups, true), user: toUser(account, fallbackGroups) };
+      return { token: issueToken(account.id, fallbackGroups, true), user: asUser(account, fallbackGroups) };
     },
 
     async signUp(input) {
@@ -269,7 +288,7 @@ export function createAuthMock({
         return { ok: false, error: 'invalid-code' };
       }
       account.verified = true;
-      return { ok: true, session: { token: issueToken(account.id), user: toUser(account) } };
+      return { ok: true, session: { token: issueToken(account.id), user: asUser(account) } };
     },
 
     async resendCode({ email, purpose }) {
@@ -310,7 +329,7 @@ export function createAuthMock({
           activeTokens.delete(token);
           return { ok: false, error: 'unauthorized' };
         }
-        return { ok: true, user: toUser(account, session.fallbackGroups) };
+        return { ok: true, user: asUser(account, session.fallbackGroups) };
       }
       if (revokedTokens.has(token)) {
         return { ok: false, error: 'unauthorized' };
@@ -327,7 +346,7 @@ export function createAuthMock({
         parsed.isDemo && (account.role === 'student' || account.role === 'starosta') && !account.groups
           ? { ...INITIAL_CHOICE }
           : null;
-      return { ok: true, user: toUser(account, fallbackGroups) };
+      return { ok: true, user: asUser(account, fallbackGroups) };
     },
 
     async requestPasswordReset(email) {
@@ -383,10 +402,10 @@ export function createAuthMock({
         throw new Error(`Unknown user ${userId}`);
       }
       account.groups = { ...choice };
-      return toUser(account);
+      return asUser(account);
     },
   };
 }
 
 /** Shared instance used through `src/services/auth.ts`. */
-export const authService = createAuthMock();
+export const authService = createAuthMock({ directory: mockDirectory });
