@@ -26,7 +26,8 @@ function tileRoom(room: string): string {
 
 interface WeekGridProps {
   days: ScheduleDay[];
-  todayId: string;
+  /** The day with today's date, when it is in the shown week. */
+  todayId?: string;
 }
 
 export function WeekGrid({ days, todayId }: WeekGridProps) {

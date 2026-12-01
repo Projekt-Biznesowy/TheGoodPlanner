@@ -47,36 +47,14 @@ export interface ScheduleDay {
   classes: ScheduleClassItem[];
 }
 
-export interface CurrentClassBanner {
-  dayId: string;
-  /** Class shown in the TERAZ card; room and time come from the live plan. */
-  classId: string;
-  remainingLabel: string;
-  title: string;
-  details: string;
-  progress: number;
-  noticeText: string;
-}
-
 export const PLAN_TABS: PlanTab[] = [
   { id: 'main', label: 'Główny' },
   { id: 'labs', label: 'Tylko laby' },
 ];
 
-export const WEEK_LABEL = '9–13 listopada · tydzień A';
-
 export const USER_GROUPS_LABEL = 'Z Twoich grup: GL1 · lab L3';
 
-export const CURRENT_CLASS_BANNER: CurrentClassBanner = {
-  dayId: 'mon-9',
-  classId: 'mon-2',
-  remainingLabel: 'do końca 34 min',
-  title: 'Bazy danych · LAB',
-  details: 's. 2.14 · dr Anna Nowak · 10:15–11:45',
-  progress: 0.62,
-  noticeText: 'Sala zmieniona przez prowadzącą',
-};
-
+/** Template of the student's week (dated 9–13.11.2026): the live week and the series for every other week. */
 export const SCHEDULE_DAYS: ScheduleDay[] = [
   {
     id: 'mon-9',
