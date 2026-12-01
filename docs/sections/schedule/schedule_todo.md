@@ -88,9 +88,10 @@ Ticket in progress: SCRUM-61 (all steps done, pull request pending) · Branch: f
 ### 2026-12-01 · SCRUM-61.5–SCRUM-61.7
 - Done: the plan follows the calendar. `ScheduleProvider` starts with the live week moved to the current week (`datedWeek` in `src/data/plan-week.ts`, `currentWeekMonday` in `src/data/semester.ts`: the next week at the weekend, the first or last week outside the semester) and gives `weekMonday` and `today`; the student plan opens on today, `WeekNav` browses every semester week (other weeks from `seriesWeek`: the series without one-time change marks, Teams links from the live plan), "Bieżący" returns; the TERAZ card comes from the clock (`runningClass`, `useNow` every 30 s) and shows only during a class; the lecturer form offers the days of the live week (`dateOptions`, `ChangeFormValues.original`) and the lecturer header names its Monday (`lecturerHeader`). `WEEK_LABEL`, `CURRENT_CLASS_BANNER`, `DATE_OPTIONS`, `ORIGINAL_DATE` and `LECTURER_HEADER` are gone.
 - Next conversation needs to know:
-  - The current week is fixed when the app starts; an app left open over Sunday night shows the new week after it is opened again.
+  - The live plan (`src/data/live-plan.ts`, a reducer in `ScheduleProvider`) moves to the new week when the app comes back to the foreground (`AppState` `active`, also a browser tab shown again); single-date changes stay with their week, whole-series changes and Teams links live in `series` and apply from the live week on, in browsed weeks and in the .ics file.
+  - A tab left visible over midnight does not move until it is hidden and shown again.
   - Day ids (`mon-9` …) stay as keys in every week; only `date`, `dayNumber` and `fullDateLabel` move.
   - The lecturer's own cards (TERAZ, Później) are still the static Monday demo; only the header and form dates follow the week. Inbox notifications keep their November dates (demo history).
   - Classes added in the plan browser (PR #17) join the browsed weeks and the export once both pull requests are merged.
-- Fragile / not covered: the TERAZ card depends on the device clock, so a demo outside class hours shows no card; the day view still shows classes on a day off until SCRUM-60.
+- Fragile / not covered: the TERAZ card depends on the device clock, so a demo outside class hours or on a day off shows no card; the change form marks days off but still allows them; the day view still shows classes on a day off until the day plan's "Dzień wolny" state.
 
