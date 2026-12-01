@@ -59,6 +59,7 @@ Configuration is loaded by [`src/env.ts`](./src/env.ts) (which reads `backend/.e
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `PORT` | No | `3000` | HTTP listen port (`1`–`65535`). |
+| `CORS_ORIGINS` | No | none | Comma-separated exact origins (`scheme://host[:port]`, no path, no `*`) allowed to call the API from a browser, e.g. `http://localhost:8081` for Expo web. Empty or unset allows no origin. The phone app sends no `Origin` and is unaffected. |
 | `DATABASE_URL` | Yes* | — | Primary PostgreSQL connection URL (`postgres://` or `postgresql://`, with host and database name). |
 | `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | Yes* | — | Libpq-style fallback used when `DATABASE_URL` is not set; if any is set, all five are required. |
 | `TEST_DATABASE_URL` | For tests | — | PostgreSQL URL used by `npm test` to create and drop isolated throwaway databases. Must not point to the same host, port, and database as `DATABASE_URL` / `PG*`. |
@@ -117,7 +118,13 @@ ADMIN_EMAIL=admin@pk.edu.pl ADMIN_PASSWORD='<long secret>' npm run seed:admin
 | `POST /auth/sign-out-all` | any signed-in role | `204`, ends every session of the caller; `401 unauthorized` |
 | `POST /admin/users/:id/sign-out` | admin | `204`, ends every session of that user; `401`; `403 forbidden`; `404 not-found` |
 
-Every route declares who may call it; a route without a declaration stops the server at start.
+Every route declares who may call it in `config.access`; a route without a valid declaration stops the server at start. There are three forms:
+
+- `'public'`: no token needed.
+- A non-empty role list, for example `['admin']`: any signed-in account whose effective role is in the list.
+- `{ action, resource? }`: an action id from the permission matrix. The guard allows or denies by the caller's role. For an action with an `allow-if-owner` cell the route must also give a `resource` loader, otherwise the server does not start. The loader returns facts about the thing touched and the pure `can` function decides.
+
+Answers: `401 unauthorized` for a missing, unknown or expired token, a deleted account or an unverified one; `403 forbidden` for a valid account that may not do this. An action outside the matrix is `403` for every role. A resource that does not exist, one that belongs to someone else and one the caller may not touch all answer the same `403`, and the handler is not called. Every response carries the security headers. Details: [`architecture.md`](../docs/sections/accounts/architecture.md#route-access-backend-guard), the matrix in [`permissions.md`](../docs/sections/accounts/permissions.md), the threat table in [`security.md`](../docs/sections/accounts/security.md).
 
 The protected calls send `Authorization: Bearer <token>`. The sign-out calls take no body: send no `Content-Type: application/json` header with an empty body, or the answer is `400 invalid-input`.
 
@@ -135,7 +142,7 @@ backend/
   scripts/            migrate.ts, reset.ts, seed.ts, seed-admin.ts
   src/
     accounts/         sign-up, sign-in, password hashing, attempt limit, role resolution
-    auth/             route guard with default deny
+    auth/             route guard with default deny (guard.ts), pure permission matrix (permissions.ts)
     session/          session store interface and its PostgreSQL implementation
     app.ts            buildApp(deps) Fastify instance and error handler
     config.ts         env configuration and validation
