@@ -47,6 +47,22 @@ describe('profileDescription', () => {
 
   test('lecturer and admin show their role', () => {
     expect(profileDescription({ role: 'lecturer', field: null, groups: null })).toBe('Prowadzący');
+    expect(
+      profileDescription({
+        role: 'lecturer',
+        name: 'dr Anna Nowak',
+        field: 'Katedra Informatyki · 3 grupy',
+        groups: null,
+      }),
+    ).toBe('Prowadząca · Katedra Informatyki · 3 grupy');
+    expect(
+      profileDescription({
+        role: 'lecturer',
+        name: 'dr hab. Marek Wójcik',
+        field: 'Katedra Informatyki · 2 grupy',
+        groups: null,
+      }),
+    ).toBe('Prowadzący · Katedra Informatyki · 2 grupy');
     expect(profileDescription({ role: 'admin', field: null, groups: null })).toBe('Administrator');
   });
 });
@@ -60,6 +76,12 @@ describe('showsReminderLead', () => {
 
   test('the admin has no reminders, so no lead time', () => {
     expect(showsReminderLead(ADMIN_SETTINGS, DEFAULT_PREFERENCES)).toBe(false);
+  });
+
+  test('the lecturer shows the reminder lead time while reminders are on and hides it when off', () => {
+    expect(showsReminderLead(LECTURER_SETTINGS, DEFAULT_PREFERENCES)).toBe(true);
+    const off = { ...DEFAULT_PREFERENCES, notifications: { ...DEFAULT_PREFERENCES.notifications, reminders: false } };
+    expect(showsReminderLead(LECTURER_SETTINGS, off)).toBe(false);
   });
 });
 
