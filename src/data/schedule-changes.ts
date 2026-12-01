@@ -52,9 +52,41 @@ function findClass(days: ScheduleDay[], classId: string) {
   return null;
 }
 
+function patchClass(
+  days: ScheduleDay[],
+  dayId: string,
+  classId: string,
+  patch: Partial<ScheduleClassItem>,
+): ScheduleDay[] {
+  return days.map((d) =>
+    d.id === dayId
+      ? { ...d, classes: d.classes.map((c) => (c.id === classId ? { ...c, ...patch } : c)) }
+      : d,
+  );
+}
+
 function shiftedTimes(item: ScheduleClassItem, startTime: string) {
   const duration = toMinutes(item.endTime) - toMinutes(item.startTime);
   return { startTime, endTime: fromMinutes(toMinutes(startTime) + duration) };
+}
+
+/** Returns the saved Microsoft Teams URL for a class in the plan, if any. */
+export function findClassTeamsUrl(days: ScheduleDay[], classId: string): string | undefined {
+  return findClass(days, classId)?.item.teamsUrl;
+}
+
+/** Returns a new plan with the class Teams URL updated; the input is never mutated. */
+export function setTeamsUrl(days: ScheduleDay[], classId: string, url: string): ScheduleDay[] {
+  const found = findClass(days, classId);
+  if (!found) {
+    return days;
+  }
+  const trimmed = url.trim();
+  const teamsUrl = trimmed.length > 0 ? trimmed : undefined;
+  if (found.item.teamsUrl === teamsUrl) {
+    return days;
+  }
+  return patchClass(days, found.day.id, found.item.id, { teamsUrl });
 }
 
 /** Returns a new plan with the notice applied; the input is never mutated. */
@@ -65,12 +97,7 @@ export function applyChange(days: ScheduleDay[], notice: ChangeNotice): Schedule
   }
   const { day: sourceDay, item } = found;
 
-  const updateItem = (patch: Partial<ScheduleClassItem>) =>
-    days.map((d) =>
-      d.id === sourceDay.id
-        ? { ...d, classes: d.classes.map((c) => (c.id === item.id ? { ...c, ...patch } : c)) }
-        : d,
-    );
+  const updateItem = (patch: Partial<ScheduleClassItem>) => patchClass(days, sourceDay.id, item.id, patch);
 
   switch (notice.kind) {
     case 'room': {

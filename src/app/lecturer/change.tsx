@@ -1,32 +1,45 @@
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icon';
-import { BackHeader, Button, SegmentedControl, SelectField, TextField } from '@/components/ui';
+import {
+  BackHeader,
+  Button,
+  ErrorState,
+  OfflineBanner,
+  SegmentedControl,
+  SelectField,
+  TextField,
+} from '@/components/ui';
 import { font, MaxContentWidth } from '@/constants/theme';
 import {
   cancelNote,
+  CHANGE_FORM_COPY,
   CHANGE_KINDS,
   DATE_OPTIONS,
   describeChange,
   ORIGINAL_DATE,
   pushNote,
+  resolveChangeFormState,
+  sendErrorMessage,
   TIME_OPTIONS,
   toNotice,
+  toSubmitInput,
   type ChangeFormValues,
 } from '@/data/change-form';
 import { LECTURER_CLASSES } from '@/data/mock-lecturer';
 import type { ChangeKind } from '@/data/schedule-changes';
+import { useNetworkStatus } from '@/hooks/use-network-status';
 import { useTheme } from '@/hooks/use-theme';
+import { changeNoticesService, type ChangeNoticeSubmitError } from '@/services/change-notices';
 import { useSchedule } from '@/state/schedule-store';
-
-const SAVE_DELAY_MS = 900;
 
 /** "Zgłoś zmianę" from ProwadzacyZmiana.dc.html (Figma "Prowadzący · Zgłoś zmianę"). */
 export default function ChangeNoticeScreen() {
   const theme = useTheme();
+  const { isOffline } = useNetworkStatus();
   const { applyChange } = useSchedule();
   const [classId, setClassId] = useState(LECTURER_CLASSES[0].id);
   const [kind, setKind] = useState<ChangeKind>('room');
@@ -36,13 +49,17 @@ export default function ChangeNoticeScreen() {
   const [time, setTime] = useState('12:15');
   const [comment, setComment] = useState('W 2.14 nie działa rzutnik.');
   const [saving, setSaving] = useState(false);
+  const [submitError, setSubmitError] = useState<ChangeNoticeSubmitError | null>(null);
   const [done, setDone] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
+  const submittingRef = useRef(false);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
-  useEffect(() => () => {
-    if (timer.current) {
-      clearTimeout(timer.current);
-    }
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
 
   const cls = LECTURER_CLASSES.find((c) => c.id === classId) ?? LECTURER_CLASSES[0];
@@ -51,20 +68,53 @@ export default function ChangeNoticeScreen() {
   const showRoom = kind === 'room' || kind === 'extra';
   const showDate = kind === 'time' || kind === 'extra';
   const cancelling = kind === 'cancellation';
+  const viewState = resolveChangeFormState({
+    kind,
+    isOffline,
+    saving,
+    submitError,
+  });
 
   const save = () => {
-    if (saving) {
+    if (!viewState.canSubmit || submittingRef.current) {
       return;
     }
+
+    submittingRef.current = true;
     setSaving(true);
-    timer.current = setTimeout(() => {
-      const notice = toNotice(cls, form);
-      if (notice) {
-        applyChange(notice);
+
+    const input = toSubmitInput(cls, form, comment);
+    const notice = toNotice(cls, form);
+
+    void (async () => {
+      try {
+        const result = await changeNoticesService.submit(input);
+        if (!mountedRef.current) {
+          return;
+        }
+        if (result.ok) {
+          if (notice) {
+            applyChange(notice);
+          }
+          setSubmitError(null);
+          setDone(true);
+        } else {
+          setSubmitError(result.error);
+          scrollRef.current?.scrollTo({ y: 0, animated: true });
+        }
+      } catch {
+        if (!mountedRef.current) {
+          return;
+        }
+        setSubmitError('unavailable');
+        scrollRef.current?.scrollTo({ y: 0, animated: true });
+      } finally {
+        submittingRef.current = false;
+        if (mountedRef.current) {
+          setSaving(false);
+        }
       }
-      setSaving(false);
-      setDone(true);
-    }, SAVE_DELAY_MS);
+    })();
   };
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/lecturer'));
@@ -89,11 +139,38 @@ export default function ChangeNoticeScreen() {
             <Text style={[styles.doneText, { color: theme.text }]}>{pushNote(cls)}</Text>
           </View>
           <Button label="Wróć do planu" onPress={back} height={50} fontSize={15} />
-          <Button label="Zgłoś kolejną zmianę" variant="secondary" onPress={() => setDone(false)} height={50} fontSize={15} />
+          <Button
+            label="Zgłoś kolejną zmianę"
+            variant="secondary"
+            onPress={() => {
+              setSubmitError(null);
+              setDone(false);
+            }}
+            height={50}
+            fontSize={15}
+          />
         </View>
       ) : (
         <>
-          <ScrollView contentContainerStyle={styles.main} keyboardShouldPersistTaps="handled">
+          <ScrollView ref={scrollRef} contentContainerStyle={styles.main} keyboardShouldPersistTaps="handled">
+            {viewState.banner === 'offline' ? (
+              <OfflineBanner
+                title={CHANGE_FORM_COPY.offlineTitle}
+                message={CHANGE_FORM_COPY.offlineMessage}
+              />
+            ) : null}
+
+            {viewState.banner === 'error' ? (
+              <ErrorState
+                variant="banner"
+                title={CHANGE_FORM_COPY.errorTitle}
+                description={sendErrorMessage(submitError)}
+                retryLabel={CHANGE_FORM_COPY.retryLabel}
+                onRetry={save}
+                retrying={viewState.errorRetrying}
+              />
+            ) : null}
+
             <SelectField
               label="Zajęcia"
               value={classId}
@@ -173,9 +250,10 @@ export default function ChangeNoticeScreen() {
           <View style={[styles.footer, { borderTopColor: theme.border }]}>
             <View style={styles.shellWidth}>
               <Button
-                label={saving ? 'Zapisywanie…' : cancelling ? 'Odwołaj zajęcia' : 'Zapisz zmianę w planie'}
-                variant={cancelling ? 'danger' : 'primary'}
-                loading={saving}
+                label={viewState.buttonLabel}
+                variant={viewState.buttonVariant}
+                disabled={viewState.buttonDisabled}
+                loading={viewState.buttonLoading}
                 onPress={save}
               />
             </View>

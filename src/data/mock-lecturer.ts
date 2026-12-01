@@ -37,7 +37,7 @@ export const LECTURER_CLASSES: LecturerClass[] = [
   {
     id: 'lect-hd',
     label: 'Hurtownie danych WYK · pn 14:00',
-    studentClassId: null,
+    studentClassId: 'mon-4',
     summaryName: 'Hurtownie danych WYK',
     room: 'zdalnie',
     students: 64,
@@ -58,6 +58,8 @@ export const LECTURER_NOW = {
 
 export interface LecturerPlanItem {
   id: string;
+  /** Matching class in the shared schedule (`mock-schedule`), or null when outside the student's plan. */
+  studentClassId: string | null;
   from: string;
   to: string;
   kind: ClassKind;
@@ -69,6 +71,7 @@ export interface LecturerPlanItem {
 export const LECTURER_LATER: LecturerPlanItem[] = [
   {
     id: 'later-gl7',
+    studentClassId: null,
     from: '12:15',
     to: '13:45',
     kind: 'lab',
@@ -77,6 +80,7 @@ export const LECTURER_LATER: LecturerPlanItem[] = [
   },
   {
     id: 'later-hd',
+    studentClassId: 'mon-4',
     from: '14:00',
     to: '15:30',
     kind: 'lecture',

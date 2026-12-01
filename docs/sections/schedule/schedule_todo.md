@@ -1,12 +1,30 @@
 # schedule todo
 
 Epic: SCRUM-58 Role screens: every app screen working on mock data · Created 2026-11-30.
-Sources: SCRUM-63; Figma "Student · Przeglądarka planu"; `StudentFiltry.dc.html` in the prototype; `docs/sections/schedule/architecture.md` (personalization never changes the official plan).
+Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes contract); Figma "Student · Moja grupa i zmiana grupy" and "Student · Przeglądarka planu"; `StudentGrupy.dc.html`, `StarostaGrupa.dc.html` and `StudentFiltry.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`); `docs/sections/schedule/architecture.md` (personalization never changes the official plan).
 
 ## Current state
-Ticket in progress: SCRUM-63 (all steps done, pull request pending) · Branch: feat/SCRUM-63-plan-browser · Next step: none in SCRUM-63; SCRUM-60 adds "+ Zakładka" and managing tabs
+Ticket in progress: SCRUM-63 (all steps done, pull request pending; SCRUM-62 merged) · Branch: feat/SCRUM-63-plan-browser · Next step: none in SCRUM-63; SCRUM-60 adds "+ Zakładka" and managing tabs, SCRUM-72 builds the starosta panel
 
 ## Steps
+
+### SCRUM-62 My group: group change request (student)
+- [x] SCRUM-62.1 Group-changes contract and group screen logic
+  - Files: `src/services/group-changes-types.ts`, `src/data/group-changes.ts`, `src/data/__tests__/group-changes.test.ts`
+  - Done when: tests cover Polish plurals of people and requests, group descriptions, the screen eyebrow, option and status labels, request dates, reason trimming, the send rule, splitting the pending request from the history, the starosta's waiting count without their own request, and the session sync.
+  - Depends on: none
+- [x] SCRUM-62.2 In-memory group-changes mock with demo data
+  - Files: `src/data/mock-group-changes.ts`, `src/services/group-changes-mock.ts`, `src/services/group-changes.ts`, `src/services/__tests__/group-changes-mock.test.ts`
+  - Done when: tests show sending, cancelling, every error code, approval changing the assignment and group sizes, rejection, moving a student, a full subgroup, copies returned, and the session's groups applying until the service changes them.
+  - Depends on: SCRUM-62.1
+- [x] SCRUM-62.3 Grupa tab with my groups and change requests
+  - Files: `src/hooks/use-my-group.ts`, `src/components/group-change-form.tsx`, `src/components/group-requests.tsx`, `src/app/student/group.tsx`
+  - Done when: a student sees their groups instead of the placeholder, cannot send without a new subgroup, can send and cancel a request, sees the history; a starosta sees the number of waiting requests and the way into the panel.
+  - Depends on: SCRUM-62.1, SCRUM-62.2
+- [x] SCRUM-62.4 Browser check and section docs
+  - Files: `docs/sections/schedule/schedule_todo.md`, `docs/sections/schedule/architecture.md`
+  - Done when: the student and starosta flows and a one-off approval are checked in the browser in light and dark mode, and the handoff entry is written.
+  - Depends on: SCRUM-62.3
 
 ### SCRUM-63 Plan browser with filters, add to plan and saved tabs
 - [x] SCRUM-63.1 Field-plan contract and filtering logic
@@ -35,9 +53,25 @@ Ticket in progress: SCRUM-63 (all steps done, pull request pending) · Branch: f
   - Depends on: SCRUM-63.5
 
 ## Open questions
+- [ ] A table for group change requests is missing from the ERD draft; proposed `prosba_zmiany_grupy` (team: SCRUM-47)
 - [ ] Where personalization lives long term: device only (now) or synced to the account (team, with the backend)
 
 ## Handoff log
+### 2026-11-30 · SCRUM-62.1–SCRUM-62.4
+- Done: the `group-changes` contract (`src/services/group-changes-types.ts`, entry `group-changes.ts`) with an in-memory mock and demo data for GL1 (`src/data/mock-group-changes.ts`); pure logic and Polish copy in `src/data/group-changes.ts`; the `useMyGroup` hook; the Grupa tab with "TWOJE GRUPY", the change request form, the pending request with "Anuluj prośbę", the history, and the starosta card with the number of waiting requests.
+- Next conversation needs to know:
+  - SCRUM-72 builds the starosta panel on `listRequests`, `approve`, `reject`, `moveStudent` and `listMembers`; a starosta cannot decide their own request or move themselves (`own-request`), and approving or moving into a full subgroup returns `group-full`.
+  - The service owns each student's assignment once it approved or moved them; before that the session's groups apply. The Grupa tab copies changed groups into the session with `updateUser`, so the plan header and the settings profile follow.
+  - Only lab and exercise subgroups can be changed (decision of 30.11); the language group is shown but fixed.
+  - The notification about the starosta's decision is not sent yet; SCRUM-72 adds it to the inbox.
+  - Field names follow the ERD draft; a `prosba_zmiany_grupy` table is proposed for SCRUM-47.
+- Fragile / not covered: the mock keeps its state in memory, so a page reload starts from the demo data again; after signing in again on a demo account the plan header shows the old lab until the Grupa tab is opened; the inbox demo data (#12) names the GL1 starosta "Ola Mróz", while the Grupa tab shows the demo starosta account "Marek Zieliński"; the starosta panel itself is still a placeholder.
+
+### 2026-11-30 · SCRUM-62 review
+- Done: a failed cancel stays on the ready screen and shows `cancelError` on the pending card, because `load()` runs only after a successful cancel. A second tap is ignored with `cancellingRef`. `load()` clears `cancelError`. The comment in `group-changes-mock.test.ts` is gone; the test name states the new sign-in.
+- Next conversation needs to know: the same rule as send — reload only on success, so a network failure does not replace the action error with the full-screen "Nie udało się wczytać grup".
+- Fragile / not covered: `useMyGroup` itself has no component test; the cancel outcome (success vs thrown request) is covered by `cancelOutcome` in `group-changes.test.ts`.
+
 ### 2026-11-30 · SCRUM-63.1–SCRUM-63.6
 - Done: the `field-plan` contract with a mock of other groups' classes (`src/services/field-plan*`, `src/data/mock-field-plan.ts`); filtering, options, labels and merging in `src/data/field-plan.ts`; saved tabs and added classes per user on the device (`src/data/plan-personalization.ts`, `PlanPersonalizationProvider`); `useFieldPlan`; the plan browser screen as in the prototype; saved tabs and added classes in the plan; overlapping classes side by side in the week grid (`src/data/week-lanes.ts`).
 - Next conversation needs to know:

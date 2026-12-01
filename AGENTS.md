@@ -30,7 +30,7 @@ The team plans in Jira and records decisions in Confluence. Read them before the
 
 ## Exists vs planned
 
-Exists (frontend only, all on mock data):
+Exists (the app runs on mock data only and does not call the backend yet):
 
 - Expo app with role-based routing: `src/app/` has a folder per role, `student/`, `lecturer/`, `starosta/` and `admin/`, plus `sign-up.tsx` and `group-choice.tsx`,, guarded by `<Stack.Protected>` with the access matrix in `src/state/home-route.ts` (SCRUM-44).
 - Login, sign-up, password reset and one-time group choice screens (SCRUM-43).
@@ -39,8 +39,10 @@ Exists (frontend only, all on mock data):
 - Shared theme `src/constants/theme.ts` and UI primitives `src/components/ui/` taken from the Figma prototype (SCRUM-37).
 - PoC screens on mock data: student plan and week grid, lecturer change notice form, admin panel and XLSX import screen that only checks the file type (SCRUM-38).
 - Jest unit tests (`jest-expo`) next to the code in `__tests__/` folders.
+- Backend skeleton in `backend/` (Node 24, TypeScript, Fastify v5, PostgreSQL 17 in Docker Compose, `node-pg-migrate` `.sql` migrations, `GET /health`, `node:test` unit and integration tests) and GitHub Actions CI in `.github/workflows/ci.yml` (SCRUM-48).
+- Backend accounts (SCRUM-42, unfinished): `POST /auth/sign-up`, `POST /auth/sign-in`, `GET /auth/me`, sign-out of one or all sessions (by the user or by an admin), server-side sessions in PostgreSQL, argon2id password hashing, sign-in attempt limit, route guard with default deny, `app_user`, `role_assignment` and `session` schema, first-admin seed script. What does not work yet is listed in `backend/README.md`.
 
-Planned, does not exist yet: the backend and its directory, the database, the Phase 0 API contract and mock API, plan parsing, offline storage of the plan, sync, push notifications, change notices on a server, export. Do not search for them, import them or describe them as existing. Their status is in Jira and in the section todo files.
+Planned, does not exist yet: the Phase 0 API contract and mock API, e-mail verification and password reset, the central permission module, backend domain endpoints and database schema other than accounts, plan parsing, offline storage of the plan, sync, push notifications, change notices on a server, export. Do not search for them, import them or describe them as existing. Their status is in Jira and in the section todo files.
 
 ## Repository map
 
@@ -53,6 +55,16 @@ src/
   hooks/        React hooks (theme, color scheme, request state)
   services/     the API client layer: contracts (*-types.ts), entry points, mocks, device storage
   state/        React context providers and pure state logic (session, schedule, theme preference)
+backend/
+  src/          Fastify v5 app, env/config validation, pg pool, server entrypoint;
+                accounts/ (sign-up, sign-in, sign-out), auth/ (route guard), session/ (session store)
+  migrations/   numbered .sql migrations applied by node-pg-migrate
+  scripts/      db:migrate, db:reset, db:seed, seed:admin runners
+  test/         unit and PostgreSQL integration tests (node:test)
+  docker-compose.yml  local PostgreSQL 17 service (127.0.0.1:54330)
+  README.md     setup, env vars, and backend workflow
+.github/
+  workflows/ci.yml    GitHub Actions CI for app and backend
 assets/         images, icons, fonts
 docs/
   architecture.md        system overview across sections
@@ -61,11 +73,13 @@ ROADMAP.md      MVP scope and ownership
 SETUP.md        setup guide in Polish
 ```
 
-The backend will live in its own top-level directory; its name is fixed by the first backend ticket and then added to this map. Frontend and backend never import from each other.
+Frontend (`src/`) and backend (`backend/`) are separate npm packages and never import from each other. Root lint, typecheck and Jest ignore `backend/` and `spikes/`.
 
 ## Commands
 
 This project uses npm (`package-lock.json`).
+
+Frontend (from repository root):
 
 | Goal | Command |
 |---|---|
@@ -76,6 +90,21 @@ This project uses npm (`package-lock.json`).
 | typecheck | `npx tsc --noEmit` |
 | unit tests | `npm test` |
 | diagnose dependencies | `npx expo-doctor`, `npx expo install --fix` |
+Backend (inside `backend/`, or with `npm --prefix backend ...` from root; see `backend/README.md`):
+
+| Goal | Command |
+|---|---|
+| install | `npm --prefix backend install` |
+| add a package | `npm install <package>` inside `backend/`, not `npx expo install` |
+| start local PostgreSQL | `docker compose -f backend/docker-compose.yml up -d --wait` |
+| dev server | `npm --prefix backend run dev` (or `npm --prefix backend run start`) |
+| apply migrations | `npm --prefix backend run db:migrate` |
+| reset local database | `npm --prefix backend run db:reset` (refuses `NODE_ENV=production`) |
+| seed database | `npm --prefix backend run db:seed` |
+| seed the first admin | `npm --prefix backend run seed:admin` (needs `ADMIN_EMAIL` and `ADMIN_PASSWORD`) |
+| lint | `npm --prefix backend run lint` |
+| typecheck | `npm --prefix backend run typecheck` |
+| unit & DB tests | `npm --prefix backend test` (requires `TEST_DATABASE_URL` pointing to a separate database) |
 
 ## Definition of done
 
@@ -85,6 +114,14 @@ A frontend change is done when all three pass:
 npx expo lint
 npx tsc --noEmit
 npm test
+```
+
+A backend change is done when all three pass (with PostgreSQL running for `test`):
+
+```
+npm --prefix backend run lint
+npm --prefix backend run typecheck
+npm --prefix backend test
 ```
 
 A section can add checks (backend tests, a spike's results table); its `AGENTS.md` lists them. Report the output; if a check was skipped, say which and why.
@@ -205,6 +242,6 @@ Agents never commit, push, merge or open a pull request on their own. They propo
 | Plan import | SCRUM-35 (SCRUM-39, SCRUM-40 OCR spike) | P1–P3, J5 (import) | `docs/sections/plan-import/` |
 | Schedule: groups, main plan, offline | no epic yet | P4–P7, F5, C3, C4, J4 (groups) | `docs/sections/schedule/` |
 | Changes and notifications | no epic yet | K3–K6, C5, J3, J4 (room proposals), J6 | `docs/sections/changes-notifications/` |
-| Contract and integration | no epic yet | Phase 0, C1, C6, integration and release | `docs/sections/contract-integration/` |
+| Contract and integration | SCRUM-45 (done: SCRUM-48; decided: SCRUM-46) | Phase 0, C1, C6, integration and release | `docs/sections/contract-integration/` |
 
 A section without an epic starts by proposing one to the user; the bootstrap conversation runs after the epic exists.

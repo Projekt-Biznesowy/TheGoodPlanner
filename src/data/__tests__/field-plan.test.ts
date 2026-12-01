@@ -66,7 +66,7 @@ describe('buildFieldPlan', () => {
   test('adds the student classes with their groups to the other classes', () => {
     const items = plan();
 
-    expect(items).toHaveLength(14);
+    expect(items).toHaveLength(15);
     expect(byId(items, 'mon-2')).toMatchObject({ mine: true, groupLabel: 'GL1 · L3', deanGroups: ['GL1'], roomCode: '2.14' });
     expect(byId(items, 'mon-1')).toMatchObject({ groupLabel: 'GL1–GL3', deanGroups: ['GL1', 'GL2', 'GL3'] });
     expect(byId(items, 'mon-3')).toMatchObject({ groupLabel: 'GL1 · C2' });
@@ -116,12 +116,13 @@ describe('matchesFilters', () => {
   test('filters combine and the empty filters let everything through', () => {
     expect(filterFieldClasses(items, INITIAL_FILTERS).map((item) => item.id)).toEqual([
       'mon-2',
+      'mon-4',
       'field-gl2-l5-db',
       'wed-1',
       'fri-2',
     ]);
     expect(filterFieldClasses(items, { ...INITIAL_FILTERS, kind: 'lab' })).toHaveLength(3);
-    expect(filterFieldClasses(items, EMPTY_FILTERS)).toHaveLength(14);
+    expect(filterFieldClasses(items, EMPTY_FILTERS)).toHaveLength(15);
   });
 });
 
