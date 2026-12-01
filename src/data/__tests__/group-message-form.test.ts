@@ -1,9 +1,12 @@
 import { describe, expect, test } from '@jest/globals';
 
 import {
+  countRecipientsList,
   countSelectedPeople,
+  formatGenitivePeopleCount,
   formatRecipientsHeaderCount,
   formatSendButtonLabel,
+  formatSentSummary,
   GROUP_MESSAGE_COPY,
   resolveGroupMessageFormState,
   senderIdentityLabel,
@@ -35,7 +38,14 @@ describe('recipient counting and Polish formatting', () => {
     expect(formatRecipientsHeaderCount(22)).toBe('22 osoby');
   });
 
-  test('formats send button label for zero, one, and multiple recipients', () => {
+  test('formats send button label and genitive summary for zero, one, and multiple recipients', () => {
+    expect(formatGenitivePeopleCount(1)).toBe('1 osoby');
+    expect(formatGenitivePeopleCount(2)).toBe('2 osób');
+    expect(formatGenitivePeopleCount(4)).toBe('4 osób');
+    expect(formatGenitivePeopleCount(16)).toBe('16 osób');
+    expect(formatSentSummary(1)).toBe('Wysłano do 1 osoby.');
+    expect(formatSentSummary(2)).toBe('Wysłano do 2 osób.');
+    expect(formatSentSummary(22)).toBe('Wysłano do 22 osób.');
     expect(formatSendButtonLabel(0)).toBe('Wyślij komunikat');
     expect(formatSendButtonLabel(1)).toBe('Wyślij do 1 osoby');
     expect(formatSendButtonLabel(16)).toBe('Wyślij do 16 osób');
@@ -43,6 +53,7 @@ describe('recipient counting and Polish formatting', () => {
   });
 
   test('sums selected recipients and deduplicates subgroups when whole dean group is selected', () => {
+    expect(countRecipientsList(lecturerRecipients)).toBe(36);
     expect(countSelectedPeople(lecturerRecipients, ['lect-gl1-l3', 'lect-gl7'])).toBe(36);
     expect(countSelectedPeople(starostaRecipients, ['subgroup-L1', 'subgroup-L3'])).toBe(32);
     expect(countSelectedPeople(starostaRecipients, ['group-GL1', 'subgroup-L3'])).toBe(62);

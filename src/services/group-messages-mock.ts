@@ -1,3 +1,4 @@
+import { countRecipientsList } from '@/data/group-message-form';
 import { exerciseCodes, labCodes } from '@/data/groups';
 import { baseGroupSize } from '@/data/mock-group-changes';
 import type {
@@ -91,18 +92,6 @@ function recipientsFor(user: GroupMessagesUser): GroupMessageRecipient[] | null 
   }
 }
 
-function countRecipients(selected: GroupMessageRecipient[]): number {
-  const wholeGroups = new Set(
-    selected.filter((r) => r.parentGroupCode === null && r.id === `group-${r.groupCode}`).map((r) => r.groupCode),
-  );
-  return selected.reduce((sum, recipient) => {
-    if (recipient.parentGroupCode && wholeGroups.has(recipient.parentGroupCode)) {
-      return sum;
-    }
-    return sum + recipient.memberCount;
-  }, 0);
-}
-
 function notificationTitle(user: GroupMessagesUser, selected: GroupMessageRecipient[]): string {
   const codes = selected.map((r) => r.groupCode);
   if (codes.length === 1) {
@@ -183,7 +172,7 @@ export function createGroupMessagesMock({
         authorId: user.id,
         studentGroupIds: selected.filter((r) => !r.classSeriesId).map((r) => r.id),
         classSeriesIds: selected.map((r) => r.classSeriesId).filter((v): v is string => v !== null),
-        recipientCount: countRecipients(selected),
+        recipientCount: countRecipientsList(selected),
         body,
         createdAt,
       };

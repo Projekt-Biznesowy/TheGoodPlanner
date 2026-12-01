@@ -35,14 +35,22 @@ export function formatRecipientsHeaderCount(count: number): string {
   return `${count} osób`;
 }
 
+export function formatGenitivePeopleCount(count: number): string {
+  if (count === 1) {
+    return '1 osoby';
+  }
+  return `${count} osób`;
+}
+
+export function formatSentSummary(count: number): string {
+  return `Wysłano do ${formatGenitivePeopleCount(count)}.`;
+}
+
 export function formatSendButtonLabel(count: number): string {
   if (count <= 0) {
     return GROUP_MESSAGE_COPY.emptySendLabel;
   }
-  if (count === 1) {
-    return 'Wyślij do 1 osoby';
-  }
-  return `Wyślij do ${count} osób`;
+  return `Wyślij do ${formatGenitivePeopleCount(count)}`;
 }
 
 export function toggleRecipient(selectedIds: string[], id: string): string[] {
@@ -51,25 +59,30 @@ export function toggleRecipient(selectedIds: string[], id: string): string[] {
     : [...selectedIds, id];
 }
 
-/** Counts selected people, deduplicating child subgroups when their whole dean group is also selected. */
+/** Counts recipients, deduplicating child subgroups when their whole dean group is also selected. */
+export function countRecipientsList(selected: GroupMessageRecipient[]): number {
+  const wholeGroups = new Set(
+    selected
+      .filter((r) => r.parentGroupCode === null && r.id === `group-${r.groupCode}`)
+      .map((r) => r.groupCode),
+  );
+
+  return selected.reduce((sum, recipient) => {
+    if (recipient.parentGroupCode && wholeGroups.has(recipient.parentGroupCode)) {
+      return sum;
+    }
+    return sum + recipient.memberCount;
+  }, 0);
+}
+
+/** Counts selected people by recipient id, deduplicating child subgroups when whole dean group is selected. */
 export function countSelectedPeople(
   recipients: GroupMessageRecipient[],
   selectedIds: string[],
 ): number {
   const selectedSet = new Set(selectedIds);
   const selectedList = recipients.filter((r) => selectedSet.has(r.id));
-  const wholeGroups = new Set(
-    selectedList
-      .filter((r) => r.parentGroupCode === null && r.id === `group-${r.groupCode}`)
-      .map((r) => r.groupCode),
-  );
-
-  return selectedList.reduce((sum, recipient) => {
-    if (recipient.parentGroupCode && wholeGroups.has(recipient.parentGroupCode)) {
-      return sum;
-    }
-    return sum + recipient.memberCount;
-  }, 0);
+  return countRecipientsList(selectedList);
 }
 
 export function senderIdentityLabel(

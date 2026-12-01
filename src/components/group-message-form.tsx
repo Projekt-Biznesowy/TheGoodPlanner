@@ -1,4 +1,4 @@
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
@@ -12,6 +12,7 @@ import {
 } from '@/components/ui';
 import { font, MaxContentWidth, Radius } from '@/constants/theme';
 import {
+  formatSentSummary,
   GROUP_MESSAGE_COPY,
   type GroupMessageVariant,
   resolveGroupMessageFormState,
@@ -35,6 +36,12 @@ export interface GroupMessageFormProps {
   onOpenChangeNotice?: () => void;
 }
 
+interface LoadedRecipients {
+  scopeKey: string;
+  recipients: GroupMessageRecipient[];
+  failed: boolean;
+}
+
 /** Shared group message form for the lecturer (SCRUM-69) and the starosta (SCRUM-74). */
 export function GroupMessageForm({ variant, onOpenChangeNotice }: GroupMessageFormProps) {
   const theme = useTheme();
@@ -45,14 +52,18 @@ export function GroupMessageForm({ variant, onOpenChangeNotice }: GroupMessageFo
   const userRole = user?.role ?? null;
   const userName = user?.name;
   const userGroups = user?.groups;
+  const scopeKey = `${userId ?? ''}:${userRole ?? ''}:${userGroups?.deanGroup ?? ''}:${userGroups?.lab ?? ''}:${userGroups?.exercise ?? ''}`;
 
-  const [recipients, setRecipients] = useState<GroupMessageRecipient[]>([]);
-  const [loadingRecipients, setLoadingRecipients] = useState(true);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [loaded, setLoaded] = useState<LoadedRecipients | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [selection, setSelection] = useState<{ scopeKey: string; ids: string[] } | null>(null);
   const [body, setBody] = useState('');
   const [sending, setSending] = useState(false);
-  const [submitError, setSubmitError] = useState<GroupMessageSendError | null>(null);
-  const [sentCount, setSentCount] = useState<number | null>(null);
+  const [submitErrorState, setSubmitErrorState] = useState<{
+    scopeKey: string;
+    error: GroupMessageSendError;
+  } | null>(null);
+  const [sentState, setSentState] = useState<{ scopeKey: string; count: number } | null>(null);
 
   const mountedRef = useRef(true);
   const sendingRef = useRef(false);
@@ -77,23 +88,40 @@ export function GroupMessageForm({ variant, onOpenChangeNotice }: GroupMessageFo
           return;
         }
         if (result.ok) {
-          setRecipients(result.recipients);
-          setSelectedIds((prev) =>
-            prev.length > 0 ? prev : result.recipients[0] ? [result.recipients[0].id] : [],
+          setLoaded({ scopeKey, recipients: result.recipients, failed: false });
+          setSelection((prev) =>
+            prev && prev.scopeKey === scopeKey
+              ? prev
+              : {
+                  scopeKey,
+                  ids: result.recipients[0] ? [result.recipients[0].id] : [],
+                },
           );
+        } else {
+          setLoaded({ scopeKey, recipients: [], failed: true });
         }
-        setLoadingRecipients(false);
       })
       .catch(() => {
         if (active) {
-          setLoadingRecipients(false);
+          setLoaded({ scopeKey, recipients: [], failed: true });
         }
       });
 
     return () => {
       active = false;
     };
-  }, [userId, userRole, userName, userGroups]);
+  }, [scopeKey, userId, userRole, userName, userGroups, attempt]);
+
+  const currentLoaded = loaded && loaded.scopeKey === scopeKey ? loaded : null;
+  const loadingRecipients = Boolean(userId && userRole && !currentLoaded);
+  const loadFailed = Boolean(currentLoaded?.failed);
+  const recipients = useMemo(() => currentLoaded?.recipients ?? [], [currentLoaded]);
+  const selectedIds = useMemo(
+    () => (selection && selection.scopeKey === scopeKey ? selection.ids : []),
+    [selection, scopeKey],
+  );
+  const submitError = submitErrorState && submitErrorState.scopeKey === scopeKey ? submitErrorState.error : null;
+  const sentCount = sentState && sentState.scopeKey === scopeKey ? sentState.count : null;
 
   const viewState = resolveGroupMessageFormState({
     recipients,
@@ -104,12 +132,18 @@ export function GroupMessageForm({ variant, onOpenChangeNotice }: GroupMessageFo
     submitError,
   });
 
+  const retryLoadRecipients = () => {
+    setLoaded(null);
+    setAttempt((n) => n + 1);
+  };
+
   const handleSend = () => {
     if (!userId || !userRole || !viewState.canSubmit || sendingRef.current) {
       return;
     }
     sendingRef.current = true;
     setSending(true);
+    const activeScope = scopeKey;
 
     void (async () => {
       try {
@@ -121,18 +155,18 @@ export function GroupMessageForm({ variant, onOpenChangeNotice }: GroupMessageFo
           return;
         }
         if (result.ok) {
-          setSubmitError(null);
-          setSentCount(result.message.recipientCount);
+          setSubmitErrorState(null);
+          setSentState({ scopeKey: activeScope, count: result.message.recipientCount });
           reloadNotifications();
         } else {
-          setSubmitError(result.error);
+          setSubmitErrorState({ scopeKey: activeScope, error: result.error });
           scrollRef.current?.scrollTo({ y: 0, animated: true });
         }
       } catch {
         if (!mountedRef.current) {
           return;
         }
-        setSubmitError('unavailable');
+        setSubmitErrorState({ scopeKey: activeScope, error: 'unavailable' });
         scrollRef.current?.scrollTo({ y: 0, animated: true });
       } finally {
         sendingRef.current = false;
@@ -151,15 +185,26 @@ export function GroupMessageForm({ variant, onOpenChangeNotice }: GroupMessageFo
     );
   }
 
+  if (loadFailed) {
+    return (
+      <View style={styles.centerState}>
+        <ErrorState
+          variant="screen"
+          title="Nie udało się pobrać listy odbiorców"
+          description="Sprawdź połączenie z internetem i spróbuj ponownie."
+          onRetry={retryLoadRecipients}
+        />
+      </View>
+    );
+  }
+
   if (sentCount !== null) {
     return (
       <View style={styles.doneMain}>
         <View accessibilityRole="summary" style={[styles.doneBox, { backgroundColor: theme.successSoft }]}>
           <Icon name="check" size={32} color={theme.success} strokeWidth={2} />
           <Text style={[styles.doneTitle, { color: theme.success }]}>{GROUP_MESSAGE_COPY.sentTitle}</Text>
-          <Text style={[styles.doneText, { color: theme.text }]}>
-            Wysłano do {viewState.headerCountLabel}.
-          </Text>
+          <Text style={[styles.doneText, { color: theme.text }]}>{formatSentSummary(sentCount)}</Text>
           <Text style={[styles.doneText, { color: theme.textSecondary }]}>
             {GROUP_MESSAGE_COPY.sentNote}
           </Text>
@@ -171,8 +216,8 @@ export function GroupMessageForm({ variant, onOpenChangeNotice }: GroupMessageFo
           fontSize={15}
           onPress={() => {
             setBody('');
-            setSubmitError(null);
-            setSentCount(null);
+            setSubmitErrorState(null);
+            setSentState(null);
           }}
         />
       </View>
@@ -220,7 +265,15 @@ export function GroupMessageForm({ variant, onOpenChangeNotice }: GroupMessageFo
                 key={recipient.id}
                 label={`${recipient.label} (${recipient.memberCount})`}
                 selected={selectedIds.includes(recipient.id)}
-                onPress={() => setSelectedIds((current) => toggleRecipient(current, recipient.id))}
+                onPress={() =>
+                  setSelection((current) => ({
+                    scopeKey,
+                    ids: toggleRecipient(
+                      current && current.scopeKey === scopeKey ? current.ids : selectedIds,
+                      recipient.id,
+                    ),
+                  }))
+                }
               />
             ))}
           </View>
@@ -275,6 +328,11 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
+  },
+  centerState: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
   },
   main: {
     width: '100%',
