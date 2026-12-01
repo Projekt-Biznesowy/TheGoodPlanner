@@ -20,6 +20,7 @@ import {
   buildImportReport,
   buildProgressSteps,
   canReplaceSemesterPlan,
+  extractSheetRows,
   formatImportProgress,
   formatImportRowError,
   formatSummaryTiles,
@@ -42,20 +43,22 @@ interface PickedFile {
   errorMessage?: string;
 }
 
-const CHECK_DELAY_MS = 1200;
-const DEFAULT_ROW_ESTIMATE = 240;
+const CHECK_DELAY_MS = 900;
 
 /** Semester plan import from AdminImport.dc.html (Figma "Administrator · Import XLSX", SCRUM-39 / SCRUM-76). */
 export default function PlanImportScreen() {
   const theme = useTheme();
   const [step, setStep] = useState<Step>('pick');
   const [file, setFile] = useState<PickedFile | null>(null);
-  const [progress, setProgress] = useState<ImportCheckProgress>(() => buildProgressSteps(DEFAULT_ROW_ESTIMATE, 4)[0]);
+  const [progress, setProgress] = useState<ImportCheckProgress | null>(null);
   const [storedRecord, setStoredRecord] = useState<StoredPlanRecord | null>(null);
   const [structuredPlan, setStructuredPlan] = useState<StructuredPlan | null>(null);
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
   const [conversionNote, setConversionNote] = useState<string | null>(null);
   const [replaced, setReplaced] = useState(false);
+
+  const mountedRef = useRef(true);
+  const runIdRef = useRef(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const clearTimers = () => {
@@ -65,13 +68,21 @@ export default function PlanImportScreen() {
     timers.current = [];
   };
 
-  useEffect(() => () => clearTimers(), []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearTimers();
+    };
+  }, []);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/admin'));
 
   const changeFile = () => {
+    runIdRef.current += 1;
     clearTimers();
     setStep('pick');
+    setProgress(null);
     setStoredRecord(null);
     setStructuredPlan(null);
     setImportReport(null);
@@ -99,18 +110,26 @@ export default function PlanImportScreen() {
         rozmiarBajtow: check.fileSizeBytes,
       });
     }
-    setReplaced(true);
+    if (mountedRef.current) {
+      setReplaced(true);
+    }
   };
 
   const pick = async () => {
+    const runId = runIdRef.current + 1;
+    runIdRef.current = runId;
     clearTimers();
+
     const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
+    if (!mountedRef.current || runIdRef.current !== runId) {
+      return;
+    }
     if (result.canceled || result.assets.length === 0) {
       return;
     }
+
     const asset = result.assets[0];
     const validation = validatePlanFile(asset.name, asset.size);
-    const initialSteps = buildProgressSteps(DEFAULT_ROW_ESTIMATE, 4);
 
     setFile({
       name: asset.name,
@@ -119,95 +138,113 @@ export default function PlanImportScreen() {
       extension: validation.extension,
       errorMessage: validation.error,
     });
-    setProgress(initialSteps[0]);
+    setProgress(null);
     setReplaced(false);
     setConversionNote(null);
     setStoredRecord(null);
     setStructuredPlan(null);
     setImportReport(null);
+
+    if (!validation.valid) {
+      setStep('result');
+      return;
+    }
+
     setStep('checking');
 
-    initialSteps.slice(1).forEach((stepProgress, index) => {
-      const stepDelay = Math.round(((index + 2) / initialSteps.length) * (CHECK_DELAY_MS - 150));
-      const handle = setTimeout(() => {
-        setProgress(stepProgress);
-      }, stepDelay);
-      timers.current.push(handle);
-    });
+    try {
+      const filePayload = await readPickedFileBytes(asset);
+      if (!mountedRef.current || runIdRef.current !== runId) {
+        return;
+      }
 
-    const finalHandle = setTimeout(async () => {
-      if (!validation.valid) {
+      if (!filePayload) {
+        setImportReport(buildImportReport(null));
         setStep('result');
         return;
       }
 
-      try {
-        const filePayload = await readPickedFileBytes(asset);
+      let targetData: ArrayBuffer | Uint8Array | string = filePayload.data;
+      let targetSize = filePayload.byteLength;
+      let convertedFromXls = false;
+      let nextConversionNote: string | null = null;
 
-        if (filePayload) {
-          let targetData: ArrayBuffer | Uint8Array | string = filePayload.data;
-          let targetSize = filePayload.byteLength;
-          let convertedFromXls = false;
-
-          if (validation.kind === 'xls') {
-            const conversion = convertXlsToXlsxBuffer(filePayload.data);
-            targetData = conversion.buffer;
-            targetSize = conversion.convertedSize;
-            convertedFromXls = true;
-            setConversionNote(
-              `Przekonwertowano XLS → XLSX (${formatFileSize(conversion.originalSize)} → ${formatFileSize(conversion.convertedSize)}, -${conversion.savedPercent}%)`,
-            );
-          }
-
-          const structured = parsePlanToStructuredJson(targetData, asset.name);
-          const report = buildImportReport(structured);
-          const totalRowsChecked = Math.max(1, structured._meta.totalZajecia);
-
-          setProgress({ checkedRows: totalRowsChecked, totalRows: totalRowsChecked, percent: 100 });
-          setStructuredPlan(structured);
-          setImportReport(report);
-
-          if (report.summary.errorCount === 0) {
-            const standardizedName = standardizePlanFileName(asset.name, {
-              targetExtension: 'xlsx',
-            });
-
-            const record = createStoredPlanRecord({
-              originalName: asset.name,
-              standardizedName,
-              format: 'xlsx',
-              sizeBytes: targetSize,
-              semester: 'Zimowy 2026/27',
-              uploader: 'admin@pk.edu.pl',
-              convertedFromXls,
-              totalRows: structured._meta.totalZajecia,
-              sheetNames: structured.wydzial.oferty.map((o) => o.etykieta),
-            });
-
-            planStorageService.savePlan({
-              record,
-              structuredPlan: structured,
-              rawBytes: targetData,
-              activate: false,
-            });
-
-            planStorageService.persistToDisk(record.id).catch((err) => {
-              console.warn('[TheGoodPlanner] Nie udało się zapisać fizycznie na dysku:', err);
-            });
-
-            setStoredRecord(record);
-          }
-        } else {
-          setImportReport(buildImportReport(null));
-        }
-      } catch (err) {
-        console.warn('[TheGoodPlanner] Błąd podczas wczytywania/parsowania pliku:', err);
-        setImportReport(buildImportReport(null));
+      if (validation.kind === 'xls') {
+        const conversion = convertXlsToXlsxBuffer(filePayload.data);
+        targetData = conversion.buffer;
+        targetSize = conversion.convertedSize;
+        convertedFromXls = true;
+        nextConversionNote = `Przekonwertowano XLS → XLSX (${formatFileSize(conversion.originalSize)} → ${formatFileSize(conversion.convertedSize)}, -${conversion.savedPercent}%)`;
       }
 
+      const rawRows = extractSheetRows(targetData);
+      const structured = parsePlanToStructuredJson(targetData, asset.name);
+      const report = buildImportReport(structured, rawRows);
+      const realTotalRows = Math.max(1, rawRows.length || structured._meta.totalZajecia);
+      const progressSteps = buildProgressSteps(realTotalRows, 4);
+
+      let nextRecord: StoredPlanRecord | null = null;
+      if (report.summary.errorCount === 0) {
+        const standardizedName = standardizePlanFileName(asset.name, {
+          targetExtension: 'xlsx',
+        });
+
+        nextRecord = createStoredPlanRecord({
+          originalName: asset.name,
+          standardizedName,
+          format: 'xlsx',
+          sizeBytes: targetSize,
+          semester: 'Zimowy 2026/27',
+          uploader: 'admin@pk.edu.pl',
+          convertedFromXls,
+          totalRows: structured._meta.totalZajecia,
+          sheetNames: structured.wydzial.oferty.map((o) => o.etykieta),
+        });
+
+        planStorageService.savePlan({
+          record: nextRecord,
+          structuredPlan: structured,
+          rawBytes: targetData,
+          activate: false,
+        });
+
+        planStorageService.persistToDisk(nextRecord.id).catch((err) => {
+          console.warn('[TheGoodPlanner] Nie udało się zapisać fizycznie na dysku:', err);
+        });
+      }
+
+      setProgress(progressSteps[0]);
+
+      progressSteps.slice(1).forEach((stepProgress, index) => {
+        const delay = Math.round(((index + 1) / progressSteps.length) * CHECK_DELAY_MS);
+        const handle = setTimeout(() => {
+          if (!mountedRef.current || runIdRef.current !== runId) {
+            return;
+          }
+          setProgress(stepProgress);
+        }, delay);
+        timers.current.push(handle);
+      });
+
+      const finalHandle = setTimeout(() => {
+        if (!mountedRef.current || runIdRef.current !== runId) {
+          return;
+        }
+        setConversionNote(nextConversionNote);
+        setStructuredPlan(structured);
+        setImportReport(report);
+        setStoredRecord(nextRecord);
+        setStep('result');
+      }, CHECK_DELAY_MS);
+      timers.current.push(finalHandle);
+    } catch (err) {
+      console.warn('[TheGoodPlanner] Błąd podczas wczytywania/parsowania pliku:', err);
+      if (!mountedRef.current || runIdRef.current !== runId) {
+        return;
+      }
+      setImportReport(buildImportReport(null));
       setStep('result');
-    }, CHECK_DELAY_MS);
-    timers.current.push(finalHandle);
+    }
   };
 
   const ok = file?.kind === 'xlsx' || file?.kind === 'xls';
@@ -257,7 +294,7 @@ export default function PlanImportScreen() {
             <Text
               style={[
                 styles.fileBadge,
-                !hasError && !hasReportErrors
+                !hasError && (!hasReportErrors || step === 'checking')
                   ? { backgroundColor: theme.successSoft, color: theme.success }
                   : { backgroundColor: theme.dangerSoft, color: theme.danger },
               ]}>
@@ -295,12 +332,12 @@ export default function PlanImportScreen() {
                 <View
                   style={[
                     styles.progressFill,
-                    { backgroundColor: theme.primary, width: `${progress.percent}%` },
+                    { backgroundColor: theme.primary, width: `${progress ? progress.percent : 15}%` },
                   ]}
                 />
               </View>
               <Text style={[styles.progressText, { color: theme.primaryInk }]}>
-                {formatImportProgress(progress)}
+                {progress ? formatImportProgress(progress) : IMPORT_REPORT_COPY.readingFileLabel}
               </Text>
               <Text style={[styles.small13, { color: theme.textSecondary }]}>
                 {IMPORT_REPORT_COPY.checkingSubtitle}

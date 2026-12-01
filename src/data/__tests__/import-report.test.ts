@@ -73,7 +73,7 @@ describe('formatting and progress helpers', () => {
   });
 });
 
-describe('buildImportReport', () => {
+describe('buildImportReport from structured fallback', () => {
   test('produces zero errors and enables replace on a valid plan', () => {
     const report = buildImportReport(makePlan());
     expect(report.summary).toEqual({ validCount: 1, errorCount: 0, groupCount: 1 });
@@ -118,5 +118,98 @@ describe('buildImportReport', () => {
     expect(resolveImportResultActions(report, true, false)).toBe('pick-other');
     expect(resolveImportResultActions(report, false, true)).toBe('done');
     expect(IMPORT_REPORT_COPY.reuploadButtonLabel).toBe('Wgraj poprawiony plik');
+  });
+});
+
+describe('buildImportReport from real 2D spreadsheet rows', () => {
+  const infHeaderRows: unknown[][] = [
+    ['WYDZIAŁ INFORMATYKI'],
+    [],
+    [],
+    [],
+    ['', '', 'I st. sem. 3'],
+    ['', '', 'GL1', 'GL2'],
+  ];
+
+  test('assigns exact 1-based Excel row numbers even when multiple groups share the same row', () => {
+    const rows: unknown[][] = [
+      ...infHeaderRows,
+      [
+        'PONIEDZIAŁEK',
+        '10:15-11:45',
+        'Bazy danych — L\n\nGL1\n10:15–11:45 · s. \nco tydz.',
+        'Sieci komputerowe — C\n\nGL2\n10:15–11:45 · s. \nco tydz.',
+      ],
+    ];
+
+    const report = buildImportReport(null, rows);
+    expect(report.summary.errorCount).toBe(4);
+    expect(report.errors.every((e) => e.row === 7)).toBe(true);
+  });
+
+  test('catches damaged INF cell with missing group line that plan-parser silently skips', () => {
+    const rows: unknown[][] = [
+      ...infHeaderRows,
+      [
+        'PONIEDZIAŁEK',
+        '10:15-11:45',
+        'Bazy danych — L\ndr Anna Nowak\n10:15–11:45 · s. 2.14\nco tydz.',
+        'Sieci komputerowe — C\nmgr Piotr Lis\nGL2\n10:15–11:45 · s. 3.05\nco tydz.',
+      ],
+    ];
+
+    const report = buildImportReport(null, rows);
+    expect(report.summary.validCount).toBe(1);
+    expect(report.summary.errorCount).toBe(1);
+    expect(report.errors[0]).toMatchObject({
+      row: 7,
+      problem: 'Brak grupy lub przesunięty układ komórki',
+    });
+    expect(canReplaceSemesterPlan(report, false, false)).toBe(false);
+  });
+
+  test('catches MAT cell with missing time range at its real Excel row', () => {
+    const matRows: unknown[][] = [
+      ['WYDZIAŁ MATEMATYKI'],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      ['', '', 'I stopień'],
+      ['', '', 'ROK I'],
+      ['', '', 'gr. 1'],
+      [
+        'PONIEDZIAŁEK',
+        '8:15-9:45',
+        'Analiza matematyczna - W     dr Jan Kowalski     s. 101',
+      ],
+    ];
+
+    const report = buildImportReport(null, matRows);
+    expect(report.summary.errorCount).toBe(1);
+    expect(report.errors[0]).toMatchObject({
+      row: 12,
+      problem: 'Niepoprawne godziny zajęć',
+    });
+    expect(canReplaceSemesterPlan(report, false, false)).toBe(false);
+  });
+
+  test('accepts clean INF 2D rows with accurate group count', () => {
+    const rows: unknown[][] = [
+      ...infHeaderRows,
+      [
+        'PONIEDZIAŁEK',
+        '10:15-11:45',
+        'Bazy danych — L\ndr Anna Nowak\nGL1\n10:15–11:45 · s. 2.14\nco tydz.',
+        'Sieci komputerowe — C\nmgr Piotr Lis\nGL2\n10:15–11:45 · s. 3.05\nco tydz.',
+      ],
+    ];
+
+    const report = buildImportReport(null, rows);
+    expect(report.summary).toEqual({ validCount: 2, errorCount: 0, groupCount: 2 });
+    expect(canReplaceSemesterPlan(report, false, false)).toBe(true);
   });
 });
