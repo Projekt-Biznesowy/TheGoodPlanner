@@ -4,7 +4,7 @@ Epic: SCRUM-58 Role screens: every app screen working on mock data · Created 20
 Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes contract); Figma "Student · Moja grupa i zmiana grupy" and "Student · Przeglądarka planu"; `StudentGrupy.dc.html`, `StarostaGrupa.dc.html` and `StudentFiltry.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`); `docs/sections/schedule/architecture.md` (personalization never changes the official plan).
 
 ## Current state
-Ticket in progress: SCRUM-63 (all steps done, pull request pending; SCRUM-62 merged) · Branch: feat/SCRUM-63-plan-browser · Next step: none in SCRUM-63; SCRUM-60 adds "+ Zakładka" and managing tabs, SCRUM-72 builds the starosta panel
+Ticket in progress: SCRUM-72 (SCRUM-62 and SCRUM-63 merged) · Branch: feat/SCRUM-72-starosta-panel · Next step: SCRUM-72.1
 
 ## Steps
 
@@ -51,6 +51,24 @@ Ticket in progress: SCRUM-63 (all steps done, pull request pending; SCRUM-62 mer
   - Files: `docs/sections/schedule/schedule_todo.md`, `docs/sections/schedule/architecture.md`
   - Done when: the flows are checked in the browser in light and dark mode and the handoff entry is written.
   - Depends on: SCRUM-63.5
+
+### SCRUM-72 Starosta panel: group change requests and subgroup assignment
+- [ ] SCRUM-72.1 Starosta panel labels and counts
+  - Files: `src/data/starosta-panel.ts`, `src/data/__tests__/starosta-panel.test.ts`
+  - Done when: tests cover the request time, the target occupancy and full groups, the reason, the decision labels and error messages, own requests, which requests are shown, the members of a subgroup and the move targets.
+  - Depends on: none
+- [ ] SCRUM-72.2 Panel data and actions
+  - Files: `src/hooks/use-starosta-panel.ts`, `src/services/__tests__/group-changes-mock.test.ts`
+  - Done when: the hook loads requests, members and seats on focus and approves, rejects and moves with a double-tap lock; flow tests show a move freeing a seat for an approval.
+  - Depends on: SCRUM-72.1
+- [ ] SCRUM-72.3 Starosta panel screen
+  - Files: `src/app/starosta/index.tsx`
+  - Done when: the screen matches StarostaGrupa.dc.html: header, tiles, requests with decisions, subgroup assignment with moves, loading and error states.
+  - Depends on: SCRUM-72.2
+- [ ] SCRUM-72.4 Browser check and section docs
+  - Files: `docs/sections/schedule/schedule_todo.md`, `docs/sections/schedule/architecture.md`
+  - Done when: the flows are checked in the browser in light and dark mode and the handoff entry is written.
+  - Depends on: SCRUM-72.3
 
 ## Open questions
 - [ ] A table for group change requests is missing from the ERD draft; proposed `prosba_zmiany_grupy` (team: SCRUM-47)
