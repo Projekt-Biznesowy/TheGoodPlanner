@@ -6,15 +6,18 @@ import { GroupMessageForm } from '@/components/group-message-form';
 import { ScreenHeader } from '@/components/ui';
 import { MaxContentWidth } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useSession } from '@/state/session';
 
 /** Lecturer group message screen (Figma "Prowadzący · Komunikat do grupy", SCRUM-69). */
 export default function LecturerMessageScreen() {
   const theme = useTheme();
+  const { user } = useSession();
+  const eyebrow = user?.name ? `${user.name} · bez zmian w planie` : 'Prowadzący · bez zmian w planie';
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <View style={styles.headerWrap}>
-        <ScreenHeader eyebrow="Prowadząca · bez zmian w planie" title="Komunikat do grupy" />
+        <ScreenHeader eyebrow={eyebrow} title="Komunikat do grupy" />
       </View>
       <GroupMessageForm
         variant="lecturer"

@@ -50,15 +50,13 @@ describe('profileDescription', () => {
     expect(
       profileDescription({
         role: 'lecturer',
-        name: 'dr Anna Nowak',
         field: 'Katedra Informatyki · 3 grupy',
         groups: null,
       }),
-    ).toBe('Prowadząca · Katedra Informatyki · 3 grupy');
+    ).toBe('Prowadzący · Katedra Informatyki · 3 grupy');
     expect(
       profileDescription({
         role: 'lecturer',
-        name: 'dr hab. Marek Wójcik',
         field: 'Katedra Informatyki · 2 grupy',
         groups: null,
       }),

@@ -76,25 +76,9 @@ const ROLE_LABELS: Record<AuthUser['role'], string> = {
   admin: 'Administrator',
 };
 
-function lecturerRoleLabel(name?: string): string {
-  if (!name) {
-    return ROLE_LABELS.lecturer;
-  }
-  const firstWord = name
-    .split(/\s+/)
-    .find((word) => word && !TITLES.has(word.toLowerCase()));
-  if (firstWord && firstWord.toLowerCase().endsWith('a')) {
-    return 'Prowadząca';
-  }
-  return ROLE_LABELS.lecturer;
-}
-
 /** Profile line under the name, e.g. "Student · Informatyka, I st., rok 2 · GL1, L3". */
-export function profileDescription(
-  user: Pick<AuthUser, 'role' | 'field' | 'groups'> & { name?: string },
-): string {
-  const roleLabel = user.role === 'lecturer' ? lecturerRoleLabel(user.name) : ROLE_LABELS[user.role];
-  const parts = [roleLabel];
+export function profileDescription(user: Pick<AuthUser, 'role' | 'field' | 'groups'>): string {
+  const parts = [ROLE_LABELS[user.role]];
   if (user.field) {
     parts.push(user.field);
   }
