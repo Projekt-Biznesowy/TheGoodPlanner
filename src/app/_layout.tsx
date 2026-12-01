@@ -68,6 +68,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
         <Stack.Protected guard={access.auth} redirectTo={fallbackHref}>
           <Stack.Screen name="index" />
           <Stack.Screen name="sign-up" />
+          <Stack.Screen name="verify-email" />
         </Stack.Protected>
         <Stack.Protected guard={access.groupChoice} redirectTo={fallbackHref}>
           <Stack.Screen name="group-choice" />
