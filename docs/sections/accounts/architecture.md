@@ -7,22 +7,35 @@ Users sign in with their own account and get one of four roles. Each role can se
 ## Current state (frontend, on the mock)
 
 ```
-screens (index, sign-up, group-choice)
-   │ useRequest (busy / failed)
+screens (index, sign-up, verify-email, group-choice)
+   │ useRequest (busy / failed), useCountdown (resend cooldown)
    ▼
-SessionProvider (src/state/session.tsx) ── loadSession / saveSession / clearSession
-   │                                         (session-storage.ts: expo-secure-store,
-   │                                          session-storage.web.ts: localStorage)
+SessionProvider (src/state/session.tsx) ◄── useNetworkStatus (offline / online)
+   │ ── createSessionLifecycle (src/state/session-lifecycle.ts)
+   │ ── loadSession / saveSession / clearSession
+   │    (session-storage.ts: expo-secure-store, session-storage.web.ts: localStorage)
    ▼
 authService (src/services/auth.ts) ──► auth-mock.ts   (later: HTTP client)
-   │
+   │  └─ isMockAuth / isDemoSignInAvailable (gates "KONTA DEMO")
+   │  └─ auth-rules.ts (EMAIL_DOMAIN_ROLES, roleForEmail, 6-digit code validators)
+   ▼
 routeAccessFor / homeFor (src/state/home-route.ts) ──► <Stack.Protected> in src/app/_layout.tsx
 ```
 
-- Contract `AuthService`: `signIn`, `signInDemo`, `signUp`, `signOut`, `requestPasswordReset`, `saveGroupChoice`. `AuthResult` errors: `invalid-credentials`, `email-taken`, `invalid-input`.
-- `UserRole`: `student`, `starosta`, `lecturer`, `admin`. Sign-up is open to `student` and `lecturer` only; starosta and admin are assigned.
-- Home per role: student and starosta → `/student/plan` (starosta also gets `/starosta`), lecturer → `/lecturer`, admin → `/admin`. A student or starosta without groups goes to `/group-choice` first.
-- The session restores offline at start, without flashing the login screen.
+- **Contract `AuthService` (`src/services/auth-types.ts`, updated in SCRUM-54):**
+  - Methods: `signIn`, optional `signInDemo?`, `signUp`, `verifyEmail`, `resendCode`, `signOut`, `getCurrentUser`, `requestPasswordReset`, `confirmPasswordReset`, `saveGroupChoice`.
+  - Sign-up (`SignUpInput` has no `role` field): `signUp` returns `{ ok: true, status: 'pending-verification', email, role, expiresInSeconds, resendAfterSeconds }` without issuing a session; errors are `'unsupported-domain' | 'email-taken' | 'invalid-input'`.
+  - Verification and password reset (`VerificationPurpose = 'email-verify' | 'password-reset'`): `verifyEmail` returns `VerifyEmailResult` (issues `AuthSession` on success), `requestPasswordReset` and `resendCode` return `CodeDispatchResult` (`'invalid-input' | 'resend-cooldown'` with `retryAfterSeconds`), and `confirmPasswordReset` revokes active tokens and returns `ConfirmPasswordResetResult`. Code confirmation errors (`CodeVerifyError`) are `'invalid-code' | 'code-expired' | 'code-blocked' | 'invalid-input'`.
+  - Sign-in & "who am I": `signIn` returns `SignInResult` (with `AuthResult` kept as a backward-compatible alias); `SignInError` is `'invalid-credentials' | 'unverified' | 'too-many-attempts' | 'invalid-input'`. `getCurrentUser(token)` returns `{ ok: true, user }` or `{ ok: false, error: 'unauthorized' }`.
+  - **Team note on `src/services/auth-types.ts` (SCRUM-54):** `AuthUser`, `UserRole`, and `AuthSession` remain backward-compatible so existing domain modules (`group-changes`, `group-messages`, `notifications`, `room-proposals`, `account`, `settings`, `session-storage*`, `home-route`) keep compiling unchanged. Callers of `signUp` now receive pending verification instead of an immediate session, `signInDemo` is optional and mock-only, and SCRUM-52 / C6 HTTP integration will align final backend endpoint paths and payload fields with these types.
+- **Domain-derived roles (`src/data/auth-rules.ts`):** `EMAIL_DOMAIN_ROLES` maps `student.pk.edu.pl` -> `student`, `doktorant.pk.edu.pl` -> `student`, `pk.edu.pl` -> `lecturer`. `roleForEmail(email)` rejects non-PK and look-alike domains; `sign-up.tsx` shows `"Kierunek i rocznik"` only when `roleForEmail` resolves to `student` and never lets the user choose a role. (Note: backend `backend/src/accounts/email-domains.ts` from SCRUM-42.4 does not yet include `doktorant.pk.edu.pl`; align in SCRUM-52 / C6.)
+- **Verification & reset UX (`src/app/verify-email.tsx`, `src/app/index.tsx`):** Both flows use 6-digit codes (`VERIFICATION_CODE_LENGTH = 6`, 15-minute TTL / `CODE_TTL_SECONDS = 900`, 60 s resend cooldown / `RESEND_COOLDOWN_SECONDS = 60` via `useCountdown`, and a 5-attempt lockout / `MAX_CODE_ATTEMPTS = 5` returning `code-blocked`). `/verify-email` sits inside `<Stack.Protected guard={access.auth}>` and signs the user in via `signInWithSession`, routing new students to `/group-choice`.
+- **Mock-only demo gate (`src/services/auth.ts`):** `isMockAuth()` and `isDemoSignInAvailable()` return `false` whenever `EXPO_PUBLIC_API_URL` is configured or `authService.signInDemo` is omitted. `SessionProvider` exposes `demoSignInAvailable` so `index.tsx` hides the `"KONTA DEMO"` box and demo buttons in backend builds.
+- **`UserRole` and routing:** `student`, `starosta`, `lecturer`, `admin`. Home per role: student and starosta → `/student/plan` (starosta also gets `/starosta`), lecturer → `/lecturer`, admin → `/admin`. A student or starosta without groups goes to `/group-choice` first.
+- **Offline-first session, 401 handling, and reconnect `"who am I"` (`src/state/session-lifecycle.ts`):**
+  - On startup, a stored session restores from secure storage without flashing the login screen; when offline, the restored session stays active.
+  - When starting online with a stored token or returning online (`offline` -> `online` via `useNetworkStatus`), `createSessionLifecycle` calls `authService.getCurrentUser(token)`: a 200 updates `user` in storage only if fields changed, stale in-flight responses are discarded via generation/sequence counters, and transient network errors preserve the stored session.
+  - Any 401 / `unauthorized` result clears only auth session storage (`clearSession()`, returning to `/` via `<Stack.Protected>`) and sets a one-shot `sessionExpired` banner on `index.tsx`, while leaving stored plan, personalization, and preferences (`planStorageService`, `ScheduleProvider`, `PlanPersonalizationProvider`, `PreferencesProvider`) intact on the device.
 
 ## Target (backend, SCRUM-41 and SCRUM-42)
 
