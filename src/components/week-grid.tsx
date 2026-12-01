@@ -184,12 +184,13 @@ const styles = StyleSheet.create({
   holiday: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
   },
+  /** Vertical label as in the prototype (writing-mode: vertical-rl). */
   holidayText: {
-    fontSize: 11,
-    lineHeight: 15,
+    width: GRID_HEIGHT - 24,
+    fontSize: 12,
     textAlign: 'center',
+    transform: [{ rotate: '90deg' }],
     ...font(700),
   },
   tile: {
