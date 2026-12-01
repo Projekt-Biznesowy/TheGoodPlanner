@@ -23,7 +23,7 @@ export const MOCK_ACCOUNTS: MockAccount[] = [
     name: 'dr Anna Nowak',
     email: 'anna.nowak@pk.edu.pl',
     password: 'demo-prowadzaca-1',
-    field: null,
+    field: 'Katedra Informatyki · 3 grupy',
     groups: null,
   },
   {

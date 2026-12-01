@@ -42,7 +42,7 @@ System overview across sections. Each section's `docs/sections/<section>/archite
 - **Local first.** The app shows the device copy first and fetches in the background. The server sends a plan hash in a response header and in the change push; `local_hash ≠ server_hash` with a failed fetch shows "plan may be out of date".
 - **Change signal by push** (Expo Notifications), then a fetch of the plan. Untested: iOS push needs the Apple Developer Program.
 - **Full recompute** of a plan on every update, and full download when the plan version differs. Simpler and always consistent; slower only at a scale the MVP does not reach.
-- **Own accounts** (e-mail + password) with a code sent to a PK e-mail; the role comes from the domain (`@student.pk.edu.pl` → student, `@pk.edu.pl` → staff). Final method: spike SCRUM-41.
+- **Own accounts** (e-mail + password) with a 6-digit code sent to a PK e-mail; the role comes from the domain (`@student.pk.edu.pl` and `@doktorant.pk.edu.pl` → `student`, `@pk.edu.pl` → `lecturer`). Decided in spike SCRUM-41.
 - **Server-side session** (a token the server keeps on a list of valid tokens), so a session can be revoked at once.
 - **Authorization by role and resource ownership** in one server module, default deny.
 - **Notifications through an outbox** written in the same transaction as the change, sent by a worker with retries and backoff; dead device tokens are deleted.

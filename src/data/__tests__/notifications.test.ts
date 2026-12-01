@@ -6,11 +6,13 @@ import {
   filterNotifications,
   formatNotificationTime,
   LECTURER_FILTERS,
+  LECTURER_FOOTER_NOTE,
   markEveryRead,
   markOneRead,
   NOTIFICATION_KINDS,
   STUDENT_FILTERS,
   unreadLabel,
+  waitingProposalsBannerTitle,
 } from '@/data/notifications';
 import type { AppNotification, NotificationKind } from '@/services/notifications-types';
 
@@ -165,5 +167,25 @@ describe('NOTIFICATION_KINDS', () => {
       roomProposal: 'PROPOZYCJA SALI',
       reminder: 'ZA 15 MIN',
     });
+  });
+});
+
+describe('lecturer inbox helpers', () => {
+  test('waitingProposalsBannerTitle hides at zero and uses Polish plural forms', () => {
+    expect(waitingProposalsBannerTitle(0)).toBeNull();
+    expect(waitingProposalsBannerTitle(-1)).toBeNull();
+    expect(waitingProposalsBannerTitle(1)).toBe('1 propozycja sali czeka');
+    expect(waitingProposalsBannerTitle(2)).toBe('2 propozycje sal czekają');
+    expect(waitingProposalsBannerTitle(4)).toBe('4 propozycje sal czekają');
+    expect(waitingProposalsBannerTitle(5)).toBe('5 propozycji sal czeka');
+    expect(waitingProposalsBannerTitle(11)).toBe('11 propozycji sal czeka');
+    expect(waitingProposalsBannerTitle(12)).toBe('12 propozycji sal czeka');
+    expect(waitingProposalsBannerTitle(14)).toBe('14 propozycji sal czeka');
+    expect(waitingProposalsBannerTitle(22)).toBe('22 propozycje sal czekają');
+  });
+
+  test('LECTURER_FOOTER_NOTE explains proposal decisions and push connectivity', () => {
+    expect(LECTURER_FOOTER_NOTE).toContain('Propozycje sal');
+    expect(LECTURER_FOOTER_NOTE).toContain('internetu');
   });
 });

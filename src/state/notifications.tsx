@@ -29,6 +29,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { user } = useSession();
   const userId = user?.id ?? null;
   const role = user?.role ?? null;
+  const userGroups = user?.groups ?? null;
   const [loaded, setLoaded] = useState<LoadedInbox | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -38,7 +39,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     }
     let active = true;
     notificationsService
-      .list({ id: userId, role })
+      .list({ id: userId, role, groups: userGroups })
       .then((result) => {
         if (active) {
           setLoaded(result.ok ? { userId, items: result.items, failed: false } : { userId, items: [], failed: true });
@@ -52,7 +53,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [userId, role, attempt]);
+  }, [userId, role, userGroups, attempt]);
 
   const current = loaded && userId && loaded.userId === userId ? loaded : null;
   const items = useMemo(() => current?.items ?? [], [current]);

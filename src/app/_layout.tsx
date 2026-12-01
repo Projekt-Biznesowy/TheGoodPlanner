@@ -14,6 +14,7 @@ import { useEffect } from 'react';
 import { Colors } from '@/constants/theme';
 import { redirectTargetFor, routeAccessFor } from '@/state/home-route';
 import { NotificationsProvider } from '@/state/notifications';
+import { PlanPersonalizationProvider } from '@/state/plan-personalization';
 import { PreferencesProvider } from '@/state/preferences';
 import { RoomProposalsProvider } from '@/state/room-proposals';
 import { ScheduleProvider } from '@/state/schedule-store';
@@ -67,6 +68,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
         <Stack.Protected guard={access.auth} redirectTo={fallbackHref}>
           <Stack.Screen name="index" />
           <Stack.Screen name="sign-up" />
+          <Stack.Screen name="verify-email" />
         </Stack.Protected>
         <Stack.Protected guard={access.groupChoice} redirectTo={fallbackHref}>
           <Stack.Screen name="group-choice" />
@@ -105,7 +107,9 @@ export default function RootLayout() {
           <PreferencesProvider>
             <NotificationsProvider>
               <RoomProposalsProvider>
-                <RootNavigator fontsReady={fontsReady} />
+                <PlanPersonalizationProvider>
+                  <RootNavigator fontsReady={fontsReady} />
+                </PlanPersonalizationProvider>
               </RoomProposalsProvider>
             </NotificationsProvider>
           </PreferencesProvider>

@@ -28,6 +28,8 @@ export interface NotificationInboxProps {
   /** Optional block above the list, e.g. the lecturer's waiting room proposals. */
   banner?: ReactNode;
   footerNote: string;
+  /** Hide the top h1 "Powiadomienia" title when rendered under a BackHeader. */
+  hideTitle?: boolean;
 }
 
 type Theme = ReturnType<typeof useTheme>;
@@ -58,6 +60,7 @@ export function NotificationInbox({
   onMarkAllRead,
   banner,
   footerNote,
+  hideTitle = false,
 }: NotificationInboxProps) {
   const theme = useTheme();
   const [filter, setFilter] = useState<NotificationFilterId>(filters[0]?.id ?? 'all');
@@ -68,16 +71,24 @@ export function NotificationInbox({
     <View style={styles.wrapper}>
       <View style={styles.header}>
         <View style={styles.titleRow}>
-          <Text accessibilityRole="header" style={[Type.h1, { color: theme.text }]}>
-            Powiadomienia
-          </Text>
+          {hideTitle ? (
+            <Text style={[styles.counter, { color: unread ? theme.primaryInk : theme.textSecondary }]}>
+              {unreadLabel(unread)}
+            </Text>
+          ) : (
+            <Text accessibilityRole="header" style={[Type.h1, { color: theme.text }]}>
+              Powiadomienia
+            </Text>
+          )}
           <Pressable accessibilityRole="button" onPress={onMarkAllRead} style={styles.markAll}>
             <Text style={[styles.markAllText, { color: theme.primaryInk }]}>Przeczytaj wszystkie</Text>
           </Pressable>
         </View>
-        <Text style={[styles.counter, { color: unread ? theme.primaryInk : theme.textSecondary }]}>
-          {unreadLabel(unread)}
-        </Text>
+        {hideTitle ? null : (
+          <Text style={[styles.counter, { color: unread ? theme.primaryInk : theme.textSecondary }]}>
+            {unreadLabel(unread)}
+          </Text>
+        )}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           {filters.map((option) => (
             <FilterChip

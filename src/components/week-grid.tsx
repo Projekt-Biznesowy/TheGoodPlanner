@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { ClassKindColors, ClassKindLabels, type ClassKindAll, font } from '@/constants/theme';
 import type { ChangeKind, ScheduleDay } from '@/data/mock-schedule';
 import { toMinutes } from '@/data/schedule-changes';
+import { dayLanes, type LaneSlot } from '@/data/week-lanes';
 import { useTheme } from '@/hooks/use-theme';
 
 /** Week grid from the prototype screen "Student · Plan (tydzień)" (StudentTydzien). 1 minute = 1 dp. */
@@ -29,6 +30,7 @@ interface WeekGridProps {
 
 export function WeekGrid({ days, todayId }: WeekGridProps) {
   const theme = useTheme();
+  const lanesByDay = Object.fromEntries(days.map((day) => [day.id, dayLanes(day.classes)]));
 
   return (
     <View style={styles.wrapper}>
@@ -60,6 +62,7 @@ export function WeekGrid({ days, todayId }: WeekGridProps) {
         {days.map((day) => (
           <View key={day.id} style={[styles.column, { backgroundColor: theme.weekColumn }]}>
             {day.classes.map((item) => {
+              const slot: LaneSlot = lanesByDay[day.id]?.[item.id] ?? { lane: 0, lanes: 1 };
               const kind = ClassKindColors[item.kind];
               const fg = theme[kind.text];
               const start = toMinutes(item.startTime);
@@ -76,6 +79,7 @@ export function WeekGrid({ days, todayId }: WeekGridProps) {
                   key={item.id}
                   style={[
                     styles.tile,
+                    slot.lanes > 1 && laneStyle(slot),
                     border,
                     { top: start - DAY_START + 1, height: end - start - 2, backgroundColor: theme[kind.bg] },
                   ]}>
@@ -120,6 +124,12 @@ export function WeekGrid({ days, todayId }: WeekGridProps) {
       </View>
     </View>
   );
+}
+
+/** Narrow tile for classes that overlap, placed in its lane (see `dayLanes`). */
+function laneStyle(slot: LaneSlot) {
+  const width = 100 / slot.lanes;
+  return { left: `${slot.lane * width}%` as const, width: `${width}%` as const, right: undefined };
 }
 
 const styles = StyleSheet.create({

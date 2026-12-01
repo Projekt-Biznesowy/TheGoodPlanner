@@ -1,6 +1,15 @@
 import { describe, expect, test } from '@jest/globals';
 
-import { describeChange, DATE_OPTIONS, pushNote, toNotice } from '@/data/change-form';
+import {
+  CHANGE_FORM_COPY,
+  DATE_OPTIONS,
+  describeChange,
+  pushNote,
+  resolveChangeFormState,
+  sendErrorMessage,
+  toNotice,
+  toSubmitInput,
+} from '@/data/change-form';
 import { LECTURER_CLASSES } from '@/data/mock-lecturer';
 
 const gl1 = LECTURER_CLASSES[0];
@@ -68,5 +77,202 @@ describe('toNotice', () => {
 
   test('returns null for a group the demo student is not in', () => {
     expect(toNotice(gl7, { kind: 'room', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15' })).toBeNull();
+  });
+});
+
+describe('CHANGE_FORM_COPY and sendErrorMessage', () => {
+  test('exposes required Polish offline and error banner copy', () => {
+    expect(CHANGE_FORM_COPY.offlineTitle).toBe('Jesteś offline');
+    expect(CHANGE_FORM_COPY.offlineMessage).toBe(
+      'Bez internetu zmiana nie trafi do planu studentów. Formularz zostanie zachowany, wyślesz go po połączeniu.',
+    );
+    expect(CHANGE_FORM_COPY.offlineButtonLabel).toBe('Wyślesz po połączeniu z internetem');
+    expect(CHANGE_FORM_COPY.errorTitle).toBe('Nie udało się zapisać zmiany');
+    expect(CHANGE_FORM_COPY.errorDescription).toBe(
+      'Serwer nie odpowiedział. Plan studentów się nie zmienił i nikt nie dostał powiadomienia. Dane w formularzu zostały, spróbuj ponownie.',
+    );
+    expect(CHANGE_FORM_COPY.retryLabel).toBe('Spróbuj ponownie');
+  });
+
+  test('maps submit error codes and missing errors to Polish descriptions', () => {
+    expect(sendErrorMessage('unavailable')).toBe(CHANGE_FORM_COPY.errorDescription);
+    expect(sendErrorMessage('not-allowed')).toBe(CHANGE_FORM_COPY.errorNotAllowedDescription);
+    expect(sendErrorMessage('invalid-input')).toBe(CHANGE_FORM_COPY.errorInvalidInputDescription);
+    expect(sendErrorMessage(null)).toBe(CHANGE_FORM_COPY.errorDescription);
+    expect(sendErrorMessage(undefined)).toBe(CHANGE_FORM_COPY.errorDescription);
+  });
+});
+
+describe('toSubmitInput', () => {
+  test('includes trimmed room and comment for room change and omits dayId and startTime', () => {
+    expect(
+      toSubmitInput(
+        gl1,
+        { kind: 'room', scope: 'occurrence', room: '  3.12  ', date: thursday, time: '12:15' },
+        '  W 2.14 nie działa rzutnik.  ',
+      ),
+    ).toEqual({
+      classId: 'lect-gl1-l3',
+      kind: 'room',
+      scope: 'occurrence',
+      room: '3.12',
+      comment: 'W 2.14 nie działa rzutnik.',
+    });
+  });
+
+  test('includes dayId and startTime for time change and omits room and blank comment', () => {
+    expect(
+      toSubmitInput(
+        gl1,
+        { kind: 'time', scope: 'series', room: '3.12', date: thursday, time: '12:15' },
+        '   ',
+      ),
+    ).toEqual({
+      classId: 'lect-gl1-l3',
+      kind: 'time',
+      scope: 'series',
+      dayId: 'thu-12',
+      startTime: '12:15',
+    });
+  });
+
+  test('omits room, dayId, and startTime for cancellation', () => {
+    expect(
+      toSubmitInput(gl1, { kind: 'cancellation', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15' }),
+    ).toEqual({
+      classId: 'lect-gl1-l3',
+      kind: 'cancellation',
+      scope: 'occurrence',
+    });
+  });
+
+  test('includes room, dayId, startTime, and comment for extra class even when studentClassId is null', () => {
+    expect(
+      toSubmitInput(
+        gl7,
+        { kind: 'extra', scope: 'occurrence', room: ' 1.05 ', date: thursday, time: '14:00' },
+        'Konsultacje przed kolokwium.',
+      ),
+    ).toEqual({
+      classId: 'lect-gl7',
+      kind: 'extra',
+      scope: 'occurrence',
+      room: '1.05',
+      dayId: 'thu-12',
+      startTime: '14:00',
+      comment: 'Konsultacje przed kolokwium.',
+    });
+  });
+
+  test('produces identical payloads across repeated retry calls without mutating inputs', () => {
+    const form = { kind: 'room' as const, scope: 'occurrence' as const, room: '3.12', date: thursday, time: '12:15' };
+    const first = toSubmitInput(gl1, form, 'Przeniesione do nowej sali.');
+    const second = toSubmitInput(gl1, form, 'Przeniesione do nowej sali.');
+
+    expect(second).toEqual(first);
+  });
+});
+
+describe('resolveChangeFormState', () => {
+  test('returns idle online state with standard vs cancellation button labels and variants', () => {
+    for (const kind of ['room', 'time', 'extra'] as const) {
+      expect(resolveChangeFormState({ kind, isOffline: false, saving: false })).toEqual({
+        banner: 'none',
+        buttonLabel: 'Zapisz zmianę w planie',
+        buttonVariant: 'primary',
+        buttonDisabled: false,
+        buttonLoading: false,
+        canSubmit: true,
+        errorRetrying: false,
+      });
+    }
+
+    expect(resolveChangeFormState({ kind: 'cancellation', isOffline: false, saving: false })).toEqual({
+      banner: 'none',
+      buttonLabel: 'Odwołaj zajęcia',
+      buttonVariant: 'danger',
+      buttonDisabled: false,
+      buttonLoading: false,
+      canSubmit: true,
+      errorRetrying: false,
+    });
+  });
+
+  test('returns active loading state without disabling button when saving online', () => {
+    expect(resolveChangeFormState({ kind: 'room', isOffline: false, saving: true })).toEqual({
+      banner: 'none',
+      buttonLabel: 'Zapisywanie…',
+      buttonVariant: 'primary',
+      buttonDisabled: false,
+      buttonLoading: true,
+      canSubmit: false,
+      errorRetrying: false,
+    });
+  });
+
+  test('shows error banner while allowing retry when online and idle after failure', () => {
+    expect(
+      resolveChangeFormState({ kind: 'cancellation', isOffline: false, saving: false, submitError: 'unavailable' }),
+    ).toEqual({
+      banner: 'error',
+      buttonLabel: 'Odwołaj zajęcia',
+      buttonVariant: 'danger',
+      buttonDisabled: false,
+      buttonLoading: false,
+      canSubmit: true,
+      errorRetrying: false,
+    });
+  });
+
+  test('keeps error banner mounted with errorRetrying true while retrying after failure', () => {
+    expect(
+      resolveChangeFormState({ kind: 'room', isOffline: false, saving: true, submitError: 'unavailable' }),
+    ).toEqual({
+      banner: 'error',
+      buttonLabel: 'Zapisywanie…',
+      buttonVariant: 'primary',
+      buttonDisabled: false,
+      buttonLoading: true,
+      canSubmit: false,
+      errorRetrying: true,
+    });
+  });
+
+  test('disables submission and shows offline banner and button label when offline', () => {
+    expect(resolveChangeFormState({ kind: 'room', isOffline: true, saving: false })).toEqual({
+      banner: 'offline',
+      buttonLabel: 'Wyślesz po połączeniu z internetem',
+      buttonVariant: 'primary',
+      buttonDisabled: true,
+      buttonLoading: false,
+      canSubmit: false,
+      errorRetrying: false,
+    });
+  });
+
+  test('gives offline precedence over send error and saving flags', () => {
+    expect(
+      resolveChangeFormState({ kind: 'cancellation', isOffline: true, saving: false, submitError: 'unavailable' }),
+    ).toEqual({
+      banner: 'offline',
+      buttonLabel: 'Wyślesz po połączeniu z internetem',
+      buttonVariant: 'danger',
+      buttonDisabled: true,
+      buttonLoading: false,
+      canSubmit: false,
+      errorRetrying: false,
+    });
+
+    expect(
+      resolveChangeFormState({ kind: 'room', isOffline: true, saving: true, submitError: 'not-allowed' }),
+    ).toEqual({
+      banner: 'offline',
+      buttonLabel: 'Wyślesz po połączeniu z internetem',
+      buttonVariant: 'primary',
+      buttonDisabled: true,
+      buttonLoading: false,
+      canSubmit: false,
+      errorRetrying: false,
+    });
   });
 });

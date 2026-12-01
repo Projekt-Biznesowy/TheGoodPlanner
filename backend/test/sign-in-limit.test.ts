@@ -33,7 +33,7 @@ async function setup(t: Ctx, sessionStore = createMemorySessionStore()) {
     app.inject({ method: 'POST', url: '/auth/sign-in', remoteAddress: ip, payload: { email, password } });
   const register = async (email: string, verified = true) => {
     await app.inject({ method: 'POST', url: '/auth/sign-up', payload: { email, password: PASSWORD } });
-    if (verified) await pool.query('UPDATE app_user SET verified_at = now() WHERE email = $1', [email]);
+    if (verified) await pool.query('UPDATE app_user SET email_verified_at = now() WHERE email = $1', [email]);
   };
   return { signIn, register, advance: (ms: number) => (time += ms), verifies: () => verifies, app };
 }

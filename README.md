@@ -1,10 +1,14 @@
 # TheGoodPlanner
 
-Mobile-first class schedule application for Politechnika Krakowska (PK), built with [Expo](https://expo.dev) (SDK 58), React Native, and Expo Router.
+Mobile-first class schedule application for Politechnika Krakowska (PK), built with [Expo](https://expo.dev) (SDK 58), React Native, and Expo Router, paired with a Node.js 24 + Fastify v5 + PostgreSQL 17 backend.
 
-For detailed MVP scope and team assignments, see [ROADMAP.md](./ROADMAP.md). For Polish setup instructions, see [SETUP.md](./SETUP.md), and for technical/AI agent conventions, see [AGENTS.md](./AGENTS.md).
+The MVP supports four roles (`student`, `starosta`, `lecturer`, `admin`) around an offline-first schedule flow: admins import a PK XLSX timetable, students pick their groups once, lecturers submit class change notices, and affected users receive updates. Today the Expo app runs on mock services while the backend accounts and session layer are being built (`backend/`); the shared API contract and client integration are next.
+
+For detailed MVP scope and team assignments, see [ROADMAP.md](./ROADMAP.md). For Polish setup instructions, see [SETUP.md](./SETUP.md), for backend setup and endpoints, see [backend/README.md](./backend/README.md), and for technical/AI agent conventions, see [AGENTS.md](./AGENTS.md).
 
 ## Quick Start
+
+### Frontend (Expo app)
 
 ```bash
 npm install
@@ -16,23 +20,69 @@ From the Metro terminal:
 - **Web browser:** press `w` in the Metro terminal or run `npx expo start --web`.
 - **Android emulator:** press `a` or run `npx expo start --android`.
 
-### Useful Commands
+### Backend (Fastify + PostgreSQL 17)
+
+```bash
+cp backend/.env.example backend/.env   # PowerShell: Copy-Item backend\.env.example backend\.env
+npm --prefix backend install
+docker compose -f backend/docker-compose.yml up -d --wait
+npm --prefix backend run db:migrate
+npm --prefix backend run dev
+```
+
+Verify with `curl http://localhost:3000/health`. Full backend env vars, seed scripts, and endpoint documentation live in [backend/README.md](./backend/README.md).
+
+## Repository Structure
+
+Frontend (`src/`) and backend (`backend/`) are independent npm packages and never import from each other.
+
+```text
+src/
+  app/          Expo Router routes only, grouped by role (student/, lecturer/, starosta/, admin/)
+                plus sign-up.tsx and group-choice.tsx
+  components/   Shared shell components (AppTabs, WeekGrid, ExportSheet, Icon, etc.)
+    ui/         Figma-aligned UI primitives (Button, TextField, ClassCard, TypeBadge, StatusBadge, ...)
+  constants/    theme.ts: light/dark Colors, Inter typography (font(), Type), Spacing, Radius, badges
+  data/         Pure domain logic, validation rules, and mock fixtures
+  hooks/        Shared React hooks (theme, color scheme, request state, network status)
+  services/     API client layer: *-types.ts contracts, entry points, mock implementations, device storage
+  state/        React context providers & pure state logic (session.tsx, home-route.ts, schedule-store.tsx,
+                theme-preference.tsx, preferences.tsx, notifications.tsx, room-proposals.tsx)
+backend/
+  src/          Fastify v5 app, config/env, pg pool, accounts/, auth/ route guard, session/ store
+  migrations/   Numbered .sql migrations applied by node-pg-migrate
+  scripts/      db:migrate, db:reset, db:seed, and seed:admin runners
+  test/         node:test unit and PostgreSQL integration tests
+  docker-compose.yml  Local PostgreSQL 17 service (127.0.0.1:54330)
+docs/
+  architecture.md     System overview across sections
+  database/           MVP database model and ERD (SCRUM-47)
+  sections/           Per-section AGENTS.md, architecture.md, and *_todo.md plans
+.github/
+  workflows/ci.yml    GitHub Actions CI for app and backend
+assets/               Fonts, icons, and images
+spikes/               Isolated technical spikes (e.g. SCRUM-41-auth)
+```
+
+## Useful Commands
+
+### Frontend
 
 ```bash
 npx expo install <package>  # Always use instead of npm install for SDK-compatible packages
-npx tsc --noEmit            # TypeScript check
 npx expo lint               # ESLint check
+npx tsc --noEmit            # TypeScript check
 npm test                    # Run Jest unit tests
 npx expo-doctor             # Diagnose Expo config and dependency versions
 ```
 
-## Shared Architecture & UI System
+### Backend
 
-- **`src/constants/theme.ts`** — Single source of truth for light & dark `Colors` (PK navy `#003571`, semantic statuses, and `WYK`/`ĆW`/`LAB`/`PROJ`/`LEK` badges), `Inter` font helpers (`font()`, `Type`), `Spacing`, `Radius`, and `MaxContentWidth`.
-- **`src/components/ui/`** — Shared UI primitives aligned with Figma `Elementy UI`:
-  - `Button`, `TextField`, `SelectField`, `SegmentedControl`
-  - `ClassCard`, `TypeBadge`, `StatusBadge` (`changeKindToTone`)
-  - `ScreenHeader`, `BackHeader`, `AppearanceSection`, `SignOutRow`
-- **`src/components/`** — Shared shell & feature components (`PrototypeTabBar`, `AppTabs`, `Icon`, `WeekGrid`, `ExportSheet`, `PocPlaceholderScreen`).
-- **`src/app/`** — Expo Router file-based navigation grouped by role (`student/`, `lecturer/`, `starosta/`, `admin/`).
-- **`src/state/` & `src/data/`** — Appearance preference (`ThemePreferenceProvider`), temporary PoC state (`DemoRoleProvider`, `ScheduleProvider`), and mock schedule/change logic prior to SCRUM-44 and backend integration.
+```bash
+npm --prefix backend run lint        # ESLint check
+npm --prefix backend run typecheck   # TypeScript check
+npm --prefix backend test            # Unit & PostgreSQL integration tests (requires TEST_DATABASE_URL)
+npm --prefix backend run db:migrate  # Apply pending .sql migrations
+npm --prefix backend run db:reset    # Drop/recreate public schema and reapply migrations (non-prod only)
+npm --prefix backend run db:seed     # Seed dev demo accounts (needs SEED_DEMO_PASSWORD, non-prod only)
+```
