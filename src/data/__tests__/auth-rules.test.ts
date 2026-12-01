@@ -5,6 +5,7 @@ import {
   CODE_TTL_SECONDS,
   EMAIL_DOMAIN_ROLES,
   MAX_CODE_ATTEMPTS,
+  MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
   normalizeEmail,
   normalizeVerificationCode,
@@ -88,11 +89,6 @@ describe('validateSignUp', () => {
     expect(validateSignUp({ ...validSignUp, email: 'Anna.Nowak@PK.edu.pl ' })).toEqual({});
   });
 
-  test('ignores any legacy role parameter and checks only the PK domain table', () => {
-    expect(validateSignUp({ ...validSignUp, role: 'lecturer', email: 'jan@student.pk.edu.pl' })).toEqual({});
-    expect(validateSignUp({ ...validSignUp, role: 'student', email: 'jan@pk.edu.pl' })).toEqual({});
-  });
-
   test('rejects non-PK and look-alike domains with the unsupported domain error', () => {
     expect(validateSignUp({ ...validSignUp, email: 'jan@gmail.com' })).toEqual({
       email: AUTH_ERRORS.unsupportedDomain,
@@ -106,12 +102,16 @@ describe('validateSignUp', () => {
     expect(validateSignUp({ ...validSignUp, email: 'kasia' }).email).toBe('Wpisz poprawny adres e-mail');
   });
 
-  test('the password needs at least 10 characters', () => {
+  test('the password needs 10 to 256 characters', () => {
     expect(MIN_PASSWORD_LENGTH).toBe(10);
+    expect(MAX_PASSWORD_LENGTH).toBe(256);
     expect(validateSignUp({ ...validSignUp, password: '123456789' })).toEqual({
       password: 'Hasło musi mieć co najmniej 10 znaków',
     });
     expect(validateSignUp({ ...validSignUp, password: '1234567890' })).toEqual({});
+    expect(validateSignUp({ ...validSignUp, password: 'a'.repeat(257) })).toEqual({
+      password: 'Hasło może mieć co najwyżej 256 znaków',
+    });
   });
 
   test('a name made of spaces is missing', () => {
@@ -153,10 +153,11 @@ describe('verification code rules', () => {
 });
 
 describe('validateNewPassword and validatePasswordResetConfirm', () => {
-  test('validateNewPassword requires a non-empty password of at least 10 characters', () => {
+  test('validateNewPassword requires a non-empty password of 10 to 256 characters', () => {
     expect(validateNewPassword('')).toBe('Podaj nowe hasło');
     expect(validateNewPassword('short123')).toBe('Hasło musi mieć co najmniej 10 znaków');
     expect(validateNewPassword('bezpieczne10')).toBeUndefined();
+    expect(validateNewPassword('a'.repeat(257))).toBe('Hasło może mieć co najwyżej 256 znaków');
   });
 
   test('validatePasswordResetConfirm validates both code and newPassword', () => {

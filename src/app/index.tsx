@@ -127,6 +127,30 @@ export default function LoginScreen() {
     setView('login');
   };
 
+  const openResetConfirmView = (
+    targetEmail: string,
+    resendAfterSeconds: number,
+    options: { ttlSeconds?: number; preserveExistingCodeState?: boolean } = {},
+  ) => {
+    const isSameTarget = sentTo === targetEmail && options.preserveExistingCodeState;
+    setSentTo(targetEmail);
+    if (options.ttlSeconds !== undefined) {
+      setResetTtlMinutes(ttlMinutesFromSeconds(options.ttlSeconds));
+    } else if (!isSameTarget) {
+      setResetTtlMinutes(ttlMinutesFromSeconds(CODE_TTL_SECONDS));
+    }
+    if (!isSameTarget) {
+      setResetCode('');
+      setNewPassword('');
+      setResetCodeBlocked(false);
+    }
+    setConfirmSubmitted(false);
+    setConfirmServerCodeError(null);
+    setResetResentNotice(false);
+    resetCountdown.start(resendAfterSeconds);
+    setView('reset-confirm');
+  };
+
   const sendReset = () => {
     setResetSubmitted(true);
     setResetRequestError(null);
@@ -136,20 +160,13 @@ export default function LoginScreen() {
     resetRequest.run(async () => {
       const result = await authService.requestPasswordReset(resetEmail);
       if (result.ok) {
-        setSentTo(result.email);
-        setResetTtlMinutes(ttlMinutesFromSeconds(result.expiresInSeconds));
-        setResetCode('');
-        setNewPassword('');
-        setConfirmSubmitted(false);
-        setConfirmServerCodeError(null);
-        setResetCodeBlocked(false);
-        setResetResentNotice(false);
-        resetCountdown.start(result.resendAfterSeconds);
-        setView('reset-confirm');
+        openResetConfirmView(result.email, result.resendAfterSeconds, { ttlSeconds: result.expiresInSeconds });
         return;
       }
       if (result.error === 'resend-cooldown') {
-        setResetRequestError(resendCooldownMessage(result.retryAfterSeconds));
+        openResetConfirmView(normalizeEmail(resetEmail), result.retryAfterSeconds, {
+          preserveExistingCodeState: true,
+        });
         return;
       }
       setResetRequestError(AUTH_ERRORS.invalidInput);

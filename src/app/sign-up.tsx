@@ -74,7 +74,6 @@ export default function SignUpScreen() {
           pathname: '/verify-email',
           params: {
             email: result.email,
-            role: result.role,
             expiresInSeconds: String(result.expiresInSeconds),
             resendAfterSeconds: String(result.resendAfterSeconds),
           },

@@ -14,6 +14,7 @@ export const EMAIL_DOMAIN_ROLES: Record<string, SignUpRole> = {
 };
 
 export const MIN_PASSWORD_LENGTH = 10;
+export const MAX_PASSWORD_LENGTH = 256;
 export const VERIFICATION_CODE_LENGTH = 6;
 export const MAX_CODE_ATTEMPTS = 5;
 export const CODE_TTL_SECONDS = 900;
@@ -67,16 +68,12 @@ export function validateLogin({ email, password }: { email: string; password: st
   return errors;
 }
 
-/**
- * Validates sign-up input. The role is derived from the PK e-mail domain;
- * the optional `role` parameter is ignored and kept temporarily until SCRUM-54.2/SCRUM-54.4 remove it.
- */
+/** Validates sign-up input. The role is derived from the PK e-mail domain. */
 export function validateSignUp({
   name,
   email,
   password,
 }: {
-  role?: SignUpRole;
   name: string;
   email: string;
   password: string;
@@ -93,6 +90,8 @@ export function validateSignUp({
   }
   if (password.length < MIN_PASSWORD_LENGTH) {
     errors.password = `Hasło musi mieć co najmniej ${MIN_PASSWORD_LENGTH} znaków`;
+  } else if (password.length > MAX_PASSWORD_LENGTH) {
+    errors.password = `Hasło może mieć co najwyżej ${MAX_PASSWORD_LENGTH} znaków`;
   }
   return errors;
 }
@@ -123,6 +122,9 @@ export function validateNewPassword(password: string): string | undefined {
   }
   if (password.length < MIN_PASSWORD_LENGTH) {
     return `Hasło musi mieć co najmniej ${MIN_PASSWORD_LENGTH} znaków`;
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    return `Hasło może mieć co najwyżej ${MAX_PASSWORD_LENGTH} znaków`;
   }
   return undefined;
 }

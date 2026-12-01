@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
 
-import { CODE_TTL_SECONDS, RESEND_COOLDOWN_SECONDS } from '@/data/auth-rules';
+import { CODE_TTL_SECONDS, MAX_PASSWORD_LENGTH, RESEND_COOLDOWN_SECONDS } from '@/data/auth-rules';
 import { INITIAL_CHOICE } from '@/data/groups';
 import { MOCK_ACCOUNTS } from '@/data/mock-accounts';
 import { isDemoSignInAvailable, isMockAuth } from '@/services/auth';
@@ -148,7 +148,7 @@ describe('signUp', () => {
     });
   });
 
-  test('invalid name, malformed email, or short password returns invalid-input', async () => {
+  test('invalid name, malformed email, or out-of-range password returns invalid-input', async () => {
     const service = fresh();
     expect(await service.signUp({ ...newStudent, name: '   ' })).toEqual({ ok: false, error: 'invalid-input' });
     expect(await service.signUp({ ...newStudent, email: 'not-an-email' })).toEqual({
@@ -156,6 +156,10 @@ describe('signUp', () => {
       error: 'invalid-input',
     });
     expect(await service.signUp({ ...newStudent, password: 'short' })).toEqual({ ok: false, error: 'invalid-input' });
+    expect(await service.signUp({ ...newStudent, password: 'a'.repeat(MAX_PASSWORD_LENGTH + 1) })).toEqual({
+      ok: false,
+      error: 'invalid-input',
+    });
   });
 
   test('an existing e-mail is refused and the account is not overwritten', async () => {
@@ -364,6 +368,22 @@ describe('requestPasswordReset and confirmPasswordReset', () => {
     const { service, advanceSeconds } = createControlledMock();
     expect(await service.requestPasswordReset('bad')).toEqual({ ok: false, error: 'invalid-input' });
     expect((await service.requestPasswordReset('nieznany@student.pk.edu.pl')).ok).toBe(true);
+    expect(await service.requestPasswordReset('nieznany@student.pk.edu.pl')).toEqual({
+      ok: false,
+      error: 'resend-cooldown',
+      retryAfterSeconds: RESEND_COOLDOWN_SECONDS,
+    });
+    expect(await service.resendCode({ email: 'nieznany2@student.pk.edu.pl', purpose: 'email-verify' })).toEqual({
+      ok: true,
+      email: 'nieznany2@student.pk.edu.pl',
+      expiresInSeconds: CODE_TTL_SECONDS,
+      resendAfterSeconds: RESEND_COOLDOWN_SECONDS,
+    });
+    expect(await service.resendCode({ email: 'nieznany2@student.pk.edu.pl', purpose: 'email-verify' })).toEqual({
+      ok: false,
+      error: 'resend-cooldown',
+      retryAfterSeconds: RESEND_COOLDOWN_SECONDS,
+    });
 
     await service.requestPasswordReset(student.email);
     expect(await service.requestPasswordReset(student.email)).toEqual({
@@ -421,6 +441,37 @@ describe('getCurrentUser, saveGroupChoice, and signOut', () => {
 
     await service.signOut(signedIn.session.token);
     expect(await service.getCurrentUser(signedIn.session.token)).toEqual({ ok: false, error: 'unauthorized' });
+  });
+
+  test('seeded verified account tokens survive a mock reload while signOut and password reset still revoke them', async () => {
+    const firstRuntime = fresh();
+    const signedIn = await firstRuntime.signIn(student.email, student.password);
+    if (!signedIn.ok) throw new Error('sign-in failed');
+    const demoSession = await firstRuntime.signInDemo!('student');
+
+    const reloadedRuntime = fresh();
+    expect(await reloadedRuntime.getCurrentUser(signedIn.session.token)).toEqual({
+      ok: true,
+      user: signedIn.session.user,
+    });
+    expect(await reloadedRuntime.getCurrentUser(demoSession.token)).toEqual({
+      ok: true,
+      user: demoSession.user,
+    });
+
+    await reloadedRuntime.signOut(demoSession.token);
+    expect(await reloadedRuntime.getCurrentUser(demoSession.token)).toEqual({ ok: false, error: 'unauthorized' });
+
+    await reloadedRuntime.requestPasswordReset(student.email);
+    await reloadedRuntime.confirmPasswordReset({
+      email: student.email,
+      code: MOCK_VERIFICATION_CODE,
+      newPassword: 'nowe-haslo-10',
+    });
+    expect(await reloadedRuntime.getCurrentUser(signedIn.session.token)).toEqual({
+      ok: false,
+      error: 'unauthorized',
+    });
   });
 
   test('an unknown user id is an error on saveGroupChoice', async () => {

@@ -19,7 +19,7 @@ Rules for the accounts section. The root `AGENTS.md` applies in full. Design det
 
 ## Owned paths
 
-Frontend: `src/services/auth*.ts`, `src/services/session-storage*.ts`, `src/state/session.tsx`, `src/state/home-route.ts`, `src/data/auth-*.ts`, `src/data/mock-accounts.ts`, the routes `src/app/index.tsx`, `src/app/sign-up.tsx`, `src/app/group-choice.tsx`, and the starosta assignment part of `src/app/admin/`.
+Frontend: `src/services/auth*.ts`, `src/services/session-storage*.ts`, `src/state/session.tsx`, `src/state/session-lifecycle.ts`, `src/state/home-route.ts`, `src/data/auth-*.ts`, `src/data/mock-accounts.ts`, the routes `src/app/index.tsx`, `src/app/sign-up.tsx`, `src/app/verify-email.tsx`, `src/app/group-choice.tsx`, and the starosta assignment part of `src/app/admin/`.
 Backend: the accounts module, once the backend directory exists.
 
 ## Session workflow
@@ -39,7 +39,7 @@ Backend: the accounts module, once the backend directory exists.
 
 - The error for wrong credentials never reveals whether the e-mail exists.
 - Passwords are never logged, returned or stored in plain text; tokens only in `expo-secure-store` (web: `localStorage` fallback, already in `session-storage.web.ts`).
-- E-mail domains per role are defined in one place (`EMAIL_DOMAINS` in `src/data/auth-rules.ts`) until the spike settles them; the backend repeats the check, because client validation is only UX.
+- E-mail domains per role are defined in one place (`EMAIL_DOMAIN_ROLES` in `src/data/auth-rules.ts`); the backend repeats the check, because client validation is only UX.
 - A route guard in the app is not a permission check. Every rule in the permission matrix is enforced by the server.
 - Demo accounts and the `signInDemo` path exist only in the mock and are never shipped as backend seed data.
 

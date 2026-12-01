@@ -73,6 +73,17 @@ export default function VerifyEmailScreen() {
     }
   };
 
+  const editEmail = (value: string) => {
+    const changed = normalizeEmail(value) !== normalizeEmail(emailInput);
+    setEmailInput(value);
+    if (changed) {
+      setCodeBlocked(false);
+      setServerCodeError(null);
+      setResentNotice(false);
+      countdown.reset();
+    }
+  };
+
   const editCode = (value: string) => {
     setCode(value);
     setServerCodeError(null);
@@ -148,7 +159,7 @@ export default function VerifyEmailScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
       <View style={styles.shellWidth}>
-        <StepHeader step="Krok 1 z 2" backLabel="Wróć" onBack={back} />
+        <StepHeader step="Weryfikacja konta" backLabel="Wróć" onBack={back} />
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.main} keyboardShouldPersistTaps="handled">
@@ -165,7 +176,7 @@ export default function VerifyEmailScreen() {
           <TextField
             label="E-mail uczelniany"
             value={emailInput}
-            onChangeText={setEmailInput}
+            onChangeText={editEmail}
             placeholder="imie.nazwisko@student.pk.edu.pl"
             keyboardType="email-address"
             autoCapitalize="none"

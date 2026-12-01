@@ -1,6 +1,7 @@
 import {
   CODE_TTL_SECONDS,
   MAX_CODE_ATTEMPTS,
+  MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
   normalizeEmail,
   normalizeVerificationCode,
@@ -41,13 +42,31 @@ interface StoredMockAccount extends MockAccount {
 interface VerificationRecord {
   code: string;
   expiresAtMs: number;
-  resendAvailableAtMs: number;
   attempts: number;
 }
 
 interface ActiveTokenRecord {
   userId: string;
   fallbackGroups: GroupChoice | null;
+}
+
+function parseSeededToken(token: string): { isDemo: boolean; userId: string } | null {
+  if (!token.startsWith('mock-token-')) {
+    return null;
+  }
+  const withoutPrefix = token.slice('mock-token-'.length);
+  const isDemo = withoutPrefix.startsWith('demo-');
+  const body = isDemo ? withoutPrefix.slice('demo-'.length) : withoutPrefix;
+  const lastDash = body.lastIndexOf('-');
+  if (lastDash <= 0) {
+    return null;
+  }
+  const userId = body.slice(0, lastDash);
+  const seq = body.slice(lastDash + 1);
+  if (!/^\d+$/.test(seq)) {
+    return null;
+  }
+  return { isDemo, userId };
 }
 
 function copyGroups(groups: GroupChoice | null): GroupChoice | null {
@@ -82,8 +101,12 @@ export function createAuthMock({
     groups: copyGroups(account.groups),
     verified: account.verified ?? true,
   }));
+  const seededVerifiedIds = new Set(store.filter((account) => account.verified).map((account) => account.id));
   const activeTokens = new Map<string, ActiveTokenRecord>();
+  const revokedTokens = new Set<string>();
+  const revokedSeedUsers = new Set<string>();
   const codes = new Map<string, VerificationRecord>();
+  const resendCooldowns = new Map<string, number>();
 
   let nextId = store.length + 1;
   let tokenSeq = 0;
@@ -92,18 +115,24 @@ export function createAuthMock({
   const wait = () => (delayMs > 0 ? new Promise<void>((resolve) => setTimeout(resolve, delayMs)) : Promise.resolve());
   const findByEmail = (email: string) => store.find((account) => account.email === normalizeEmail(email));
 
-  const issueToken = (userId: string, fallbackGroups: GroupChoice | null = null) => {
-    const token = `mock-token-${userId}-${++tokenSeq}`;
+  const issueToken = (userId: string, fallbackGroups: GroupChoice | null = null, isDemo = false) => {
+    const token = isDemo ? `mock-token-demo-${userId}-${++tokenSeq}` : `mock-token-${userId}-${++tokenSeq}`;
     activeTokens.set(token, { userId, fallbackGroups: copyGroups(fallbackGroups) });
     return token;
   };
 
   const revokeAllTokensFor = (userId: string) => {
+    revokedSeedUsers.add(userId);
     for (const [token, session] of activeTokens.entries()) {
       if (session.userId === userId) {
         activeTokens.delete(token);
+        revokedTokens.add(token);
       }
     }
+  };
+
+  const recordResendCooldown = (email: string, purpose: VerificationPurpose) => {
+    resendCooldowns.set(codeKey(email, purpose), now() + RESEND_COOLDOWN_SECONDS * 1000);
   };
 
   const issueCode = (email: string, purpose: VerificationPurpose) => {
@@ -111,17 +140,16 @@ export function createAuthMock({
     const record: VerificationRecord = {
       code: codeGenerator({ email, purpose, sequence: ++codeSeq }),
       expiresAtMs: currentTime + CODE_TTL_SECONDS * 1000,
-      resendAvailableAtMs: currentTime + RESEND_COOLDOWN_SECONDS * 1000,
       attempts: 0,
     };
     codes.set(codeKey(email, purpose), record);
   };
 
   const checkResendCooldown = (email: string, purpose: VerificationPurpose): CodeDispatchResult | null => {
-    const existing = codes.get(codeKey(email, purpose));
+    const availableAtMs = resendCooldowns.get(codeKey(email, purpose));
     const currentTime = now();
-    if (existing && currentTime < existing.resendAvailableAtMs) {
-      const retryAfterSeconds = Math.max(1, Math.ceil((existing.resendAvailableAtMs - currentTime) / 1000));
+    if (availableAtMs !== undefined && currentTime < availableAtMs) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((availableAtMs - currentTime) / 1000));
       return { ok: false, error: 'resend-cooldown', retryAfterSeconds };
     }
     return null;
@@ -180,14 +208,19 @@ export function createAuthMock({
       // Demo shortcuts jump straight to the role's home screen even when the student account starts without groups.
       const fallbackGroups =
         (role === 'student' || role === 'starosta') && !account.groups ? { ...INITIAL_CHOICE } : null;
-      return { token: issueToken(account.id, fallbackGroups), user: toUser(account, fallbackGroups) };
+      return { token: issueToken(account.id, fallbackGroups, true), user: toUser(account, fallbackGroups) };
     },
 
     async signUp(input) {
       await wait();
       const email = normalizeEmail(input.email);
       const name = input.name.trim();
-      if (!name || validateResetEmail(email) || input.password.length < MIN_PASSWORD_LENGTH) {
+      if (
+        !name ||
+        validateResetEmail(email) ||
+        input.password.length < MIN_PASSWORD_LENGTH ||
+        input.password.length > MAX_PASSWORD_LENGTH
+      ) {
         return { ok: false, error: 'invalid-input' };
       }
       const role = roleForEmail(email);
@@ -209,6 +242,7 @@ export function createAuthMock({
       };
       store.push(account);
       issueCode(email, 'email-verify');
+      recordResendCooldown(email, 'email-verify');
       return {
         ok: true,
         status: 'pending-verification',
@@ -252,6 +286,7 @@ export function createAuthMock({
       if (account && (purpose === 'password-reset' || !account.verified)) {
         issueCode(normalizedEmail, purpose);
       }
+      recordResendCooldown(normalizedEmail, purpose);
       return {
         ok: true,
         email: normalizedEmail,
@@ -263,20 +298,36 @@ export function createAuthMock({
     async signOut(token) {
       await wait();
       activeTokens.delete(token);
+      revokedTokens.add(token);
     },
 
     async getCurrentUser(token) {
       await wait();
       const session = activeTokens.get(token);
-      if (!session) {
+      if (session) {
+        const account = store.find((candidate) => candidate.id === session.userId);
+        if (!account || !account.verified) {
+          activeTokens.delete(token);
+          return { ok: false, error: 'unauthorized' };
+        }
+        return { ok: true, user: toUser(account, session.fallbackGroups) };
+      }
+      if (revokedTokens.has(token)) {
         return { ok: false, error: 'unauthorized' };
       }
-      const account = store.find((candidate) => candidate.id === session.userId);
+      const parsed = parseSeededToken(token);
+      if (!parsed || !seededVerifiedIds.has(parsed.userId) || revokedSeedUsers.has(parsed.userId)) {
+        return { ok: false, error: 'unauthorized' };
+      }
+      const account = store.find((candidate) => candidate.id === parsed.userId);
       if (!account || !account.verified) {
-        activeTokens.delete(token);
         return { ok: false, error: 'unauthorized' };
       }
-      return { ok: true, user: toUser(account, session.fallbackGroups) };
+      const fallbackGroups =
+        parsed.isDemo && (account.role === 'student' || account.role === 'starosta') && !account.groups
+          ? { ...INITIAL_CHOICE }
+          : null;
+      return { ok: true, user: toUser(account, fallbackGroups) };
     },
 
     async requestPasswordReset(email) {
@@ -292,6 +343,7 @@ export function createAuthMock({
       if (findByEmail(normalizedEmail)) {
         issueCode(normalizedEmail, 'password-reset');
       }
+      recordResendCooldown(normalizedEmail, 'password-reset');
       return {
         ok: true,
         email: normalizedEmail,
