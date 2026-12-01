@@ -1,7 +1,14 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useNetworkStatus } from '@/hooks/use-network-status';
 import { authService, type AuthSession, type AuthUser, isDemoSignInAvailable, type UserRole } from '@/services/auth';
 import { clearSession, loadSession, saveSession } from '@/services/session-storage';
+import {
+  connectivityPhaseFor,
+  createSessionLifecycle,
+  type SessionLifecycle,
+  type SessionSnapshot,
+} from '@/state/session-lifecycle';
 
 interface SessionValue {
   session: AuthSession | null;
@@ -9,7 +16,9 @@ interface SessionValue {
   role: UserRole | null;
   token: string | null;
   isLoading: boolean;
-  /** Saves a session returned by sign-in or sign-up. */
+  demoSignInAvailable: boolean;
+  sessionExpired: boolean;
+  /** Saves a session returned by sign-in or e-mail verification. */
   signInWithSession: (next: AuthSession) => Promise<void>;
   /** "KONTA DEMO" shortcut: opens the role's start screen with a persisted mock session. */
   signInDemo: (role: UserRole) => Promise<void>;
@@ -17,81 +26,101 @@ interface SessionValue {
   updateUser: (user: AuthUser) => Promise<void>;
   /** Clears the stored token and signs the user out. */
   signOut: () => Promise<void>;
+  /** Signs out safely on 401 / unauthorized while keeping the stored plan on the device. */
+  handleUnauthorized: (expectedToken?: string) => Promise<void>;
+  /** Dismisses the one-shot session-expired notice. */
+  clearSessionExpired: () => void;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<AuthSession | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const sessionRef = useRef<AuthSession | null>(null);
+  const network = useNetworkStatus();
+  const [snapshot, setSnapshot] = useState<SessionSnapshot>({
+    session: null,
+    isLoading: true,
+    sessionExpired: false,
+  });
+  const lifecycleRef = useRef<SessionLifecycle | null>(null);
 
   useEffect(() => {
-    let active = true;
-    loadSession().then((stored) => {
-      if (!active) {
-        return;
-      }
-      sessionRef.current = stored;
-      setSession(stored);
-      setIsLoading(false);
+    const demoSignIn = authService.signInDemo;
+    const lifecycle = createSessionLifecycle({
+      loadSession,
+      saveSession,
+      clearSession,
+      getCurrentUser: (token) => authService.getCurrentUser(token),
+      revokeSession: (token) => authService.signOut(token),
+      signInDemo: demoSignIn ? (nextRole) => demoSignIn(nextRole) : undefined,
+      isDemoAvailable: isDemoSignInAvailable,
+      onSnapshot: setSnapshot,
     });
+    lifecycleRef.current = lifecycle;
+    void lifecycle.start();
     return () => {
-      active = false;
+      lifecycle.dispose();
+      lifecycleRef.current = null;
     };
   }, []);
 
+  const connectivityPhase = connectivityPhaseFor(network);
+
+  useEffect(() => {
+    lifecycleRef.current?.setConnectivityPhase(connectivityPhase);
+  }, [connectivityPhase]);
+
   const signInWithSession = useCallback(async (next: AuthSession) => {
-    await saveSession(next);
-    sessionRef.current = next;
-    setSession(next);
+    await lifecycleRef.current?.signInWithSession(next);
   }, []);
 
   const signInDemo = useCallback(async (nextRole: UserRole) => {
-    if (!isDemoSignInAvailable() || !authService.signInDemo) {
-      throw new Error('Demo sign-in is unavailable');
-    }
-    const next = await authService.signInDemo(nextRole);
-    await saveSession(next);
-    sessionRef.current = next;
-    setSession(next);
+    await lifecycleRef.current?.signInDemo(nextRole);
   }, []);
 
   const updateUser = useCallback(async (nextUser: AuthUser) => {
-    const current = sessionRef.current;
-    if (!current) {
-      return;
-    }
-    const next: AuthSession = { token: current.token, user: nextUser };
-    await saveSession(next);
-    sessionRef.current = next;
-    setSession(next);
+    await lifecycleRef.current?.updateUser(nextUser);
   }, []);
 
   const signOut = useCallback(async () => {
-    const currentToken = sessionRef.current?.token;
-    await clearSession();
-    sessionRef.current = null;
-    setSession(null);
-    if (currentToken) {
-      // Best-effort backend revocation; offline sign-out always succeeds locally.
-      void authService.signOut(currentToken).catch(() => {});
-    }
+    await lifecycleRef.current?.signOut();
   }, []);
+
+  const handleUnauthorized = useCallback(async (expectedToken?: string) => {
+    await lifecycleRef.current?.handleUnauthorized(expectedToken);
+  }, []);
+
+  const clearSessionExpired = useCallback(() => {
+    lifecycleRef.current?.clearSessionExpired();
+  }, []);
+
+  const demoSignInAvailable = isDemoSignInAvailable();
 
   const value = useMemo<SessionValue>(
     () => ({
-      session,
-      user: session?.user ?? null,
-      role: session?.user.role ?? null,
-      token: session?.token ?? null,
-      isLoading,
+      session: snapshot.session,
+      user: snapshot.session?.user ?? null,
+      role: snapshot.session?.user.role ?? null,
+      token: snapshot.session?.token ?? null,
+      isLoading: snapshot.isLoading,
+      demoSignInAvailable,
+      sessionExpired: snapshot.sessionExpired,
       signInWithSession,
       signInDemo,
       updateUser,
       signOut,
+      handleUnauthorized,
+      clearSessionExpired,
     }),
-    [session, isLoading, signInWithSession, signInDemo, updateUser, signOut],
+    [
+      snapshot,
+      demoSignInAvailable,
+      signInWithSession,
+      signInDemo,
+      updateUser,
+      signOut,
+      handleUnauthorized,
+      clearSessionExpired,
+    ],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
