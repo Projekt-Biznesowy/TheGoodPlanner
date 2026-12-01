@@ -7,7 +7,7 @@ export interface ChangeNotice {
   /** Id of the class in the student's plan (mock-schedule ids such as `mon-2`). */
   classId: string;
   kind: ChangeKind;
-  /** "Tylko 9.11" or "Cała seria od 9.11"; the mock plan has one week, so both act the same. */
+  /** "Tylko 30.11" or "Cała seria od 30.11"; the mock plan keeps one live week, so both act the same. */
   scope: 'occurrence' | 'series';
   room?: string;
   dayId?: string;

@@ -1,8 +1,10 @@
 import type { LecturerClass } from '@/data/mock-lecturer';
+import type { ScheduleDay } from '@/data/mock-schedule';
 import type { ChangeKind, ChangeNotice } from '@/data/schedule-changes';
+import { weekdayIndex } from '@/data/semester';
 import type { ChangeNoticeSubmitError, SubmitChangeNoticeInput } from '@/services/change-notices-types';
 
-/** Days of the mock week (9–13.11.2026); a moved or extra class can only land in this week. */
+/** A day of the live week; a moved or extra class can only land in this week. */
 export interface DateOption {
   dayId: string;
   /** Shown in the field, e.g. "12.11.2026". */
@@ -12,13 +14,19 @@ export interface DateOption {
   short: string;
 }
 
-export const DATE_OPTIONS: DateOption[] = [
-  { dayId: 'mon-9', label: '9.11.2026', weekday: 'poniedziałek', short: '9.11' },
-  { dayId: 'tue-10', label: '10.11.2026', weekday: 'wtorek', short: '10.11' },
-  { dayId: 'wed-11', label: '11.11.2026', weekday: 'środa', short: '11.11' },
-  { dayId: 'thu-12', label: '12.11.2026', weekday: 'czwartek', short: '12.11' },
-  { dayId: 'fri-13', label: '13.11.2026', weekday: 'piątek', short: '13.11' },
-];
+const WEEKDAYS = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
+
+/** The days of the live week the form offers ("12.11.2026", "czwartek", "12.11"). */
+export function dateOptions(days: ScheduleDay[]): DateOption[] {
+  return days.flatMap((day) => {
+    if (!day.date) {
+      return [];
+    }
+    const [year, month, dayOfMonth] = day.date.split('-').map(Number);
+    const short = `${dayOfMonth}.${month}`;
+    return [{ dayId: day.id, label: `${short}.${year}`, weekday: WEEKDAYS[weekdayIndex(day.date)], short }];
+  });
+}
 
 /** PK class start times that keep a 90-minute class inside the 8:00–16:00 week grid. */
 export const TIME_OPTIONS = ['8:15', '8:30', '10:00', '10:15', '12:00', '12:15', '14:00'];
@@ -30,15 +38,14 @@ export const CHANGE_KINDS: { kind: ChangeKind; label: string }[] = [
   { kind: 'extra', label: 'Zajęcia dodatkowe' },
 ];
 
-/** The class instance the form starts from (ProwadzacyZmiana: "Tylko 9.11"). */
-export const ORIGINAL_DATE = '9.11';
-
 export interface ChangeFormValues {
   kind: ChangeKind;
   scope: 'occurrence' | 'series';
   room: string;
   date: DateOption;
   time: string;
+  /** Short date of the class instance the form starts from (ProwadzacyZmiana: "Tylko 9.11"). */
+  original: string;
 }
 
 /** Summary on the "Plan zaktualizowany" screen, worded as in the prototype. */
@@ -47,11 +54,11 @@ export function describeChange(cls: LecturerClass, form: ChangeFormValues): stri
   const when = `${form.date.weekday} ${form.date.short}, ${form.time}`;
   switch (form.kind) {
     case 'room':
-      return `${cls.summaryName}: sala ${cls.room} → ${form.room} ${series ? 'na całą serię.' : `w poniedziałek ${ORIGINAL_DATE}.`}`;
+      return `${cls.summaryName}: sala ${cls.room} → ${form.room} ${series ? 'na całą serię.' : `w poniedziałek ${form.original}.`}`;
     case 'time':
       return `${cls.summaryName}: nowy termin ${series ? 'dla całej serii.' : `${when}.`}`;
     case 'cancellation':
-      return `${cls.summaryName}: ${series ? 'cała seria odwołana.' : `zajęcia ${ORIGINAL_DATE} odwołane.`}`;
+      return `${cls.summaryName}: ${series ? 'cała seria odwołana.' : `zajęcia ${form.original} odwołane.`}`;
     case 'extra':
       return `${cls.summaryName}: zajęcia dodatkowe w ${when}, s. ${form.room}.`;
   }
@@ -62,10 +69,10 @@ export function pushNote(cls: LecturerClass): string {
 }
 
 /** The cancellation warning under the form ("Odwołanie"). */
-export function cancelNote(cls: LecturerClass, scope: 'occurrence' | 'series'): string {
+export function cancelNote(cls: LecturerClass, scope: 'occurrence' | 'series', original: string): string {
   return scope === 'series'
     ? `Odwołasz wszystkie przyszłe zajęcia tej serii. Znikną z planu ${cls.students} studentów.`
-    : `Zajęcia ${ORIGINAL_DATE} znikną z planu ${cls.students} studentów.`;
+    : `Zajęcia ${original} znikną z planu ${cls.students} studentów.`;
 }
 
 /** Notice for the demo student's plan, or null when the student is not in this group. */

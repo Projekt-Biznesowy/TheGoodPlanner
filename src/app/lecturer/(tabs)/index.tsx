@@ -17,7 +17,7 @@ import {
   toggleTeamsEditor,
   updateTeamsDraft,
 } from '@/data/lecturer-plan';
-import { LECTURER_HEADER, LECTURER_LATER, LECTURER_NOW } from '@/data/mock-lecturer';
+import { LECTURER_LATER, LECTURER_NOW, lecturerHeader } from '@/data/mock-lecturer';
 import { badgeFor } from '@/data/notifications';
 import { pendingProposalsSubtitle } from '@/data/room-proposals';
 import { useTheme } from '@/hooks/use-theme';
@@ -63,7 +63,7 @@ export default function LecturerPlanScreen() {
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <View style={styles.headerWrap}>
         <ScreenHeader
-          eyebrow={LECTURER_HEADER}
+          eyebrow={lecturerHeader(days)}
           title="Mój plan"
           right={
             <Pressable

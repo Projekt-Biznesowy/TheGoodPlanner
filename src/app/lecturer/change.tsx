@@ -18,9 +18,8 @@ import {
   cancelNote,
   CHANGE_FORM_COPY,
   CHANGE_KINDS,
-  DATE_OPTIONS,
+  dateOptions,
   describeChange,
-  ORIGINAL_DATE,
   pushNote,
   resolveChangeFormState,
   sendErrorMessage,
@@ -40,7 +39,7 @@ import { useSchedule } from '@/state/schedule-store';
 export default function ChangeNoticeScreen() {
   const theme = useTheme();
   const { isOffline } = useNetworkStatus();
-  const { applyChange } = useSchedule();
+  const { applyChange, days } = useSchedule();
   const [classId, setClassId] = useState(LECTURER_CLASSES[0].id);
   const [kind, setKind] = useState<ChangeKind>('room');
   const [scope, setScope] = useState<'occurrence' | 'series'>('occurrence');
@@ -63,8 +62,11 @@ export default function ChangeNoticeScreen() {
   }, []);
 
   const cls = LECTURER_CLASSES.find((c) => c.id === classId) ?? LECTURER_CLASSES[0];
-  const date = DATE_OPTIONS.find((d) => d.dayId === dayId) ?? DATE_OPTIONS[3];
-  const form: ChangeFormValues = { kind, scope, room, date, time };
+  // Dates of the live week; the demo class starts from its Monday.
+  const options = dateOptions(days);
+  const date = options.find((d) => d.dayId === dayId) ?? options[3];
+  const original = options[0].short;
+  const form: ChangeFormValues = { kind, scope, room, date, time, original };
   const showRoom = kind === 'room' || kind === 'extra';
   const showDate = kind === 'time' || kind === 'extra';
   const cancelling = kind === 'cancellation';
@@ -206,8 +208,8 @@ export default function ChangeNoticeScreen() {
             <SegmentedControl
               label="Zakres"
               options={[
-                { value: 'occurrence', label: `Tylko ${ORIGINAL_DATE}` },
-                { value: 'series', label: `Cała seria od ${ORIGINAL_DATE}` },
+                { value: 'occurrence', label: `Tylko ${original}` },
+                { value: 'series', label: `Cała seria od ${original}` },
               ]}
               value={scope}
               onChange={setScope}
@@ -220,7 +222,7 @@ export default function ChangeNoticeScreen() {
                 <SelectField
                   label={kind === 'extra' ? 'Data zajęć dodatkowych' : 'Nowa data'}
                   value={dayId}
-                  options={DATE_OPTIONS.map((d) => ({ value: d.dayId, label: d.label }))}
+                  options={options.map((d) => ({ value: d.dayId, label: d.label }))}
                   onChange={setDayId}
                 />
                 <SelectField
@@ -234,7 +236,7 @@ export default function ChangeNoticeScreen() {
 
             {cancelling ? (
               <Text style={[styles.cancelNote, { backgroundColor: theme.dangerSoft, color: theme.danger }]}>
-                {cancelNote(cls, scope)}
+                {cancelNote(cls, scope, original)}
               </Text>
             ) : null}
 

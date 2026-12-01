@@ -1,8 +1,9 @@
 import { describe, expect, test } from '@jest/globals';
 
 import {
+  cancelNote,
   CHANGE_FORM_COPY,
-  DATE_OPTIONS,
+  dateOptions,
   describeChange,
   pushNote,
   resolveChangeFormState,
@@ -10,33 +11,36 @@ import {
   toNotice,
   toSubmitInput,
 } from '@/data/change-form';
-import { LECTURER_CLASSES } from '@/data/mock-lecturer';
+import { LECTURER_CLASSES, lecturerHeader } from '@/data/mock-lecturer';
+import { SCHEDULE_DAYS } from '@/data/mock-schedule';
+import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
+import { datedWeek } from '@/data/plan-week';
 
 const gl1 = LECTURER_CLASSES[0];
 const gl7 = LECTURER_CLASSES[1];
-const thursday = DATE_OPTIONS.find((d) => d.dayId === 'thu-12')!;
+const thursday = dateOptions(SCHEDULE_DAYS).find((d) => d.dayId === 'thu-12')!;
 
 describe('describeChange', () => {
   test('room change for one date uses the prototype copy', () => {
-    expect(describeChange(gl1, { kind: 'room', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15' })).toBe(
+    expect(describeChange(gl1, { kind: 'room', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15', original: '9.11' })).toBe(
       'Bazy danych LAB, GL1 L3: sala 2.14 → 3.12 w poniedziałek 9.11.',
     );
   });
 
   test('room change for the whole series', () => {
-    expect(describeChange(gl1, { kind: 'room', scope: 'series', room: '3.12', date: thursday, time: '12:15' })).toBe(
+    expect(describeChange(gl1, { kind: 'room', scope: 'series', room: '3.12', date: thursday, time: '12:15', original: '9.11' })).toBe(
       'Bazy danych LAB, GL1 L3: sala 2.14 → 3.12 na całą serię.',
     );
   });
 
   test('new date names the weekday, date and time', () => {
-    expect(describeChange(gl1, { kind: 'time', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15' })).toBe(
+    expect(describeChange(gl1, { kind: 'time', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15', original: '9.11' })).toBe(
       'Bazy danych LAB, GL1 L3: nowy termin czwartek 12.11, 12:15.',
     );
   });
 
   test('cancellation for one date and for the series', () => {
-    const base = { room: '3.12', date: thursday, time: '12:15' };
+    const base = { room: '3.12', date: thursday, time: '12:15', original: '9.11' };
     expect(describeChange(gl1, { ...base, kind: 'cancellation', scope: 'occurrence' })).toBe(
       'Bazy danych LAB, GL1 L3: zajęcia 9.11 odwołane.',
     );
@@ -46,7 +50,7 @@ describe('describeChange', () => {
   });
 
   test('extra class names the date, time and room', () => {
-    expect(describeChange(gl1, { kind: 'extra', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15' })).toBe(
+    expect(describeChange(gl1, { kind: 'extra', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15', original: '9.11' })).toBe(
       'Bazy danych LAB, GL1 L3: zajęcia dodatkowe w czwartek 12.11, 12:15, s. 3.12.',
     );
   });
@@ -65,7 +69,7 @@ describe('pushNote', () => {
 
 describe('toNotice', () => {
   test('maps the form to a notice for the student plan', () => {
-    expect(toNotice(gl1, { kind: 'time', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15' })).toEqual({
+    expect(toNotice(gl1, { kind: 'time', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15', original: '9.11' })).toEqual({
       classId: 'mon-2',
       kind: 'time',
       scope: 'occurrence',
@@ -76,7 +80,7 @@ describe('toNotice', () => {
   });
 
   test('returns null for a group the demo student is not in', () => {
-    expect(toNotice(gl7, { kind: 'room', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15' })).toBeNull();
+    expect(toNotice(gl7, { kind: 'room', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15', original: '9.11' })).toBeNull();
   });
 });
 
@@ -108,7 +112,7 @@ describe('toSubmitInput', () => {
     expect(
       toSubmitInput(
         gl1,
-        { kind: 'room', scope: 'occurrence', room: '  3.12  ', date: thursday, time: '12:15' },
+        { kind: 'room', scope: 'occurrence', room: '  3.12  ', date: thursday, time: '12:15', original: '9.11' },
         '  W 2.14 nie działa rzutnik.  ',
       ),
     ).toEqual({
@@ -124,7 +128,7 @@ describe('toSubmitInput', () => {
     expect(
       toSubmitInput(
         gl1,
-        { kind: 'time', scope: 'series', room: '3.12', date: thursday, time: '12:15' },
+        { kind: 'time', scope: 'series', room: '3.12', date: thursday, time: '12:15', original: '9.11' },
         '   ',
       ),
     ).toEqual({
@@ -138,7 +142,7 @@ describe('toSubmitInput', () => {
 
   test('omits room, dayId, and startTime for cancellation', () => {
     expect(
-      toSubmitInput(gl1, { kind: 'cancellation', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15' }),
+      toSubmitInput(gl1, { kind: 'cancellation', scope: 'occurrence', room: '3.12', date: thursday, time: '12:15', original: '9.11' }),
     ).toEqual({
       classId: 'lect-gl1-l3',
       kind: 'cancellation',
@@ -150,7 +154,7 @@ describe('toSubmitInput', () => {
     expect(
       toSubmitInput(
         gl7,
-        { kind: 'extra', scope: 'occurrence', room: ' 1.05 ', date: thursday, time: '14:00' },
+        { kind: 'extra', scope: 'occurrence', room: ' 1.05 ', date: thursday, time: '14:00', original: '9.11' },
         'Konsultacje przed kolokwium.',
       ),
     ).toEqual({
@@ -165,7 +169,7 @@ describe('toSubmitInput', () => {
   });
 
   test('produces identical payloads across repeated retry calls without mutating inputs', () => {
-    const form = { kind: 'room' as const, scope: 'occurrence' as const, room: '3.12', date: thursday, time: '12:15' };
+    const form = { kind: 'room' as const, scope: 'occurrence' as const, room: '3.12', date: thursday, time: '12:15', original: '9.11' };
     const first = toSubmitInput(gl1, form, 'Przeniesione do nowej sali.');
     const second = toSubmitInput(gl1, form, 'Przeniesione do nowej sali.');
 
@@ -274,5 +278,36 @@ describe('resolveChangeFormState', () => {
       canSubmit: false,
       errorRetrying: false,
     });
+  });
+});
+
+describe('dates of the current week', () => {
+  const week = datedWeek(SCHEDULE_DAYS, WINTER_SEMESTER_2026, '2026-11-30');
+
+  test('the form offers the days of the live week', () => {
+    const options = dateOptions(week);
+
+    expect(options.map((option) => option.label)).toEqual(['30.11.2026', '1.12.2026', '2.12.2026', '3.12.2026', '4.12.2026']);
+    expect(options.map((option) => option.weekday)).toEqual(['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek']);
+    expect(options[0]).toEqual({ dayId: 'mon-9', label: '30.11.2026', weekday: 'poniedziałek', short: '30.11' });
+  });
+
+  test('the summary names the date of the class in the live week', () => {
+    const date = dateOptions(week)[3];
+
+    expect(describeChange(gl1, { kind: 'room', scope: 'occurrence', room: '3.12', date, time: '12:15', original: '30.11' })).toBe(
+      'Bazy danych LAB, GL1 L3: sala 2.14 → 3.12 w poniedziałek 30.11.',
+    );
+    expect(describeChange(gl1, { kind: 'time', scope: 'occurrence', room: '3.12', date, time: '12:15', original: '30.11' })).toBe(
+      'Bazy danych LAB, GL1 L3: nowy termin czwartek 3.12, 12:15.',
+    );
+  });
+
+  test('the cancellation warning names that date', () => {
+    expect(cancelNote(gl1, 'occurrence', '30.11')).toBe('Zajęcia 30.11 znikną z planu 16 studentów.');
+  });
+
+  test('the lecturer header names the Monday of the live week', () => {
+    expect(lecturerHeader(week)).toBe('Poniedziałek, 30 listopada · dr Anna Nowak');
   });
 });
