@@ -54,17 +54,21 @@ CREATE TABLE cohort (
 CREATE INDEX cohort_plan_version_idx ON cohort (plan_version);
 
 -- Student group with optional parent (self-reference for subgroups, e.g. GL5 → C3).
--- (id, cohort_id, kind) is unique so group_membership can reference it as a
--- composite FK to enforce one membership per group kind.
+-- (id, cohort_id) and (id, cohort_id, kind) are unique so subgroups, class_series,
+-- and group_membership can reference them as composite FKs to enforce cohort/kind consistency.
 CREATE TABLE student_group (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   cohort_id       uuid NOT NULL REFERENCES cohort (id) ON DELETE RESTRICT,
-  parent_group_id uuid REFERENCES student_group (id) ON DELETE RESTRICT,
+  parent_group_id uuid,
   code            text NOT NULL,
   kind            group_kind NOT NULL,
   created_at      timestamptz NOT NULL DEFAULT now(),
   UNIQUE (cohort_id, code),
-  UNIQUE (id, cohort_id, kind)   -- composite target for group_membership FK
+  UNIQUE (id, cohort_id),
+  UNIQUE (id, cohort_id, kind),   -- composite target for group_membership FK
+  CHECK (parent_group_id <> id),
+  FOREIGN KEY (parent_group_id, cohort_id)
+    REFERENCES student_group (id, cohort_id) ON DELETE RESTRICT
 );
 
 CREATE TABLE subject (
@@ -116,18 +120,19 @@ CREATE TABLE plan_import (
   conflict_count integer NOT NULL DEFAULT 0,
   report        jsonb,                        -- per-row error/warning detail
   created_at    timestamptz NOT NULL DEFAULT now(),
-  completed_at  timestamptz
+  completed_at  timestamptz,
+  UNIQUE (id, cohort_id)
 );
 
 -- A recurring class series from the imported plan.
--- cohort_id here (redundant via plan_import, but explicit) enables the unique
--- source_key constraint per semester, satisfying SCRUM-50 AC1.
+-- Composite FKs to plan_import and student_group enforce that both belong to
+-- the same cohort_id as the series.
 CREATE TABLE class_series (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  plan_import_id  uuid NOT NULL REFERENCES plan_import  (id) ON DELETE RESTRICT,
+  plan_import_id  uuid NOT NULL,
   cohort_id       uuid NOT NULL REFERENCES cohort       (id) ON DELETE RESTRICT,
   subject_id      uuid NOT NULL REFERENCES subject      (id) ON DELETE RESTRICT,
-  student_group_id uuid         REFERENCES student_group (id) ON DELETE RESTRICT,
+  student_group_id uuid,
   lecturer_id     uuid         REFERENCES lecturer      (id) ON DELETE SET NULL,
   room_id         uuid         REFERENCES room          (id) ON DELETE SET NULL,
   class_type      class_type   NOT NULL,
@@ -141,7 +146,11 @@ CREATE TABLE class_series (
   source_key      text,                   -- stable identifier for re-import matching
   teams_link      text,
   created_at      timestamptz NOT NULL DEFAULT now(),
-  CHECK (end_time > start_time)
+  CHECK (end_time > start_time),
+  FOREIGN KEY (plan_import_id, cohort_id)
+    REFERENCES plan_import (id, cohort_id) ON DELETE RESTRICT,
+  FOREIGN KEY (student_group_id, cohort_id)
+    REFERENCES student_group (id, cohort_id) ON DELETE RESTRICT
 );
 
 -- Unique source_key per cohort per semester (SCRUM-50 AC1).

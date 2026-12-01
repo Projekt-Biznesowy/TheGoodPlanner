@@ -36,8 +36,8 @@ Backend directory and tooling aligned with SCRUM-46 decisions (PostgreSQL 17, Fa
 Steps will be added when that ticket starts.
 
 ### SCRUM-50 University, schedule, groups and import schema with demo plan seed
-- [x] SCRUM-50.1 Migrations `0004_university_schedule.sql` and `0005_groups.sql`
-  - Files: `backend/migrations/0004_university_schedule.sql`, `backend/migrations/0005_groups.sql`
+- [x] SCRUM-50.1 Migrations `0005_university_schedule.sql` and `0006_groups.sql`
+  - Files: `backend/migrations/0005_university_schedule.sql`, `backend/migrations/0006_groups.sql`
   - Done when: `db:reset` + `db:migrate` runs clean; constraint tests pass
   - Depends on: SCRUM-48
 - [x] SCRUM-50.2 Demo plan seed (`seed-plan.ts`) matching `mock-schedule.ts`
@@ -96,6 +96,6 @@ Steps will be added when those tickets start.
 - Fragile / not covered: fresh clones running `npx tsc --noEmit` locally before running `npx expo start` or `npx expo customize tsconfig.json` will hit the same missing `expo-env.d.ts`.
 
 ### 2026-12-01 · SCRUM-50
-- Done: created `backend/migrations/0004_university_schedule.sql` (faculty, field_of_study, cohort with `UNIQUE NULLS NOT DISTINCT`, student_group, subject, room, lecturer, plan_import, class_series with `cohort_id` + partial unique `source_key`, class_occurrence) and `backend/migrations/0005_groups.sql` (group_membership with composite FK + unique `(user_id, cohort_id, group_kind)`, group_change_request, plan_entry); created idempotent `backend/scripts/seed-plan.ts` + `db:seed-plan` script in `backend/package.json` matching `src/data/mock-schedule.ts` (14 classes for CS year 2, GL1–GL3 + GL7, L1–L4, C1–C2); created `backend/test/university-schema.test.ts`, `backend/test/groups-schema.test.ts`, `backend/test/seed-plan.test.ts`, and updated `backend/test/db-scripts.test.ts` expected migrations list; verified `db:reset`, `db:seed-plan`, `npm --prefix backend run lint`, `npm --prefix backend run typecheck`, and `npm --prefix backend test` (212/212 passing) against PostgreSQL 17.
+- Done: created `backend/migrations/0005_university_schedule.sql` (faculty, field_of_study, cohort with `UNIQUE NULLS NOT DISTINCT`, student_group with same-cohort parent FK, subject, room, lecturer, plan_import, class_series with `cohort_id` + composite FKs + partial unique `source_key`, class_occurrence) and `backend/migrations/0006_groups.sql` (group_membership with composite FK + unique `(user_id, cohort_id, group_kind)`, group_change_request with same-cohort/kind composite FKs + `ON DELETE CASCADE`, plan_entry with `entry_type` and time-range checks); created idempotent `backend/scripts/seed-plan.ts` + `db:seed-plan` script in `backend/package.json` matching `src/data/mock-schedule.ts` (14 classes for CS year 2, GL1–GL3 + GL7, L1–L4, C1–C2, full `source_*` snapshot); created `backend/test/university-schema.test.ts`, `backend/test/groups-schema.test.ts`, `backend/test/seed-plan.test.ts`, and updated `backend/test/db-scripts.test.ts` expected migrations list; verified `db:reset`, `db:seed-plan`, `npm --prefix backend run lint`, `npm --prefix backend run typecheck`, and `npm --prefix backend test` against PostgreSQL 17.
 - Next conversation needs to know: all steps of `SCRUM-50` are complete; open PR to `main` and proceed with `SCRUM-49` (OpenAPI 3.1 contract).
 - Fragile / not covered: `db:seed` still seeds only `app_meta`, while the demo plan seed runs via `db:seed-plan`; `db:seed` / `db:seed-plan` integration can be unified later if needed.

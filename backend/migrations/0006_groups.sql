@@ -25,15 +25,21 @@ CREATE INDEX group_membership_group_idx ON group_membership (student_group_id);
 -- Request to move from one student group to another (same kind, same cohort).
 CREATE TABLE group_change_request (
   id            uuid           PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id       uuid           NOT NULL REFERENCES app_user    (id) ON DELETE RESTRICT,
-  from_group_id uuid           NOT NULL REFERENCES student_group (id) ON DELETE RESTRICT,
-  to_group_id   uuid           NOT NULL REFERENCES student_group (id) ON DELETE RESTRICT,
+  user_id       uuid           NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
+  cohort_id     uuid           NOT NULL,
+  group_kind    group_kind     NOT NULL,
+  from_group_id uuid           NOT NULL,
+  to_group_id   uuid           NOT NULL,
   status        request_status NOT NULL DEFAULT 'PENDING',
   decided_by    uuid           REFERENCES app_user (id) ON DELETE SET NULL,
   decided_at    timestamptz,
   reason        text,
   created_at    timestamptz    NOT NULL DEFAULT now(),
-  CHECK (from_group_id <> to_group_id)
+  CHECK (from_group_id <> to_group_id),
+  FOREIGN KEY (from_group_id, cohort_id, group_kind)
+    REFERENCES student_group (id, cohort_id, kind) ON DELETE RESTRICT,
+  FOREIGN KEY (to_group_id, cohort_id, group_kind)
+    REFERENCES student_group (id, cohort_id, kind) ON DELETE RESTRICT
 );
 
 CREATE INDEX group_change_request_user_idx ON group_change_request (user_id);
@@ -52,7 +58,26 @@ CREATE TABLE plan_entry (
   custom_end_time     time,
   custom_room         text,
   custom_note         text,
-  created_at          timestamptz     NOT NULL DEFAULT now()
+  created_at          timestamptz     NOT NULL DEFAULT now(),
+  CHECK (custom_end_time > custom_start_time),
+  CHECK (
+    (entry_type IN ('ADDED_CLASS', 'HIDDEN_CLASS')
+      AND (class_series_id IS NOT NULL OR class_occurrence_id IS NOT NULL)
+      AND custom_title IS NULL
+      AND custom_weekday IS NULL
+      AND custom_start_time IS NULL
+      AND custom_end_time IS NULL
+      AND custom_room IS NULL
+      AND custom_note IS NULL)
+    OR
+    (entry_type = 'CUSTOM_CLASS'
+      AND class_series_id IS NULL
+      AND class_occurrence_id IS NULL
+      AND custom_title IS NOT NULL
+      AND custom_weekday IS NOT NULL
+      AND custom_start_time IS NOT NULL
+      AND custom_end_time IS NOT NULL)
+  )
 );
 
 CREATE INDEX plan_entry_user_idx ON plan_entry (user_id);

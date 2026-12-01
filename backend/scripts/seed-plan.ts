@@ -4,6 +4,7 @@ import type { Pool, PoolClient } from 'pg';
 import { loadConfig } from '../src/config.ts';
 import { createPool } from '../src/db.ts';
 import { loadLocalEnv } from '../src/env.ts';
+import { MIGRATIONS_TABLE } from './migrate.ts';
 
 // ---------------------------------------------------------------------------
 // Demo plan seed – Computer Science year 2 (GL1 group) matching
@@ -54,7 +55,24 @@ async function upsert(
   return existing.rows[0].id;
 }
 
-async function upsertSeedAdmin(client: PoolClient): Promise<string> {
+async function assertMigrationsExist(client: PoolClient): Promise<void> {
+  const tableCheck = await client.query<{ table_name: string | null }>(
+    'SELECT to_regclass($1) AS table_name',
+    [`public.${MIGRATIONS_TABLE}`],
+  );
+  if (!tableCheck.rows[0]?.table_name) {
+    throw new Error(
+      `Migrations table public.${MIGRATIONS_TABLE} does not exist. Run npm run db:migrate first.`,
+    );
+  }
+
+  const appliedCheck = await client.query(`SELECT 1 FROM public.${MIGRATIONS_TABLE} LIMIT 1`);
+  if (appliedCheck.rowCount === 0) {
+    throw new Error('No migrations have been applied yet. Run npm run db:migrate first.');
+  }
+}
+
+async function upsertSeedSystemUser(client: PoolClient): Promise<string> {
   const email = 'seed-system@thegoodplanner.internal';
   const existing = await client.query<{ id: string }>(
     'SELECT id FROM app_user WHERE lower(email) = lower($1)',
@@ -73,6 +91,7 @@ async function upsertSeedAdmin(client: PoolClient): Promise<string> {
 export async function seedPlan(pool: Pool): Promise<void> {
   const client = await pool.connect();
   try {
+    await assertMigrationsExist(client);
     await client.query('BEGIN');
 
     // ── 1. University structure ───────────────────────────────────────────────
@@ -174,15 +193,10 @@ export async function seedPlan(pool: Pool): Promise<void> {
       'aula A-1', '2.14', '3.05',
       'aula A-2', '1.12', '4.02',
       '2.11', '2.08', 'aula B-1',
-      '3.09', '1.04', '1.05', '3.09',
+      '3.09', '1.04', '1.05',
     ]) {
-      if (!(code in rooms)) {
-        rooms[code] = await upsert(client, 'room', 'code', { code });
-      }
+      rooms[code] = await upsert(client, 'room', 'code', { code });
     }
-    // Alias for original room before change notices (used in source_room_id)
-    rooms['1.05'] = await upsert(client, 'room', 'code', { code: '1.05' });
-    rooms['3.05'] = await upsert(client, 'room', 'code', { code: '3.05' });
 
     // ── 5. Lecturers ──────────────────────────────────────────────────────────
 
@@ -216,7 +230,7 @@ export async function seedPlan(pool: Pool): Promise<void> {
 
     // ── 6. Plan import record ─────────────────────────────────────────────────
 
-    const systemUserId = await upsertSeedAdmin(client);
+    const systemUserId = await upsertSeedSystemUser(client);
 
     const existingImport = await client.query<{ id: string }>(
       `SELECT id FROM plan_import WHERE cohort_id = $1 AND file_sha256 = 'mock-seed'`,
@@ -238,10 +252,10 @@ export async function seedPlan(pool: Pool): Promise<void> {
 
     // ── 7. Class series + occurrences ─────────────────────────────────────────
     //
-    // Each series represents a recurring slot; each occurrence is one week's
-    // concrete meeting.  The mock week is 9–13 Nov 2026 (Monday=1 … Friday=5).
-    //
-    // "CHANGED" occurrences include source_* snapshot of the original values.
+    // Each series represents a recurring slot with the original imported values;
+    // each occurrence is one week's concrete meeting with live effective values
+    // and a full source_* snapshot from the last import.
+    // The mock week is 9–13 Nov 2026 (Monday=1 … Friday=5).
 
     type SeriesSpec = {
       sourceKey: string;
@@ -263,8 +277,6 @@ export async function seedPlan(pool: Pool): Promise<void> {
       roomCode: string | null;
       deliveryMode: string;
       status: string;
-      sourceStartTime?: string;
-      sourceRoomCode?: string;
     };
 
     type ClassSpec = SeriesSpec & { occurrence: OccurrenceSpec };
@@ -293,11 +305,11 @@ export async function seedPlan(pool: Pool): Promise<void> {
         classType: 'LAB',
         weekday: 1,
         startTime: '10:15', endTime: '11:45',
-        roomCode: '2.14', deliveryMode: 'IN_PERSON',
+        roomCode: '1.05', deliveryMode: 'IN_PERSON',
         occurrence: {
           date: '2026-11-09', startTime: '10:15', endTime: '11:45',
           roomCode: '2.14', deliveryMode: 'IN_PERSON',
-          status: 'CHANGED', sourceRoomCode: '1.05',
+          status: 'CHANGED',
         },
       },
       {
@@ -344,18 +356,18 @@ export async function seedPlan(pool: Pool): Promise<void> {
         },
       },
       {
-        sourceKey: 'mock-PAM-L3-2-1000',
+        sourceKey: 'mock-PAM-L3-2-1015',
         subjectName: 'Programowanie aplikacji mobilnych',
         groupId: l3Id,
         lecturerName: 'mgr inż. Katarzyna Wiśniewska',
         classType: 'LAB',
         weekday: 2,
-        startTime: '10:00', endTime: '11:30',
+        startTime: '10:15', endTime: '11:45',
         roomCode: '1.12', deliveryMode: 'IN_PERSON',
         occurrence: {
           date: '2026-11-10', startTime: '10:00', endTime: '11:30',
           roomCode: '1.12', deliveryMode: 'IN_PERSON',
-          status: 'CHANGED', sourceStartTime: '10:15',
+          status: 'CHANGED',
         },
       },
       {
@@ -424,11 +436,11 @@ export async function seedPlan(pool: Pool): Promise<void> {
         classType: 'LAB',
         weekday: 4,
         startTime: '10:15', endTime: '11:45',
-        roomCode: '3.09', deliveryMode: 'IN_PERSON',
+        roomCode: '3.05', deliveryMode: 'IN_PERSON',
         occurrence: {
           date: '2026-11-12', startTime: '10:15', endTime: '11:45',
           roomCode: '3.09', deliveryMode: 'IN_PERSON',
-          status: 'CHANGED', sourceRoomCode: '3.05',
+          status: 'CHANGED',
         },
       },
       {
@@ -483,7 +495,7 @@ export async function seedPlan(pool: Pool): Promise<void> {
             room_id, class_type, weekday, start_time, end_time, delivery_mode,
             recurrence, source_key)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'WEEKLY', $12)
-         ON CONFLICT DO NOTHING
+         ON CONFLICT (cohort_id, source_key) WHERE source_key IS NOT NULL DO NOTHING
          RETURNING id`,
         [
           importId,
@@ -513,9 +525,7 @@ export async function seedPlan(pool: Pool): Promise<void> {
       }
 
       const occ = cls.occurrence;
-      const sourceRoomId = occ.sourceRoomCode ? rooms[occ.sourceRoomCode] : null;
-      const sourceStartTime = occ.sourceStartTime ?? null;
-      const sourceEndTime = sourceStartTime ? occ.endTime : null;
+      const sourceRoomId = cls.roomCode ? rooms[cls.roomCode] : null;
 
       const existingOcc = await client.query<{ id: string }>(
         'SELECT id FROM class_occurrence WHERE class_series_id = $1 AND date = $2',
@@ -525,8 +535,9 @@ export async function seedPlan(pool: Pool): Promise<void> {
         await client.query(
           `INSERT INTO class_occurrence
              (class_series_id, date, start_time, end_time, room_id, delivery_mode,
-              status, has_conflict, source_start_time, source_end_time, source_room_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, false, $8, $9, $10)`,
+              status, has_conflict, source_start_time, source_end_time,
+              source_room_id, source_delivery_mode)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, false, $8, $9, $10, $11)`,
           [
             seriesId,
             occ.date,
@@ -535,9 +546,10 @@ export async function seedPlan(pool: Pool): Promise<void> {
             occ.roomCode ? rooms[occ.roomCode] : null,
             occ.deliveryMode,
             occ.status,
-            sourceStartTime,
-            sourceEndTime,
+            cls.startTime,
+            cls.endTime,
             sourceRoomId,
+            cls.deliveryMode,
           ],
         );
       }

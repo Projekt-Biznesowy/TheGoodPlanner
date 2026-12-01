@@ -19,7 +19,12 @@ async function setupCohortAndGroups(pool: Pool) {
     "INSERT INTO cohort (field_of_study_id, academic_year, semester) VALUES ($1, '2026/2027', 3) RETURNING id",
     [fi[0].id],
   );
+  const { rows: c2 } = await pool.query<{ id: string }>(
+    "INSERT INTO cohort (field_of_study_id, academic_year, semester) VALUES ($1, '2026/2027', 4) RETURNING id",
+    [fi[0].id],
+  );
   const cohortId = c[0].id;
+  const otherCohortId = c2[0].id;
   const { rows: g1 } = await pool.query<{ id: string }>(
     "INSERT INTO student_group (cohort_id, code, kind) VALUES ($1, 'GL1', 'DEAN') RETURNING id",
     [cohortId],
@@ -32,10 +37,14 @@ async function setupCohortAndGroups(pool: Pool) {
     "INSERT INTO student_group (cohort_id, parent_group_id, code, kind) VALUES ($1, $2, 'L1', 'LAB') RETURNING id",
     [cohortId, g1[0].id],
   );
+  const { rows: otherGroup } = await pool.query<{ id: string }>(
+    "INSERT INTO student_group (cohort_id, code, kind) VALUES ($1, 'GL1', 'DEAN') RETURNING id",
+    [otherCohortId],
+  );
   const { rows: u } = await pool.query<{ id: string }>(
     "INSERT INTO app_user (email, password_hash, base_role) VALUES ('s@student.pk.edu.pl', 'h', 'student') RETURNING id",
   );
-  return { cohortId, gl1Id: g1[0].id, gl2Id: g2[0].id, l1Id: l1[0].id, userId: u[0].id };
+  return { cohortId, otherCohortId, gl1Id: g1[0].id, gl2Id: g2[0].id, l1Id: l1[0].id, otherCohortGroupId: otherGroup[0].id, userId: u[0].id };
 }
 
 test('migration creates group_membership, group_change_request, plan_entry', async (t) => {
@@ -92,11 +101,75 @@ test('a group_membership with mismatched group_kind is rejected by composite FK'
 
 test('a group_change_request with from_group_id = to_group_id is rejected', async (t) => {
   const { pool } = await createMigratedTestDatabase(t);
-  const { gl1Id, userId } = await setupCohortAndGroups(pool);
+  const { cohortId, gl1Id, userId } = await setupCohortAndGroups(pool);
   await rejects(
     pool,
-    'INSERT INTO group_change_request (user_id, from_group_id, to_group_id) VALUES ($1, $2, $2)',
-    [userId, gl1Id],
+    "INSERT INTO group_change_request (user_id, cohort_id, group_kind, from_group_id, to_group_id) VALUES ($1, $2, 'DEAN', $3, $3)",
+    [userId, cohortId, gl1Id],
     '23514',
   );
+});
+
+test('a group_membership with a cohort_id different from the group cohort is rejected', async (t) => {
+  const { pool } = await createMigratedTestDatabase(t);
+  const { otherCohortId, gl1Id, userId } = await setupCohortAndGroups(pool);
+  await rejects(
+    pool,
+    "INSERT INTO group_membership (user_id, student_group_id, cohort_id, group_kind) VALUES ($1, $2, $3, 'DEAN')",
+    [userId, gl1Id, otherCohortId],
+    '23503',
+  );
+});
+
+test('a group_change_request across different group kinds or cohorts is rejected', async (t) => {
+  const { pool } = await createMigratedTestDatabase(t);
+  const { cohortId, gl1Id, l1Id, otherCohortGroupId, userId } = await setupCohortAndGroups(pool);
+  await rejects(
+    pool,
+    "INSERT INTO group_change_request (user_id, cohort_id, group_kind, from_group_id, to_group_id) VALUES ($1, $2, 'DEAN', $3, $4)",
+    [userId, cohortId, gl1Id, l1Id],
+    '23503',
+  );
+  await rejects(
+    pool,
+    "INSERT INTO group_change_request (user_id, cohort_id, group_kind, from_group_id, to_group_id) VALUES ($1, $2, 'DEAN', $3, $4)",
+    [userId, cohortId, gl1Id, otherCohortGroupId],
+    '23503',
+  );
+});
+
+test('plan_entry enforces custom time range, entry_type consistency, and cascades on user delete', async (t) => {
+  const { pool } = await createMigratedTestDatabase(t);
+  const { userId } = await setupCohortAndGroups(pool);
+
+  await rejects(
+    pool,
+    `INSERT INTO plan_entry
+       (user_id, entry_type, custom_title, custom_weekday, custom_start_time, custom_end_time)
+     VALUES ($1, 'CUSTOM_CLASS', 'Konsultacje', 1, '12:00', '11:00')`,
+    [userId],
+    '23514',
+  );
+  await rejects(
+    pool,
+    `INSERT INTO plan_entry (user_id, entry_type) VALUES ($1, 'CUSTOM_CLASS')`,
+    [userId],
+    '23514',
+  );
+  await rejects(
+    pool,
+    `INSERT INTO plan_entry (user_id, entry_type, custom_title) VALUES ($1, 'ADDED_CLASS', 'X')`,
+    [userId],
+    '23514',
+  );
+
+  await pool.query(
+    `INSERT INTO plan_entry
+       (user_id, entry_type, custom_title, custom_weekday, custom_start_time, custom_end_time)
+     VALUES ($1, 'CUSTOM_CLASS', 'Konsultacje', 1, '10:00', '11:00')`,
+    [userId],
+  );
+  await pool.query('DELETE FROM app_user WHERE id = $1', [userId]);
+  const { rowCount } = await pool.query('SELECT 1 FROM plan_entry WHERE user_id = $1', [userId]);
+  assert.equal(rowCount, 0);
 });

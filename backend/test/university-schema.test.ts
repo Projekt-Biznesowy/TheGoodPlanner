@@ -71,7 +71,7 @@ async function insertImport(pool: Pool, cohortId: string, uploadedBy: string): P
   return rows[0].id;
 }
 
-async function insertSeries(pool: Pool, importId: string, cohortId: string, subjectId: string, lecturerId: string, roomId: string | null, groupId: string | null, sourceKey: string): Promise<string> {
+async function insertSeries(pool: Pool, importId: string, cohortId: string, subjectId: string, lecturerId: string, roomId: string | null, groupId: string | null, sourceKey: string | null): Promise<string> {
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO class_series
        (plan_import_id, cohort_id, subject_id, student_group_id, lecturer_id, room_id,
@@ -86,18 +86,30 @@ async function insertSeries(pool: Pool, importId: string, cohortId: string, subj
 test('migration creates faculty, field_of_study, cohort, student_group, subject, room, lecturer, plan_import, class_series, class_occurrence with the expected columns', async (t) => {
   const { pool } = await createMigratedTestDatabase(t);
   const { rows } = await pool.query(
-    `SELECT table_name FROM information_schema.tables
+    `SELECT table_name, column_name FROM information_schema.columns
      WHERE table_schema = 'public'
        AND table_name IN (
          'faculty','field_of_study','cohort','student_group','subject','room',
          'lecturer','plan_import','class_series','class_occurrence'
        )`,
   );
-  const names = rows.map((r: { table_name: string }) => r.table_name).sort();
-  assert.deepEqual(names, [
-    'class_occurrence','class_series','cohort','faculty','field_of_study',
-    'lecturer','plan_import','room','student_group','subject',
+  const columns = (table: string) =>
+    rows.filter((r) => r.table_name === table).map((r) => r.column_name).sort();
+  assert.deepEqual(columns('faculty'), ['code', 'created_at', 'id', 'name']);
+  assert.deepEqual(columns('student_group'), ['code', 'cohort_id', 'created_at', 'id', 'kind', 'parent_group_id']);
+  assert.deepEqual(columns('class_series'), [
+    'class_type', 'class_type_raw', 'cohort_id', 'created_at', 'delivery_mode', 'end_time',
+    'id', 'lecturer_id', 'plan_import_id', 'recurrence', 'recurrence_note', 'room_id',
+    'source_key', 'start_time', 'student_group_id', 'subject_id', 'teams_link', 'weekday',
   ]);
+  assert.deepEqual(columns('class_occurrence'), [
+    'class_series_id', 'created_at', 'date', 'delivery_mode', 'end_time', 'has_conflict',
+    'id', 'room_id', 'source_delivery_mode', 'source_end_time', 'source_room_id',
+    'source_start_time', 'start_time', 'status', 'teams_link', 'updated_at',
+  ]);
+  for (const tName of ['field_of_study', 'cohort', 'subject', 'room', 'lecturer', 'plan_import']) {
+    assert.ok(columns(tName).length > 0);
+  }
 });
 
 test('a duplicate cohort (field_of_study_id, academic_year, semester, specialization) is rejected', async (t) => {
@@ -173,7 +185,7 @@ test('a null source_key does not trigger the unique constraint', async (t) => {
   const lecId = await insertLecturer(pool);
   const { rows: uRows } = await pool.query<{ id: string }>(insertUser, ['u@pk.edu.pl', 'h', 'lecturer']);
   const impId = await insertImport(pool, cId, uRows[0].id);
-  await insertSeries(pool, impId, cId, sId, lecId, rId, null, null as unknown as string);
+  await insertSeries(pool, impId, cId, sId, lecId, rId, null, null);
   await pool.query(
     `INSERT INTO class_series
        (plan_import_id, cohort_id, subject_id, lecturer_id, room_id,
@@ -224,5 +236,60 @@ test('a class_occurrence end_time before or equal to start_time is rejected', as
      VALUES ($1, '2026-11-09', '09:00', '08:00', 'IN_PERSON', 'SCHEDULED')`,
     [seriesId],
     '23514',
+  );
+});
+
+test('a subgroup cannot reference a parent group from another cohort or itself', async (t) => {
+  const { pool } = await createMigratedTestDatabase(t);
+  const fId = await insertFaculty(pool);
+  const fiId = await insertField(pool, fId);
+  const c1Id = await insertCohort(pool, fiId, '2026/2027', 3);
+  const c2Id = await insertCohort(pool, fiId, '2026/2027', 4);
+  const parentInC1 = await insertGroup(pool, c1Id, 'GL1', 'DEAN');
+  await rejects(
+    pool,
+    "INSERT INTO student_group (cohort_id, parent_group_id, code, kind) VALUES ($1, $2, 'L1', 'LAB')",
+    [c2Id, parentInC1],
+    '23503',
+  );
+  await rejects(
+    pool,
+    'UPDATE student_group SET parent_group_id = id WHERE id = $1',
+    [parentInC1],
+    '23514',
+  );
+});
+
+test('a class_series cannot reference a plan_import or student_group from another cohort', async (t) => {
+  const { pool } = await createMigratedTestDatabase(t);
+  const fId = await insertFaculty(pool);
+  const fiId = await insertField(pool, fId);
+  const c1Id = await insertCohort(pool, fiId, '2026/2027', 3);
+  const c2Id = await insertCohort(pool, fiId, '2026/2027', 4);
+  const groupInC1 = await insertGroup(pool, c1Id, 'GL1', 'DEAN');
+  const sId = await insertSubject(pool, 'Bazy danych', 'BD');
+  const rId = await insertRoom(pool, 'aula A-1');
+  const lecId = await insertLecturer(pool);
+  const { rows: uRows } = await pool.query<{ id: string }>(insertUser, ['u@pk.edu.pl', 'h', 'lecturer']);
+  const impInC1 = await insertImport(pool, c1Id, uRows[0].id);
+  const impInC2 = await insertImport(pool, c2Id, uRows[0].id);
+
+  await rejects(
+    pool,
+    `INSERT INTO class_series
+       (plan_import_id, cohort_id, subject_id, student_group_id, lecturer_id, room_id,
+        class_type, weekday, start_time, end_time, delivery_mode, recurrence)
+     VALUES ($1, $2, $3, NULL, $4, $5, 'LECTURE', 1, '08:00', '09:30', 'IN_PERSON', 'WEEKLY')`,
+    [impInC1, c2Id, sId, lecId, rId],
+    '23503',
+  );
+  await rejects(
+    pool,
+    `INSERT INTO class_series
+       (plan_import_id, cohort_id, subject_id, student_group_id, lecturer_id, room_id,
+        class_type, weekday, start_time, end_time, delivery_mode, recurrence)
+     VALUES ($1, $2, $3, $4, $5, $6, 'LECTURE', 1, '08:00', '09:30', 'IN_PERSON', 'WEEKLY')`,
+    [impInC2, c2Id, sId, groupInC1, lecId, rId],
+    '23503',
   );
 });
