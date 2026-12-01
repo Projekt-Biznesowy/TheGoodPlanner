@@ -6,9 +6,12 @@ import {
   decisionErrorMessage,
   decisionLabel,
   isOwnRequest,
+  keepsCardAfter,
   labMembers,
   moveErrorMessage,
   moveTargets,
+  nextErrors,
+  reloadsAfter,
   occupancyLine,
   pendingCount,
   reasonText,
@@ -138,5 +141,34 @@ describe('subgroup members', () => {
       'Paweł Nowicki',
       'Tomek Zając',
     ]);
+  });
+});
+
+describe('after an action', () => {
+  test('a success clears every message, so a freed seat no longer shows the old one', () => {
+    const errors = { 'r-3': 'Brak miejsc w L3. Przenieś kogoś z L3 albo odrzuć prośbę.' };
+
+    expect(nextErrors(errors, 's-7', null)).toEqual({});
+  });
+
+  test('a refusal sets the message of that request or person', () => {
+    expect(nextErrors({}, 'r-3', 'Brak miejsc w L3.')).toEqual({ 'r-3': 'Brak miejsc w L3.' });
+  });
+
+  test('every refusal from the service refreshes the data, a lost connection does not', () => {
+    expect(reloadsAfter('group-full')).toBe(true);
+    expect(reloadsAfter('not-pending')).toBe(true);
+    expect(reloadsAfter('invalid-target')).toBe(true);
+    expect(reloadsAfter('network')).toBe(false);
+  });
+
+  test('a request decided elsewhere stays on screen with its message', () => {
+    expect(keepsCardAfter('not-pending')).toBe(true);
+    expect(keepsCardAfter('group-full')).toBe(false);
+  });
+
+  test('a move of a person who changed group cannot be retried', () => {
+    expect(moveErrorMessage('invalid-target', 'L4')).toBe('Ta osoba jest już w innej podgrupie.');
+    expect(moveErrorMessage('not-allowed', 'L4')).toBe('Ta osoba nie należy do Twojej grupy.');
   });
 });

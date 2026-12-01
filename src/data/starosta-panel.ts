@@ -85,6 +85,10 @@ export function moveErrorMessage(error: PanelFailure, toGroup: string): string {
       return `Brak miejsc w ${toGroup}.`;
     case 'own-request':
       return 'Nie możesz przenieść siebie.';
+    case 'invalid-target':
+      return 'Ta osoba jest już w innej podgrupie.';
+    case 'not-allowed':
+      return 'Ta osoba nie należy do Twojej grupy.';
     default:
       return 'Nie udało się przenieść studenta. Spróbuj ponownie.';
   }
@@ -113,4 +117,19 @@ export function moveTargets(codes: string[], current: string, seats: SubgroupSea
   return codes
     .filter((code) => code !== current)
     .map((code) => ({ code, full: seats[code] ? isFull(seats[code]) : false }));
+}
+
+/** Messages after an action: a success clears them all (a freed seat makes old ones wrong), a refusal sets one. */
+export function nextErrors(errors: Record<string, string>, id: string, message: string | null): Record<string, string> {
+  return message === null ? {} : { ...errors, [id]: message };
+}
+
+/** A refusal means the data on screen is out of date, so it is read again; a lost connection is not. */
+export function reloadsAfter(failure: PanelFailure): boolean {
+  return failure !== 'network';
+}
+
+/** A request decided elsewhere stays on screen with its status and message instead of vanishing. */
+export function keepsCardAfter(failure: PanelFailure): boolean {
+  return failure === 'not-pending';
 }

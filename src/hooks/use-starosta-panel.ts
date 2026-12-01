@@ -3,7 +3,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   decisionErrorMessage,
+  keepsCardAfter,
   moveErrorMessage,
+  nextErrors,
+  type PanelFailure,
+  reloadsAfter,
   pendingCount,
   shownRequests,
   subgroupSeats,
@@ -89,9 +93,6 @@ export function useStarostaPanel() {
     void load();
   };
 
-  const withoutError = (id: string) =>
-    setErrors((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)));
-
   const decide = async (requestId: string, decision: 'approve' | 'reject'): Promise<void> => {
     const current = userRef.current;
     if (!current || busyRef.current) {
@@ -100,7 +101,7 @@ export function useStarostaPanel() {
     const toGroup = loaded?.requests.find((request) => request.id === requestId)?.toGroup ?? '';
     busyRef.current = true;
     setBusyId(requestId);
-    withoutError(requestId);
+    let failure: PanelFailure | null = null;
     try {
       const result =
         decision === 'approve'
@@ -108,15 +109,20 @@ export function useStarostaPanel() {
           : await groupChangesService.reject(current, requestId);
       if (result.ok) {
         setDecidedIds((ids) => [...ids, requestId]);
-        await load();
       } else {
-        setErrors((all) => ({ ...all, [requestId]: decisionErrorMessage(result.error, toGroup) }));
-        if (result.error === 'not-pending' || result.error === 'invalid-target') {
-          await load();
-        }
+        failure = result.error;
       }
     } catch {
-      setErrors((all) => ({ ...all, [requestId]: decisionErrorMessage('network', toGroup) }));
+      failure = 'network';
+    }
+    try {
+      setErrors((all) => nextErrors(all, requestId, failure ? decisionErrorMessage(failure, toGroup) : null));
+      if (failure && keepsCardAfter(failure)) {
+        setDecidedIds((ids) => [...ids, requestId]);
+      }
+      if (!failure || reloadsAfter(failure)) {
+        await load();
+      }
     } finally {
       busyRef.current = false;
       setBusyId(null);
@@ -130,16 +136,20 @@ export function useStarostaPanel() {
     }
     busyRef.current = true;
     setBusyId(studentId);
-    withoutError(studentId);
+    let failure: PanelFailure | null = null;
     try {
       const result = await groupChangesService.moveStudent(current, { studentId, kind: 'lab', toGroup });
-      if (result.ok) {
-        await load();
-      } else {
-        setErrors((all) => ({ ...all, [studentId]: moveErrorMessage(result.error, toGroup) }));
+      if (!result.ok) {
+        failure = result.error;
       }
     } catch {
-      setErrors((all) => ({ ...all, [studentId]: moveErrorMessage('network', toGroup) }));
+      failure = 'network';
+    }
+    try {
+      setErrors((all) => nextErrors(all, studentId, failure ? moveErrorMessage(failure, toGroup) : null));
+      if (!failure || reloadsAfter(failure)) {
+        await load();
+      }
     } finally {
       busyRef.current = false;
       setBusyId(null);
