@@ -65,7 +65,8 @@ Configuration is loaded by [`src/env.ts`](./src/env.ts) (which reads `backend/.e
 | `POSTGRES_USER` | Compose | `planner` | PostgreSQL user created by `docker-compose.yml`. |
 | `POSTGRES_PASSWORD` | Compose | — | PostgreSQL password required by `docker-compose.yml` (no fallback default). |
 | `POSTGRES_DB` | Compose | `planner` | Default database created by `docker-compose.yml`. |
-| `NODE_ENV` | No | — | When set to `production`, `npm run db:reset` refuses to run. |
+| `NODE_ENV` | No | — | When set to `production`, `npm run db:reset` and `npm run db:seed` refuse to run. |
+| `SEED_DEMO_PASSWORD` | For `db:seed` | — | Shared password (`10`–`256` characters) used by `npm run db:seed` for the four dev/test demo accounts. Has no fallback default and is never printed; use `seed:admin` in production. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | For `seed:admin` | — | First admin account, see below. Set them in the shell, never in a committed file. |
 
 \* Either `DATABASE_URL` or the full set of `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` must be provided.
@@ -80,7 +81,7 @@ Run inside `backend/` (or from the repository root with `npm --prefix backend ru
 | `start` | `tsx src/server.ts` | Start the Fastify server without watching. |
 | `db:migrate` | `tsx scripts/migrate.ts` | Apply pending `.sql` migrations from `migrations/` using `node-pg-migrate` (`public.pgmigrations`). |
 | `db:reset` | `tsx scripts/reset.ts` | Drop and recreate the `public` schema, then reapply all migrations. Refuses to run when `NODE_ENV=production`. |
-| `db:seed` | `tsx scripts/seed.ts` | Idempotently insert baseline seed rows in a transaction. Requires migrations to be applied first. |
+| `db:seed` | `tsx scripts/seed.ts` | Idempotently insert `app_meta`, baseline `email_domain_role` rows, and one verified demo account per role using `SEED_DEMO_PASSWORD`. Refuses to run when `NODE_ENV=production`. |
 | `seed:admin` | `tsx scripts/seed-admin.ts` | Create the first admin account, see below. |
 | `lint` | `eslint .` | Run ESLint across backend TypeScript files. |
 | `typecheck` | `tsc --noEmit` | Run strict TypeScript typechecking. |
@@ -92,14 +93,33 @@ Run inside `backend/` (or from the repository root with `npm --prefix backend ru
 - **Migrations** live in [`migrations/`](./migrations) as numbered SQL files (for example `0001_init.sql`) containing `-- Up Migration` and `-- Down Migration` markers for `node-pg-migrate`. All pending migrations run in one transaction, so a file must not contain its own `BEGIN`/`COMMIT` or `CONCURRENTLY` statements.
 - **Tests** use `TEST_DATABASE_URL` (separate from `DATABASE_URL`). Each integration test creates a throwaway database via the `/postgres` admin database on the `TEST_DATABASE_URL` server, runs migrations on it, and drops it with `DROP DATABASE ... WITH (FORCE)` in `t.after()`. Make sure the `TEST_DATABASE_URL` role has `CREATEDB` privileges (the default `planner` role in Docker Compose and `postgres` in CI both do).
 
+### Accounts schema (`0002`–`0004`)
+
+| Table | Purpose | Key columns & constraints |
+|---|---|---|
+| `app_user` | Registered user accounts | `id`, lowercase `email` (`CHECK (email = lower(email))` + unique index on `lower(email)`), `$argon2id$` `password_hash`, `base_role` (`student` \| `lecturer`), `email_verified_at`, `created_at` |
+| `email_domain_role` | PK e-mail domain → base role mapping | `id`, lowercase unique `domain`, `role` (`student` \| `lecturer`); seeded with `student.pk.edu.pl` → `student`, `doktorant.pk.edu.pl` → `student`, `pk.edu.pl` → `lecturer` |
+| `email_verification` | OTP hashes for e-mail verification and password reset | `id`, `user_id` (`ON DELETE CASCADE`), `purpose` (`email_verify` \| `password_reset`), 32-byte `bytea` `code_hash`, `attempts`, `max_attempts`, `expires_at`, `used_at`, `created_at` |
+| `session` | Server-side opaque session hashes | `id`, 32-byte SHA-256 `token_hash`, `user_id` (`ON DELETE CASCADE`), `created_at`, `last_used_at`, `expires_at`, `revoked_at` |
+| `role_assignment` | Elevated role grants (`starosta`, `admin`) | `id`, `user_id` (`ON DELETE CASCADE`), `role`, `scope`, `assigned_by`, `active`, `created_at` |
+
+## Seeding dev demo accounts (`db:seed`)
+
+`npm run db:seed` prepares a local/CI development database after migrations. It refuses to run when `NODE_ENV=production`, requires `SEED_DEMO_PASSWORD` (`10`–`256` characters, never defaulted in code and never printed), and idempotently seeds `app_meta`, the baseline `email_domain_role` rows, and four verified demo accounts (`email_verified_at` set, `$argon2id$` password hashes):
+
+- `student.demo@student.pk.edu.pl` (`student`)
+- `starosta.demo@student.pk.edu.pl` (`starosta` via active `role_assignment` with `scope = 'demo-group'`)
+- `lecturer.demo@pk.edu.pl` (`lecturer`)
+- `admin.demo@pk.edu.pl` (`admin` via active `role_assignment` with `scope = NULL`)
+
 ## Seeding the first admin
 
 `npm run seed:admin` creates the first admin account or gives the admin role to an existing verified one. It reads two variables from the environment:
 
-- `ADMIN_EMAIL`: required; must be a PK address the sign-up domain table accepts (`@pk.edu.pl` or `@student.pk.edu.pl`), because sign-in looks up only those. The base role comes from the domain, as for any account; the admin role is an extra assignment on top.
+- `ADMIN_EMAIL`: required; must be a PK address whose domain exists in `email_domain_role` (by default `pk.edu.pl`, `student.pk.edu.pl`, or `doktorant.pk.edu.pl`), because sign-in resolves domains from that table. The base role comes from `email_domain_role`, as for any account; the admin role is an extra assignment on top.
 - `ADMIN_PASSWORD`: required, never has a default and is never printed. Between 10 (the sign-up minimum) and 256 characters, in every environment.
 
-It runs in one transaction and is safe to repeat. A new account is created verified, with an active `admin` assignment (`assigned_by` empty, scope empty). An existing verified account (e.g. from sign-up and e-mail verification) gets the assignment, and its password is never overwritten: change it through a password reset, not the seed. An existing unverified account is refused (exit code 1, nothing written), because anyone can sign up on someone else's PK address: remove it or verify it first. Demo accounts from the mobile app's mock data are never seeded.
+It runs in one transaction and is safe to repeat. A new account is created verified, with an active `admin` assignment (`assigned_by` empty, scope empty). An existing verified account (e.g. from sign-up and e-mail verification) gets the assignment, and its password is never overwritten: change it through a password reset, not the seed. An existing unverified account is refused (exit code 1, nothing written), because anyone can sign up on someone else's PK address: remove it or verify it first. `seed:admin` is safe in production and never seeds dev demo accounts (use `db:seed` for dev/test demo accounts).
 
 ```sh
 ADMIN_EMAIL=admin@pk.edu.pl ADMIN_PASSWORD='<long secret>' npm run seed:admin
@@ -125,7 +145,7 @@ A session lasts 30 days from the last use and at most 90 days from sign-in.
 
 ## Not working yet
 
-- There is no e-mail verification step, so accounts are verified only by the admin seed or by hand in the database.
+- There is no e-mail verification or password-reset endpoint yet (`email_verification` table schema is in place for upcoming work), so accounts are verified only by `db:seed` (dev/test), `seed:admin`, or by hand in the database.
 
 ## Directory layout
 
