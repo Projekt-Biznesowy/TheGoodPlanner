@@ -12,6 +12,9 @@ export interface PlanTab {
   label: string;
 }
 
+/** How often a class series meets (`class_series.recurrence` in the data model): every week, or week A / B only. */
+export type ClassRecurrence = 'weekly' | 'weekA' | 'weekB';
+
 export interface ScheduleClassItem {
   id: string;
   startTime: string;
@@ -29,10 +32,14 @@ export interface ScheduleClassItem {
   remote?: boolean;
   /** Optional saved Microsoft Teams meeting URL. */
   teamsUrl?: string;
+  /** Week A / B classes; every week when missing. */
+  recurrence?: ClassRecurrence;
 }
 
 export interface ScheduleDay {
   id: string;
+  /** ISO date of the day in the shown week, e.g. 2026-11-09. */
+  date?: string;
   shortLabel: string;
   dayNumber: string;
   fullDateLabel: string;
@@ -73,6 +80,7 @@ export const CURRENT_CLASS_BANNER: CurrentClassBanner = {
 export const SCHEDULE_DAYS: ScheduleDay[] = [
   {
     id: 'mon-9',
+    date: '2026-11-09',
     shortLabel: 'Pn',
     dayNumber: '9',
     fullDateLabel: 'Poniedziałek, 9 listopada',
@@ -120,6 +128,7 @@ export const SCHEDULE_DAYS: ScheduleDay[] = [
   },
   {
     id: 'tue-10',
+    date: '2026-11-10',
     shortLabel: 'Wt',
     dayNumber: '10',
     fullDateLabel: 'Wtorek, 10 listopada',
@@ -158,6 +167,7 @@ export const SCHEDULE_DAYS: ScheduleDay[] = [
   },
   {
     id: 'wed-11',
+    date: '2026-11-11',
     shortLabel: 'Śr',
     dayNumber: '11',
     fullDateLabel: 'Środa, 11 listopada',
@@ -193,6 +203,7 @@ export const SCHEDULE_DAYS: ScheduleDay[] = [
   },
   {
     id: 'thu-12',
+    date: '2026-11-12',
     shortLabel: 'Cz',
     dayNumber: '12',
     fullDateLabel: 'Czwartek, 12 listopada',
@@ -222,6 +233,7 @@ export const SCHEDULE_DAYS: ScheduleDay[] = [
   },
   {
     id: 'fri-13',
+    date: '2026-11-13',
     shortLabel: 'Pt',
     dayNumber: '13',
     fullDateLabel: 'Piątek, 13 listopada',
@@ -241,6 +253,7 @@ export const SCHEDULE_DAYS: ScheduleDay[] = [
         endTime: '11:45',
         kind: 'lab',
         title: 'Projekt zespołowy',
+        recurrence: 'weekA',
         room: 's. 2.14',
         lecturer: 'dr Anna Nowak',
       },

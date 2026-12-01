@@ -4,7 +4,7 @@ Epic: SCRUM-58 Role screens: every app screen working on mock data · Created 20
 Sources: SCRUM-62, SCRUM-72 (starosta panel, uses the contract built here); Figma "Student · Moja grupa i zmiana grupy"; `StudentGrupy.dc.html` and `StarostaGrupa.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`).
 
 ## Current state
-Ticket in progress: SCRUM-62 (all steps done, pull request pending) · Branch: feat/SCRUM-62-my-group · Next step: none in SCRUM-62; SCRUM-72 builds the starosta panel on this contract
+Ticket in progress: SCRUM-61 · Branch: feat/SCRUM-61-week-ics-export · Next step: SCRUM-61.1
 
 ## Steps
 
@@ -26,7 +26,26 @@ Ticket in progress: SCRUM-62 (all steps done, pull request pending) · Branch: f
   - Done when: the student and starosta flows and a one-off approval are checked in the browser in light and dark mode, and the handoff entry is written.
   - Depends on: SCRUM-62.3
 
+### SCRUM-61 Student weekly plan: holidays and .ics export
+- [ ] SCRUM-61.1 Semester calendar and plan dates
+  - Files: `src/data/mock-semester.ts`, `src/data/semester.ts`, `src/data/__tests__/semester.test.ts`, `src/data/mock-schedule.ts`
+  - Done when: tests cover days off, week A/B parity from the week A Monday and the dates of one weekday across the semester.
+  - Depends on: none
+- [ ] SCRUM-61.2 Plan .ics file for the whole semester
+  - Files: `src/data/ics-export.ts`, `src/data/__tests__/ics-export.test.ts`
+  - Done when: tests cover the Europe/Warsaw time zone, week A/B, cancelled classes, days off, semester bounds, changes in the shown week only, escaping and line folding.
+  - Depends on: SCRUM-61.1
+- [ ] SCRUM-61.3 Sharing, export sheet and holiday column
+  - Files: `src/services/plan-export.ts`, `src/services/plan-export.web.ts`, `src/components/export-sheet.tsx`, `src/components/week-grid.tsx`, `package.json`
+  - Done when: the sheet offers only the .ics file, shares or downloads it and shows an error on failure; the week shows the holiday column instead of classes.
+  - Depends on: SCRUM-61.2
+- [ ] SCRUM-61.4 Browser check and section docs
+  - Files: `docs/sections/schedule/schedule_todo.md`, `docs/sections/schedule/architecture.md`
+  - Done when: the holiday column and the downloaded file are checked in the browser in light and dark mode, and the handoff entry is written.
+  - Depends on: SCRUM-61.3
+
 ## Open questions
+- [ ] PDF export of the week ("Jako PDF (ten tydzień)"): waits for the team's decision D10; the sheet offers only .ics until then
 - [ ] A table for group change requests is missing from the ERD draft; proposed `prosba_zmiany_grupy` (team: SCRUM-47)
 
 ## Handoff log
