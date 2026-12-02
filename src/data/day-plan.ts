@@ -1,0 +1,82 @@
+import type { ScheduleClassItem, ScheduleDay } from '@/data/mock-schedule';
+import type { SemesterCalendar } from '@/data/mock-semester';
+import { dayOffLabel } from '@/data/semester';
+import type { AppNotification } from '@/services/notifications-types';
+
+/** Rules of the student's day plan (StudentPlan.dc.html, SCRUM-60). */
+
+export type DayContent =
+  | { kind: 'day-off'; label: string }
+  | { kind: 'classes'; items: ScheduleClassItem[] }
+  | { kind: 'empty'; title: string; description: string };
+
+/** What the day view shows: a day off wins over classes; then the tab filter and the hidden classes. */
+export function dayContent(input: {
+  day: ScheduleDay;
+  tab: 'main' | 'labs';
+  hiddenIds: readonly string[];
+  calendar: SemesterCalendar;
+}): DayContent {
+  const { day, tab, hiddenIds, calendar } = input;
+  const holiday = day.date ? dayOffLabel(calendar, day.date) : null;
+  if (holiday) {
+    return { kind: 'day-off', label: holiday };
+  }
+  const inTab = tab === 'labs' ? day.classes.filter((item) => item.kind === 'lab') : day.classes;
+  const items = inTab.filter((item) => !hiddenIds.includes(item.id));
+  if (items.length > 0) {
+    return { kind: 'classes', items };
+  }
+  if (tab === 'labs') {
+    return {
+      kind: 'empty',
+      title: 'Brak laboratoriów tego dnia',
+      description: 'Zakładka „Tylko laby” pokazuje zajęcia typu LAB z Twojego planu.',
+    };
+  }
+  if (inTab.length > 0) {
+    return {
+      kind: 'empty',
+      title: 'Wszystkie zajęcia tego dnia ukryte',
+      description: 'Ukryte zajęcia przywrócisz przyciskiem „Przywróć”.',
+    };
+  }
+  return { kind: 'empty', title: 'Brak zajęć tego dnia', description: '' };
+}
+
+/** "Ukryte u Ciebie: 3 zajęcia" / "5 zajęć". */
+export function hiddenCountLabel(n: number): string {
+  const lastTwo = n % 100;
+  const last = n % 10;
+  const few = last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14);
+  return `Ukryte u Ciebie: ${n} ${n === 1 || few ? 'zajęcia' : 'zajęć'}`;
+}
+
+export type PlanSyncStatus = 'loading' | 'ok' | 'failed';
+export type PlanViewState = 'ready' | 'loading' | 'no-network' | 'offline' | 'error';
+
+/** Which plan state the screen shows (Figma "Plan się pobiera", "Pierwsze uruchomienie bez internetu", "Offline", "Błąd odświeżania"). */
+export function planViewState(input: { sync: PlanSyncStatus; savedAt: string | null; isOffline: boolean }): PlanViewState {
+  const { sync, savedAt, isOffline } = input;
+  if (!savedAt) {
+    if (isOffline || sync === 'failed') {
+      return 'no-network';
+    }
+    return sync === 'loading' ? 'loading' : 'ready';
+  }
+  if (isOffline) {
+    return 'offline';
+  }
+  return sync === 'failed' ? 'error' : 'ready';
+}
+
+/** The newest unread change or cancellation the student has not closed on the plan. */
+export function planChangeBanner(
+  items: AppNotification[],
+  dismissedIds: readonly string[],
+): { id: string; title: string; body: string } | null {
+  const newest = items
+    .filter((item) => (item.kind === 'change' || item.kind === 'cancellation') && item.readAt === null && !dismissedIds.includes(item.id))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  return newest ? { id: newest.id, title: newest.title, body: newest.body } : null;
+}
