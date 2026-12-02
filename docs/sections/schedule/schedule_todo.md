@@ -4,7 +4,7 @@ Epic: SCRUM-58 Role screens: every app screen working on mock data · Created 20
 Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes contract); Figma "Student · Moja grupa i zmiana grupy" and "Student · Przeglądarka planu"; `StudentGrupy.dc.html`, `StarostaGrupa.dc.html` and `StudentFiltry.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`); `docs/sections/schedule/architecture.md` (personalization never changes the official plan).
 
 ## Current state
-Ticket in progress: SCRUM-72 (all steps done, pull request pending; SCRUM-61, SCRUM-62 and SCRUM-63 merged) · Branch: feat/SCRUM-72-starosta-panel · Next step: none in SCRUM-72
+Ticket in progress: SCRUM-60 (all steps done, pull request pending; SCRUM-61, SCRUM-62, SCRUM-63 and SCRUM-72 merged) · Branch: feat/SCRUM-60-day-plan · Next step: none in SCRUM-60
 
 ## Steps
 
@@ -99,6 +99,20 @@ Ticket in progress: SCRUM-72 (all steps done, pull request pending; SCRUM-61, SC
   - Done when: the flows are checked in the browser in light and dark mode and the handoff entry is written.
   - Depends on: SCRUM-72.3
 
+### SCRUM-60 Student main plan (day): customize sheet, hidden classes, Teams and plan states
+- [x] SCRUM-60.1 Day plan rules, hidden classes and plan sync
+  - Files: `src/data/day-plan.ts`, `src/data/plan-personalization.ts`, `src/services/plan-sync*.ts`, tests
+  - Done when: tests cover the day content (day off, labs tab, all hidden, no classes), the hidden count plural, the plan state from the refresh result and the network, the change banner, and hiding and restoring classes kept per user on the device.
+  - Depends on: none
+- [x] SCRUM-60.2 Customize sheet and day plan screen
+  - Files: `src/components/customize-plan-sheet.tsx`, `src/hooks/use-plan-sync.ts`, `src/state/plan-personalization.tsx`, `src/app/student/plan.tsx`
+  - Done when: the header button and "+ Zakładka" open "Dostosuj swój plan" (no alert), hide mode and "Przywróć" work and survive a restart, remote classes show "Zdalnie" and "Teams", empty states, the change banner and the four plan states show as in the prototype.
+  - Depends on: SCRUM-60.1
+- [x] SCRUM-60.3 Browser check and section docs
+  - Files: `docs/sections/schedule/schedule_todo.md`, `docs/sections/schedule/architecture.md`
+  - Done when: the flows are checked in the browser in light and dark mode and the handoff entry is written.
+  - Depends on: SCRUM-60.2
+
 ## Open questions
 - [ ] PDF export of the week ("Jako PDF (ten tydzień)"): waits for the team's decision D10; the sheet offers only .ics until then
 - [ ] A table for group change requests is missing from the ERD draft; proposed `prosba_zmiany_grupy` (team: SCRUM-47)
@@ -160,4 +174,12 @@ Ticket in progress: SCRUM-72 (all steps done, pull request pending; SCRUM-61, SC
   - Decisions do not create notifications; the student sees the status and new groups on the Grupa tab.
   - Request times ("dziś, 9:40", "wczoraj") are relative to the moment the panel loaded.
 - Fragile / not covered: only lab subgroups can be reassigned (as in the prototype); the mock keeps everything in memory, so a reload restores the demo data.
+
+### 2026-12-02 · SCRUM-60.1–SCRUM-60.3
+- Done: the day plan has no PoC alert any more. "Dostosuj plan" and "+ Zakładka" open `CustomizePlanSheet` (new tab and add classes go to the plan browser, the third option starts hide mode); "Ukryj u mnie" hides a class series, kept per user on the device as `hiddenClassIds` in the plan personalization (also left out of the week view), "Przywróć" brings them back; remote classes show "Zdalnie" and a "Teams" button with the lecturer's link; empty states and "Dzień wolny" come from `dayContent`; the newest unread change or cancellation shows as a banner; plan states come from `usePlanSync` (`plan-sync` mock and `useNetworkStatus`).
+- Next conversation needs to know:
+  - The plan states are demo data until offline storage (ROADMAP C3): `EXPO_PUBLIC_PLAN_SCENARIO=loading|first-offline|error npx expo start` shows the other states; losing the network shows the offline state with the stored plan.
+  - The change banner only hides for the visit ("Zamknij"); it does not mark the notification as read.
+  - "Ukryj u mnie" is a button under the card; the shared `ClassCard` is unchanged.
+- Fragile / not covered: the loading and first-start-offline states were checked in unit tests, not in the browser; real push notifications are out of scope.
 
