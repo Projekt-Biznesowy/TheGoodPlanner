@@ -78,6 +78,12 @@ describe('plan state', () => {
   test('a failed refresh with a stored plan shows it with the error banner', () => {
     expect(planViewState({ sync: 'failed', savedAt, isOffline: false })).toBe('error');
   });
+
+  test('retrying after a failed refresh keeps the error banner until the answer comes', () => {
+    expect(planViewState({ sync: 'loading', savedAt, isOffline: false, retrying: true })).toBe('error');
+    expect(planViewState({ sync: 'loading', savedAt: null, isOffline: false, retrying: true })).toBe('no-network');
+    expect(planViewState({ sync: 'loading', savedAt, isOffline: false, retrying: false })).toBe('ready');
+  });
 });
 
 describe('plan change banner', () => {

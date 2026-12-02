@@ -56,8 +56,20 @@ export type PlanSyncStatus = 'loading' | 'ok' | 'failed';
 export type PlanViewState = 'ready' | 'loading' | 'no-network' | 'offline' | 'error';
 
 /** Which plan state the screen shows (Figma "Plan się pobiera", "Pierwsze uruchomienie bez internetu", "Offline", "Błąd odświeżania"). */
-export function planViewState(input: { sync: PlanSyncStatus; savedAt: string | null; isOffline: boolean }): PlanViewState {
-  const { sync, savedAt, isOffline } = input;
+export function planViewState(input: {
+  sync: PlanSyncStatus;
+  savedAt: string | null;
+  isOffline: boolean;
+  /** "Spróbuj ponownie" is running after a failed refresh: the failed state stays until the answer. */
+  retrying?: boolean;
+}): PlanViewState {
+  const { sync, savedAt, isOffline, retrying = false } = input;
+  if (retrying && sync === 'loading') {
+    if (!savedAt) {
+      return 'no-network';
+    }
+    return isOffline ? 'offline' : 'error';
+  }
   if (!savedAt) {
     if (isOffline || sync === 'failed') {
       return 'no-network';

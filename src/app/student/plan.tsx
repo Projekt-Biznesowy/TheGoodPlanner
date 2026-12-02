@@ -300,6 +300,7 @@ export default function PlanScreen() {
               description="Pierwsze pobranie planu wymaga internetu. Potem plan zapisze się na telefonie i będzie działał też offline."
               hint="Przypomnienia o zajęciach włączą się po pobraniu planu."
               onRetry={planSync.retry}
+              retrying={planSync.sync === 'loading'}
             />
           ) : null}
           {viewState === 'offline' ? (
@@ -312,6 +313,7 @@ export default function PlanScreen() {
               title="Nie udało się odświeżyć planu"
               description={`Serwer nie odpowiada. Pokazujemy plan zapisany na telefonie${savedAtLabel ? ` (${savedAtLabel})` : ''}, więc może nie mieć najnowszych zmian.`}
               onRetry={planSync.retry}
+              retrying={planSync.retrying}
             />
           ) : null}
 
