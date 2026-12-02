@@ -179,6 +179,7 @@ Ticket in progress: SCRUM-60 (all steps done, pull request pending; SCRUM-61, SC
 - Done: the day plan has no PoC alert any more. "Dostosuj plan" and "+ Zakładka" open `CustomizePlanSheet` (new tab and add classes go to the plan browser, the third option starts hide mode); "Ukryj u mnie" hides a class series, kept per user on the device as `hiddenClassIds` in the plan personalization (also left out of the week view), "Przywróć" brings them back; remote classes show "Zdalnie" and a "Teams" button with the lecturer's link; empty states and "Dzień wolny" come from `dayContent`; the newest unread change or cancellation shows as a banner; plan states come from `usePlanSync` (`plan-sync` mock and `useNetworkStatus`).
 - Next conversation needs to know:
   - The plan states are demo data until offline storage (ROADMAP C3): `EXPO_PUBLIC_PLAN_SCENARIO=loading|first-offline|error npx expo start` shows the other states; losing the network shows the offline state with the stored plan.
+  - Without a network `usePlanSync` does not call the service; it keeps the stored plan and refreshes again once the network returns. While "Spróbuj ponownie" runs, the error or no-network screen stays on with a busy button (`retrying`).
   - The change banner only hides for the visit ("Zamknij"); it does not mark the notification as read.
   - "Ukryj u mnie" is a button under the card; the shared `ClassCard` is unchanged.
 - Fragile / not covered: the loading and first-start-offline states were checked in unit tests, not in the browser; real push notifications are out of scope.
