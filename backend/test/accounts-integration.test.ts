@@ -85,17 +85,18 @@ test('resetDatabase and seedDatabase create all five accounts tables and four ve
   const assignments = await pool.query<{
     email: string;
     role: string;
-    scope: string | null;
+    group_code: string | null;
     active: boolean;
   }>(
-    `SELECT u.email, a.role, a.scope, a.active
+    `SELECT u.email, a.role, g.code AS group_code, a.active
      FROM public.role_assignment a
      JOIN public.app_user u ON u.id = a.user_id
+     LEFT JOIN public.student_group g ON g.id = a.student_group_id
      ORDER BY a.role`,
   );
   assert.deepEqual(assignments.rows, [
-    { email: 'admin.demo@pk.edu.pl', role: 'admin', scope: null, active: true },
-    { email: 'starosta.demo@student.pk.edu.pl', role: 'starosta', scope: 'demo-group', active: true },
+    { email: 'admin.demo@pk.edu.pl', role: 'admin', group_code: null, active: true },
+    { email: 'starosta.demo@student.pk.edu.pl', role: 'starosta', group_code: 'GL1', active: true },
   ]);
 });
 

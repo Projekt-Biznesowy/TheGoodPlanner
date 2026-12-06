@@ -5,6 +5,7 @@ import { buildApp } from '../src/app.ts';
 import type { SessionStore } from '../src/session/session-store.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
+import { assignRole } from './support/groups.ts';
 
 type Ctx = { after: (fn: () => Promise<void> | void) => void };
 
@@ -51,8 +52,7 @@ async function setup(t: Ctx, sessionStore: SessionStore = createMemorySessionSto
     const id = rows[0]!.id;
     return { id, token: await sessionStore.issue(id) };
   }
-  const assign = (userId: string, role: 'admin' | 'starosta') =>
-    pool.query('INSERT INTO role_assignment (user_id, role) VALUES ($1, $2)', [userId, role]);
+  const assign = (userId: string, role: 'admin' | 'starosta') => assignRole(pool, userId, role);
   const get = (url: string, authorization?: string) =>
     app.inject({ method: 'GET', url, ...(authorization ? { headers: { authorization } } : {}) });
   const bearer = (token: string) => `Bearer ${token}`;
@@ -128,7 +128,7 @@ test('deactivating an admin assignment makes the next request with the same toke
   const { id, token } = await createUser('adam@student.pk.edu.pl', 'student');
   await assign(id, 'admin');
   assert.equal((await get('/test/lecturer-admin', bearer(token))).statusCode, 200);
-  await pool.query('UPDATE role_assignment SET active = false WHERE user_id = $1', [id]);
+  await pool.query('UPDATE role_assignment SET active = false, revoked_by = user_id, revoked_at = now() WHERE user_id = $1', [id]);
   const response = await get('/test/lecturer-admin', bearer(token));
   assert.equal(response.statusCode, 403);
   assert.deepEqual(response.json(), FORBIDDEN);

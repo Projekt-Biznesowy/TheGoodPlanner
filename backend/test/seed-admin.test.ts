@@ -43,9 +43,9 @@ test('seeding creates a verified account with one active admin assignment from t
   assert.equal(user.rows[0].email, EMAIL);
   assert.equal(user.rows[0].base_role, 'lecturer');
   assert.notEqual(user.rows[0].email_verified_at, null);
-  const roles = await pool.query('SELECT user_id, role, scope, assigned_by, active FROM role_assignment');
+  const roles = await pool.query('SELECT user_id, role, student_group_id, assigned_by, revoked_by, revoked_at, active FROM role_assignment');
   assert.deepEqual(roles.rows, [
-    { user_id: result.id, role: 'admin', scope: null, assigned_by: null, active: true },
+    { user_id: result.id, role: 'admin', student_group_id: null, assigned_by: null, revoked_by: null, revoked_at: null, active: true },
   ]);
 });
 

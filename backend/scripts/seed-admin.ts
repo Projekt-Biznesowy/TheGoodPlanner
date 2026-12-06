@@ -63,8 +63,8 @@ export async function seedAdmin(pool: Pool, input: SeedAdminInput): Promise<Seed
       id = row.id;
     }
     const assigned = await client.query(
-      `INSERT INTO role_assignment (user_id, role, scope, assigned_by) VALUES ($1, 'admin', NULL, NULL)
-       ON CONFLICT (user_id, role, scope) WHERE active DO NOTHING`,
+      `INSERT INTO role_assignment (user_id, role, assigned_by) VALUES ($1, 'admin', NULL)
+       ON CONFLICT (user_id) WHERE active AND role = 'admin' DO NOTHING`,
       [id],
     );
     await client.query('COMMIT');

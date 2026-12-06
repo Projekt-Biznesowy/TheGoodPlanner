@@ -14,6 +14,7 @@ import {
   DEMO_ACCOUNTS,
   seedDatabase,
 } from '../scripts/seed.ts';
+import { seedPlan } from '../scripts/seed-plan.ts';
 import { createMigratedTestDatabase, createThrowawayDatabase } from './support/test-db.ts';
 
 const DEMO_PASSWORD = 'demo-seed-password-1';
@@ -30,7 +31,7 @@ test('runMigrations applies SQL migrations and is idempotent on repeat runs', as
   const firstRun = await runMigrations(databaseUrl, { logger: silentMigrationLogger });
   assert.deepEqual(
     firstRun.map((migration) => migration.name),
-    ['0001_init', '0002_accounts', '0003_session', '0004_users_schema_completion', '0005_university_schedule', '0006_groups'],
+    ['0001_init', '0002_accounts', '0003_session', '0004_users_schema_completion', '0005_university_schedule', '0006_groups', '0008_starosta_assignment_scope'],
   );
 
   const secondRun = await runMigrations(databaseUrl, { logger: silentMigrationLogger });
@@ -46,6 +47,7 @@ test('runMigrations applies SQL migrations and is idempotent on repeat runs', as
     { name: '0004_users_schema_completion' },
     { name: '0005_university_schedule' },
     { name: '0006_groups' },
+    { name: '0008_starosta_assignment_scope' },
   ]);
 
   const tableCheck = await pool.query<{ table_name: string | null }>(
@@ -78,7 +80,7 @@ test('resetDatabase drops and recreates the public schema and reapplies migratio
   });
   assert.deepEqual(
     applied.map((migration) => migration.name),
-    ['0001_init', '0002_accounts', '0003_session', '0004_users_schema_completion', '0005_university_schedule', '0006_groups'],
+    ['0001_init', '0002_accounts', '0003_session', '0004_users_schema_completion', '0005_university_schedule', '0006_groups', '0008_starosta_assignment_scope'],
   );
 
   const extraTable = await pool.query<{ table_name: string | null }>(
@@ -168,8 +170,9 @@ test('resetDatabase plus seedDatabase creates all five accounts tables and four 
   assert.equal(seeded.metaInserted, 1);
   assert.equal(seeded.domainRolesInserted, 0);
   assert.equal(seeded.usersInserted, 4);
+  assert.equal(seeded.demoGroupRowsInserted, 4);
   assert.equal(seeded.roleAssignmentsInserted, 2);
-  assert.equal(seeded.inserted, 7);
+  assert.equal(seeded.inserted, 11);
 
   const tables = await pool.query<{ table_name: string }>(
     `SELECT table_name FROM information_schema.tables
@@ -216,27 +219,28 @@ test('resetDatabase plus seedDatabase creates all five accounts tables and four 
   const assignments = await pool.query<{
     email: string;
     role: string;
-    scope: string | null;
+    group_code: string | null;
     assigned_by: string | null;
     active: boolean;
   }>(
-    `SELECT u.email, a.role, a.scope, a.assigned_by, a.active
+    `SELECT u.email, a.role, g.code AS group_code, a.assigned_by, a.active
      FROM public.role_assignment a
      JOIN public.app_user u ON u.id = a.user_id
+     LEFT JOIN public.student_group g ON g.id = a.student_group_id
      ORDER BY a.role`,
   );
   assert.deepEqual(assignments.rows, [
     {
       email: 'admin.demo@pk.edu.pl',
       role: 'admin',
-      scope: null,
+      group_code: null,
       assigned_by: null,
       active: true,
     },
     {
       email: 'starosta.demo@student.pk.edu.pl',
       role: 'starosta',
-      scope: 'demo-group',
+      group_code: 'GL1',
       assigned_by: null,
       active: true,
     },
@@ -248,6 +252,23 @@ test('resetDatabase plus seedDatabase creates all five accounts tables and four 
     assert.ok(account);
     assert.equal(effectiveRole(account.baseRole, account.assignmentRoles), demo.role);
   }
+});
+
+test('seedDatabase and seedPlan share one GL1 dean group that the demo starosta is assigned to', async (t) => {
+  const { pool } = await createMigratedTestDatabase(t);
+  await seedDatabase(pool, { demoPassword: DEMO_PASSWORD, nodeEnv: 'test' });
+  await seedPlan(pool);
+
+  const groups = await pool.query<{ id: string }>(
+    "SELECT id FROM public.student_group WHERE code = 'GL1' AND kind = 'DEAN'",
+  );
+  assert.equal(groups.rowCount, 1);
+  const starosta = await pool.query<{ student_group_id: string }>(
+    `SELECT a.student_group_id FROM public.role_assignment a
+     JOIN public.app_user u ON u.id = a.user_id
+     WHERE u.email = 'starosta.demo@student.pk.edu.pl' AND a.active`,
+  );
+  assert.deepEqual(starosta.rows, [{ student_group_id: groups.rows[0]!.id }]);
 });
 
 test('seedDatabase restores missing baseline email_domain_role rows idempotently', async (t) => {
@@ -280,6 +301,7 @@ test('seedDatabase is idempotent on repeat runs and keeps password hashes unchan
     metaInserted: 0,
     domainRolesInserted: 0,
     usersInserted: 0,
+    demoGroupRowsInserted: 0,
     roleAssignmentsInserted: 0,
   });
 

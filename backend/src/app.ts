@@ -4,6 +4,10 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyServerOpt
 import type { AccountsRepo } from './accounts/accounts-repo.ts';
 import type { AttemptLimiter } from './accounts/attempt-limiter.ts';
 import type { PasswordVerifier } from './accounts/password.ts';
+import {
+  createStarostaCallerFacts,
+  type RoleAssignmentsRepo,
+} from './accounts/role-assignments-repo.ts';
 import { accountRoutes } from './accounts/routes.ts';
 import { registerGuard, type CallerFactsLoader } from './auth/guard.ts';
 import { checkDatabaseConnection, type Queryable } from './db.ts';
@@ -16,6 +20,7 @@ export interface AppDeps {
   verifyPassword?: PasswordVerifier;
   attemptLimiter?: AttemptLimiter;
   callerFacts?: CallerFactsLoader;
+  roleAssignments?: RoleAssignmentsRepo;
   corsOrigins?: readonly string[];
   logger?: boolean | { stream?: Writable; level?: LogLevel };
 }
@@ -189,7 +194,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     });
   }
 
-  registerGuard(app, deps);
+  const callerFacts =
+    deps.callerFacts ??
+    (deps.roleAssignments ? createStarostaCallerFacts(deps.roleAssignments) : undefined);
+  registerGuard(app, { ...deps, callerFacts });
 
   app.get('/health', { config: { access: 'public' } }, async (_request, reply) => {
     const ok = await checkDatabaseConnection(deps.db);

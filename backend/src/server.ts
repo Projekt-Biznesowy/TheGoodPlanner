@@ -1,5 +1,6 @@
 import { createAccountsRepo } from './accounts/accounts-repo.ts';
 import { getDummyHash } from './accounts/password.ts';
+import { createRoleAssignmentsRepo } from './accounts/role-assignments-repo.ts';
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { createPool } from './db.ts';
@@ -22,6 +23,7 @@ const app = buildApp({
   db: pool,
   sessionStore: createPgSessionStore(pool),
   accounts: createAccountsRepo(pool),
+  roleAssignments: createRoleAssignmentsRepo(pool),
   corsOrigins: config.corsOrigins,
   logger: true,
 });

@@ -6,6 +6,7 @@ import { buildApp, type AppDeps } from '../src/app.ts';
 import type { Access } from '../src/auth/guard.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
+import { assignRole } from './support/groups.ts';
 
 type Ctx = { after: (fn: () => Promise<void> | void) => void };
 
@@ -77,7 +78,7 @@ async function setup(t: Ctx, options: Options = {}) {
     );
     const id = rows[0]!.id;
     if (role === 'starosta' || role === 'admin') {
-      await pool.query('INSERT INTO role_assignment (user_id, role) VALUES ($1, $2)', [id, role]);
+      await assignRole(pool, id, role);
     }
     if (lecturerId) lecturerIds.set(id, lecturerId);
     return sessionStore.issue(id);

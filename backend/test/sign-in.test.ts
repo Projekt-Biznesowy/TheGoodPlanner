@@ -5,6 +5,7 @@ import { buildApp } from '../src/app.ts';
 import type { SessionStore } from '../src/session/session-store.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
+import { assignRole } from './support/groups.ts';
 
 type Ctx = { after: (fn: () => Promise<void> | void) => void };
 
@@ -111,7 +112,7 @@ test('an active starosta assignment makes the signed-in role starosta', async (t
   const { pool, signUp, signIn, verify } = await setup(t);
   const { id } = (await signUp(EMAIL)).json();
   await verify(EMAIL);
-  await pool.query("INSERT INTO role_assignment (user_id, role, scope) VALUES ($1, 'starosta', 'group-1')", [id]);
+  await assignRole(pool, id, 'starosta');
   const response = await signIn({ email: EMAIL, password: PASSWORD });
   assert.equal(response.json().user.role, 'starosta');
 });
@@ -120,10 +121,8 @@ test('an active admin assignment wins over starosta', async (t) => {
   const { pool, signUp, signIn, verify } = await setup(t);
   const { id } = (await signUp(EMAIL)).json();
   await verify(EMAIL);
-  await pool.query(
-    "INSERT INTO role_assignment (user_id, role, scope) VALUES ($1, 'starosta', 'group-1'), ($1, 'admin', NULL)",
-    [id],
-  );
+  await assignRole(pool, id, 'starosta');
+  await assignRole(pool, id, 'admin');
   const response = await signIn({ email: EMAIL, password: PASSWORD });
   assert.equal(response.json().user.role, 'admin');
 });
@@ -132,7 +131,7 @@ test('an inactive assignment is ignored', async (t) => {
   const { pool, signUp, signIn, verify } = await setup(t);
   const { id } = (await signUp(EMAIL)).json();
   await verify(EMAIL);
-  await pool.query("INSERT INTO role_assignment (user_id, role, active) VALUES ($1, 'admin', false)", [id]);
+  await pool.query("INSERT INTO role_assignment (user_id, role, active, revoked_by, revoked_at) VALUES ($1, 'admin', false, $1, now())", [id]);
   const response = await signIn({ email: EMAIL, password: PASSWORD });
   assert.equal(response.json().user.role, 'student');
 });
