@@ -97,3 +97,12 @@ A card layout like FK Planer needs only `{"reader": "cards"}`. For a grid, `time
 ```
 .venv/Scripts/python -m unittest
 ```
+
+## See what pdfplumber sees
+
+```
+.venv/Scripts/python visualize.py ../SCRUM-40-ocr/samples/imf-ft-1.pdf
+.venv/Scripts/python visualize.py samples/inf-st-fkplaner.pdf
+```
+
+Per page it prints the counts (chars grouped into words, rects, lines) and writes two images to `output/visual/` (gitignored): `<stem>-p<n>-words.png` with a blue box around every word from `extract_words`, and `<stem>-p<n>-shapes.png` with drawn rectangles in orange and lines in red. These boxes and shapes are all the readers work with: the PDF holds glyphs at coordinates, not a table.
