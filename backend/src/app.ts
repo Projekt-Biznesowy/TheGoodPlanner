@@ -8,6 +8,7 @@ import {
   createStarostaCallerFacts,
   type RoleAssignmentsRepo,
 } from './accounts/role-assignments-repo.ts';
+import { roleAssignmentRoutes } from './accounts/role-assignment-routes.ts';
 import { accountRoutes } from './accounts/routes.ts';
 import { registerGuard, type CallerFactsLoader } from './auth/guard.ts';
 import { checkDatabaseConnection, type Queryable } from './db.ts';
@@ -207,6 +208,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return reply.code(200).send({ status: 'ok', database: 'ok' });
   });
   accountRoutes(app, deps);
+  if (deps.roleAssignments) roleAssignmentRoutes(app, deps.roleAssignments);
 
   return app;
 }
