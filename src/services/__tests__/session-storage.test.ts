@@ -87,6 +87,36 @@ describe('parseSession and serializeSession', () => {
   });
 });
 
+describe('plan groups in a stored session', () => {
+  const planChoice = {
+  field: 'Informatyka, I st. sem. 1',
+  deanGroup: 'GL3',
+  lab: 'GL3',
+  exercise: 'C2',
+  plan: {
+    cohortId: 'inf-zima-2026-2027:i-st-sem-1',
+    groups: [
+      { code: 'GL3', kind: 'lab' as const, label: 'GL3' },
+      { code: 'C2', kind: 'exercise' as const, label: 'C2 (GL3+GL4)' },
+      { code: 'J1', kind: 'language' as const, label: 'grupa językowa J1 (mieszana)' },
+    ],
+  },
+};
+
+  test('groups picked from the imported plan survive a round trip', () => {
+    const session: AuthSession = { ...sampleSession, user: { ...sampleSession.user, groups: planChoice } };
+    expect(parseSession(serializeSession(session))).toEqual(session);
+  });
+
+  test('malformed plan groups make the stored session invalid', () => {
+    const broken = (plan: unknown) =>
+      JSON.stringify({ token: 't', user: { ...sampleSession.user, groups: { ...planChoice, plan } } });
+    expect(parseSession(broken({ groups: [] }))).toBeNull();
+    expect(parseSession(broken({ cohortId: 'c', groups: [{ code: 'GL3', kind: 'wf', label: 'GL3' }] }))).toBeNull();
+    expect(parseSession(broken({ cohortId: 'c', groups: [{ code: 'GL3', kind: 'lab' }] }))).toBeNull();
+  });
+});
+
 describe('native secure storage session persistence', () => {
   beforeEach(() => {
     mockSecureStoreMemory.clear();

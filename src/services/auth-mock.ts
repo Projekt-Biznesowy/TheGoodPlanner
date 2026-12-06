@@ -74,7 +74,11 @@ function parseSeededToken(token: string): { isDemo: boolean; userId: string } | 
 }
 
 function copyGroups(groups: GroupChoice | null): GroupChoice | null {
-  return groups ? { ...groups } : null;
+  if (!groups) {
+    return null;
+  }
+  const { plan, ...rest } = groups;
+  return plan ? { ...rest, plan: { cohortId: plan.cohortId, groups: plan.groups.map((group) => ({ ...group })) } } : rest;
 }
 
 function toUser(account: StoredMockAccount, fallbackGroups: GroupChoice | null = null): AuthUser {
@@ -401,7 +405,9 @@ export function createAuthMock({
       if (!account) {
         throw new Error(`Unknown user ${userId}`);
       }
-      account.groups = { ...choice };
+      account.groups = copyGroups(choice);
+      // The cohort picked in step 2 is the account's field from now on.
+      account.field = choice.field;
       return asUser(account);
     },
   };

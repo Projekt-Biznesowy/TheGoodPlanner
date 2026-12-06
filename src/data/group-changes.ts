@@ -1,6 +1,6 @@
 import type { StatusTone } from '@/components/ui/status-badge';
 import type { SegmentedOption } from '@/components/ui/segmented-control';
-import type { GroupChoice } from '@/data/groups';
+import { type GroupChoice, samePlanGroups } from '@/data/groups';
 import { settle } from '@/hooks/use-request';
 import type { AuthUser } from '@/services/auth-types';
 import type {
@@ -214,7 +214,8 @@ function sameChoice(a: GroupChoice | null, b: GroupChoice): boolean {
     a.field === b.field &&
     a.deanGroup === b.deanGroup &&
     a.lab === b.lab &&
-    a.exercise === b.exercise
+    a.exercise === b.exercise &&
+    samePlanGroups(a, b)
   );
 }
 

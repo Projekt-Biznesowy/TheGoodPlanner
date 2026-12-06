@@ -40,6 +40,25 @@ describe('profileDescription', () => {
     expect(profileDescription({ role: 'starosta', field: 'Informatyka, I st., rok 2', groups })).toMatch(/^Starosta · /);
   });
 
+  test('a student with groups from the plan shows the picked codes', () => {
+    const planGroups = {
+      ...groups,
+      field: 'Informatyka, I st. sem. 1',
+      deanGroup: 'GL3',
+      lab: 'GL3',
+      plan: {
+        cohortId: 'inf:i-st-sem-1',
+        groups: [
+          { code: 'GL3', kind: 'lab' as const, label: 'GL3' },
+          { code: 'C2', kind: 'exercise' as const, label: 'C2 (GL3+GL4)' },
+        ],
+      },
+    };
+    expect(profileDescription({ role: 'student', field: 'Informatyka, I st. sem. 1', groups: planGroups })).toBe(
+      'Student · Informatyka, I st. sem. 1 · GL3, C2',
+    );
+  });
+
   test('a student without groups shows the role and field only', () => {
     expect(profileDescription({ role: 'student', field: 'Informatyka, I st., rok 2', groups: null })).toBe(
       'Student · Informatyka, I st., rok 2',

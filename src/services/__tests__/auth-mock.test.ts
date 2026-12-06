@@ -431,6 +431,34 @@ describe('getCurrentUser, saveGroupChoice, and signOut', () => {
     expect(again.ok && again.session.user.groups).toEqual(INITIAL_CHOICE);
   });
 
+  test('groups picked from the plan are kept as a copy and the picked cohort becomes the field', async () => {
+    const service = fresh();
+    const signedIn = await service.signIn(student.email, student.password);
+    if (!signedIn.ok) throw new Error('sign-in failed');
+
+    const choice = {
+  field: 'Informatyka, I st. sem. 1',
+  deanGroup: 'GL3',
+  lab: 'GL3',
+  exercise: 'C2',
+  plan: {
+    cohortId: 'inf-zima-2026-2027:i-st-sem-1',
+    groups: [
+      { code: 'GL3', kind: 'lab' as const, label: 'GL3' },
+      { code: 'C2', kind: 'exercise' as const, label: 'C2 (GL3+GL4)' },
+      { code: 'J1', kind: 'language' as const, label: 'grupa językowa J1 (mieszana)' },
+    ],
+  },
+};
+    const saved = await service.saveGroupChoice(signedIn.session.user.id, choice);
+    expect(saved.groups).toEqual(choice);
+    expect(saved.field).toBe('Informatyka, I st. sem. 1');
+
+    choice.plan.groups.pop();
+    const current = await service.getCurrentUser(signedIn.session.token);
+    expect(current.ok && current.user.groups?.plan?.groups).toHaveLength(3);
+  });
+
   test('unknown tokens return unauthorized and signOut revokes the session token', async () => {
     const service = fresh();
     expect(await service.getCurrentUser('')).toEqual({ ok: false, error: 'unauthorized' });

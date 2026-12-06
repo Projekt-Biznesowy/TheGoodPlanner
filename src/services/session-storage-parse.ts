@@ -8,6 +8,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+const PLAN_KINDS: ReadonlySet<string> = new Set(['dean', 'lab', 'exercise', 'language']);
+
+type ParsedPlan = NonNullable<NonNullable<AuthUser['groups']>['plan']>;
+
+/** Plan groups of a stored choice; null when they are malformed. */
+function parsePlan(raw: unknown): ParsedPlan | null {
+  if (!isRecord(raw) || typeof raw.cohortId !== 'string' || !Array.isArray(raw.groups)) {
+    return null;
+  }
+  const groups: ParsedPlan['groups'] = [];
+  for (const item of raw.groups) {
+    if (
+      !isRecord(item) ||
+      typeof item.code !== 'string' ||
+      typeof item.label !== 'string' ||
+      typeof item.kind !== 'string' ||
+      !PLAN_KINDS.has(item.kind)
+    ) {
+      return null;
+    }
+    groups.push({ code: item.code, kind: item.kind as ParsedPlan['groups'][number]['kind'], label: item.label });
+  }
+  return { cohortId: raw.cohortId, groups };
+}
+
 function parseGroups(raw: unknown): AuthUser['groups'] | undefined {
   if (raw === null) {
     return null;
@@ -19,7 +44,11 @@ function parseGroups(raw: unknown): AuthUser['groups'] | undefined {
   if (typeof field !== 'string' || typeof deanGroup !== 'string' || typeof lab !== 'string' || typeof exercise !== 'string') {
     return undefined;
   }
-  return { field, deanGroup, lab, exercise };
+  if (raw.plan === undefined) {
+    return { field, deanGroup, lab, exercise };
+  }
+  const plan = parsePlan(raw.plan);
+  return plan ? { field, deanGroup, lab, exercise, plan } : undefined;
 }
 
 function parseUser(raw: unknown): AuthUser | null {

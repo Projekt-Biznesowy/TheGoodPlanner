@@ -1,3 +1,4 @@
+import { samePlanGroups } from '@/data/groups';
 import type { NetworkStatus } from '@/hooks/use-network-status';
 import type { AuthSession, AuthUser, CurrentUserResult, UserRole } from '@/services/auth-types';
 
@@ -94,7 +95,8 @@ export function areAuthUsersEqual(a: AuthUser | null, b: AuthUser | null): boole
     a.groups.field === b.groups.field &&
     a.groups.deanGroup === b.groups.deanGroup &&
     a.groups.lab === b.groups.lab &&
-    a.groups.exercise === b.groups.exercise
+    a.groups.exercise === b.groups.exercise &&
+    samePlanGroups(a.groups, b.groups)
   );
 }
 
