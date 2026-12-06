@@ -4,7 +4,9 @@ Epic: SCRUM-35 Plan import · Created 2026-11-24 by the bootstrap conversation.
 Sources: SCRUM-35, SCRUM-39, SCRUM-40, SCRUM-33; Confluence "Plany zajęć na PK", "28.10".
 
 ## Current state
-Ticket in progress: SCRUM-40 · Branch: spike/SCRUM-40-ocr-spike (created 2026-11-24 from main) · Next step: ~~SCRUM-40.10~~ (done 2026-11-24) none in SCRUM-40; next action is the user's: paste findings.md into Jira, open the PR, decide open questions; then SCRUM-39 bootstrap
+Ticket in progress: SCRUM-81 (epic SCRUM-79) · Branch: feat/SCRUM-80-pdf-demo-script (worktree `../TheGoodPlanner-SCRUM-80`, created 2026-12-06 from origin/main) · Next step: SCRUM-81.1, waiting for the user to print the FK Planer plan to PDF
+
+~~Ticket in progress: SCRUM-40 · Branch: spike/SCRUM-40-ocr-spike (created 2026-11-24 from main) · Next step: ~~SCRUM-40.10~~ (done 2026-11-24) none in SCRUM-40; next action is the user's: paste findings.md into Jira, open the PR, decide open questions; then SCRUM-39 bootstrap~~ (2026-12-06: superseded by SCRUM-79)
 
 ~~Ticket in progress: SCRUM-40 (40.1 to 40.8 done; 40.9 and 40.10 added 2026-11-24 on the user's request; the "Next step" below is ~~SCRUM-39 bootstrap~~ now SCRUM-40.9) · Branch: spike/SCRUM-40-ocr-spike ~~(not created yet)~~ (created 2026-11-24 from main) · Next step: SCRUM-39 bootstrap of steps. Next action is the user's: paste `spikes/SCRUM-40-ocr/findings.md` into Jira, open the PR, decide the open questions.~~ (2026-11-24: rewritten for clarity)
 
@@ -59,6 +61,37 @@ All files live in `spikes/SCRUM-40-ocr/`. Nothing goes into `src/` or the backen
   - Done when: the answers, the recommendation and the follow-up tickets reflect 40.8 and 40.9.
   - Depends on: SCRUM-40.8, SCRUM-40.9
 
+### SCRUM-79 PDF timetable reading demo
+Epic SCRUM-79 (not MVP; the MVP stays XLSX-only). All files live in `spikes/SCRUM-79-pdf-demo/`, which reuses `spikes/SCRUM-40-ocr/` (reader, samples, references, `score.py`) without changing it. Branch: `feat/SCRUM-80-pdf-demo-script` (one branch and PR for the whole epic).
+
+#### SCRUM-80 PDF demo script: CSV and JSON output with accuracy on the IMF plan
+- [x] SCRUM-80.1 CSV rows to the XLSX parser JSON shape (`StructuredPlan` in `src/data/plan-parser.ts`)
+  - Files: `spikes/SCRUM-79-pdf-demo/to_json.py`, `spikes/SCRUM-79-pdf-demo/test_to_json.py`
+  - Done when: `python -m unittest` passes and checks field names and nesting against `StructuredPlan`.
+  - Depends on: none
+- [x] SCRUM-80.2 One-command demo: PDF to CSV and JSON plus per-field accuracy
+  - Files: `spikes/SCRUM-79-pdf-demo/demo.py`, `spikes/SCRUM-79-pdf-demo/output/`
+  - Done when: `demo.py ../SCRUM-40-ocr/samples/imf-ft-1.pdf` writes CSV and JSON and prints 15/15 classes.
+  - Depends on: SCRUM-80.1
+- [x] SCRUM-80.3 README and fresh-clone check
+  - Files: `spikes/SCRUM-79-pdf-demo/README.md`, `spikes/SCRUM-79-pdf-demo/requirements.txt`
+  - Done when: the README commands run from a fresh clone and reproduce the IMF result.
+  - Depends on: SCRUM-80.2
+
+#### SCRUM-81 Read the Informatyka plan exported from FK Planer
+- [ ] SCRUM-81.1 FK Planer PDF sample and classification
+  - Files: `spikes/SCRUM-79-pdf-demo/samples/`, `spikes/SCRUM-79-pdf-demo/samples.md`
+  - Done when: the PDF, its source and date are in `samples.md`, and `classify.py` reports text or scan.
+  - Depends on: none
+- [ ] SCRUM-81.2 Hand-made reference for an agreed slice
+  - Files: `spikes/SCRUM-79-pdf-demo/reference/`
+  - Done when: the reference CSV in the shared schema exists and its slice and class count are in `samples.md`.
+  - Depends on: SCRUM-81.1
+- [ ] SCRUM-81.3 Layout config and measured accuracy, or the recorded reason it cannot be read
+  - Files: `spikes/SCRUM-79-pdf-demo/demo.py`, `spikes/SCRUM-79-pdf-demo/findings.md`
+  - Done when: `demo.py` on the FK Planer PDF prints X/Y against the reference, or `findings.md` states why it cannot be read and that the demo falls back to IMF.
+  - Depends on: SCRUM-80.2, SCRUM-81.2
+
 ### P1 XLSX parser
 No Jira ticket yet.
 
@@ -69,6 +102,7 @@ No Jira ticket yet.
 No Jira ticket yet.
 
 ## Open questions
+- [ ] FK Planer publishes the whole Informatyka plan as public JSON (`https://ii.pk.edu.pl/~fkruzel/fk-planer-lti/public/plan-st/snapshot.php`); a structured source may beat both PDF and XLSX for that faculty. Proposed new ticket; check the payload for personal data first (team, epic SCRUM-35)
 - [x] The SCRUM-40 hard stop is 2026-11-24 and the spike has not started: move the hard stop, or record the ticket's default (XLSX only in the MVP, PDF/OCR after the MVP) and close the spike (team, Jira SCRUM-40)
   - Decided 2026-11-24: hard stop moved. The new date is not yet in Jira (due date still 2026-11-24); the user updates it.
 - [x] Where the spike's sample plans live while the SCRUM-39 fixtures folder does not exist yet: wait for SCRUM-39, or let the spike create the fixtures folder (team, SCRUM-39)
@@ -147,3 +181,8 @@ No Jira ticket yet.
 - Done: on the user's request removed `ocr_cloud.py`, the Azure README section and its parts of the reproduce command, the Azure column, `cloud` block and cost row in `results.md`, and the Azure statements, the cloud OCR follow-up ticket and the cloud-key open item in `findings.md`. Step 40.5 and the cloud open question are struck through, not deleted.
 - Next conversation needs to know: the spike now compares pdfplumber, Tesseract, Docling and PaddleOCR only. `results.md` still lists "no cloud OCR service was measured" as a limit of the measurement.
 - Fragile / not covered: the section `AGENTS.md` still lists "one cloud OCR" as part of spike step 2; that rule was not changed.
+
+### 2026-12-06 · SCRUM-80.1 to SCRUM-80.3
+- Done: `spikes/SCRUM-79-pdf-demo/` with `to_json.py` (CSV rows to the `StructuredPlan` shape), `demo.py` (one command: PDF to `output/<stem>.csv` and `.json`, accuracy via SCRUM-40 `score.py`), 21 unittest tests, README checked on a fresh copy. IMF: 15/15 classes, every field 15/15, 0 extra rows. SCRUM-40 files unchanged.
+- Next conversation needs to know: layouts resolve from the local `CONFIG` in `demo.py` first, then `extract_pdf_text.CONFIG`; references from `--reference`, the SCRUM-40 folder, then the local `reference/`. FK Planer has no PDF export, only browser print (Ctrl+P, "Save as PDF").
+- Fragile / not covered: JSON keeps the Polish field names of `StructuredPlan` on purpose (the ticket requires the same shape), which conflicts with the English-identifiers rule. `rodzaj` uses the MAT-branch values (W, ćw, lab, proj); the XLSX parser itself uses two conventions. `_meta.parsedAt` changes every run, so the committed sample JSON shows a diff after each demo.
