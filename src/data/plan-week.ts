@@ -55,6 +55,11 @@ function moveDay(day: ScheduleDay, calendar: SemesterCalendar, monday: string): 
   };
 }
 
+/** Text under a class title: room, plan-browser group, lecturer and the plan file's note, empty parts left out. */
+export function classMeta(item: ScheduleClassItem): string {
+  return [item.room, item.groupLabel, item.lecturer, item.note].filter(Boolean).join(' · ');
+}
+
 /** The live plan moved to the week of `monday`: lecturers' changes kept, week A / B and semester bounds applied. */
 export function datedWeek(template: ScheduleDay[], calendar: SemesterCalendar, monday: string): ScheduleDay[] {
   return template.map((day) => moveDay(day, calendar, monday));
