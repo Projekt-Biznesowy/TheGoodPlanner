@@ -65,7 +65,7 @@ export function planOccurrences({ week, base, series, calendar }: PlanSource): P
       continue;
     }
     for (const item of day.classes) {
-      if (!item.cancelled && meetsOn(calendar, item.recurrence, day.date)) {
+      if (!item.cancelled && meetsOn(calendar, item, day.date)) {
         occurrences.push(toOccurrence(item, day.date));
       }
     }
@@ -91,7 +91,7 @@ export function planOccurrences({ week, base, series, calendar }: PlanSource): P
         }
         const meeting = liveTeamsUrls.has(item.id) ? { ...item, teamsUrl: liveTeamsUrls.get(item.id) } : item;
         for (const date of dates) {
-          if (!shownDates.has(date) && teachingDay(calendar, date) && meetsOn(calendar, meeting.recurrence, date)) {
+          if (!shownDates.has(date) && teachingDay(calendar, date) && meetsOn(calendar, meeting, date)) {
             occurrences.push(toOccurrence(meeting, date));
           }
         }

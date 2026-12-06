@@ -51,7 +51,7 @@ function moveDay(day: ScheduleDay, calendar: SemesterCalendar, monday: string): 
     date,
     dayNumber: String(dayOfMonth(date)),
     fullDateLabel: `${WEEKDAYS[weekdayIndex(date)]}, ${dayOfMonth(date)} ${monthName(date)}`,
-    classes: inSemester(calendar, date) ? day.classes.filter((item) => meetsOn(calendar, item.recurrence, date)) : [],
+    classes: inSemester(calendar, date) ? day.classes.filter((item) => meetsOn(calendar, item, date)) : [],
   };
 }
 
