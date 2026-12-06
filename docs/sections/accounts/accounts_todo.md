@@ -4,7 +4,9 @@ Epic: SCRUM-36 Accounts, roles and authorization · Created 2026-11-24 by the bo
 Sources: SCRUM-36, SCRUM-41, SCRUM-42, SCRUM-54, SCRUM-52 (referenced), SCRUM-33, SCRUM-31; Confluence "atrybuty jakosciowe", "18.11", "Model danych (ERD)", "Otwarte kwestie i ryzyka".
 
 ## Current state
-Ticket in progress: SCRUM-55 · Branch: feat/SCRUM-55-starosta-endpoints · Next step: SCRUM-55.5 (docs, final review security first then performance, Jira comment and PR text). Full backend suite 541/541 after 55.3 and 55.4.
+Ticket in progress: SCRUM-55 (all steps done, pull request pending; the user opens it) · Branch: feat/SCRUM-55-starosta-endpoints · Next step: none in SCRUM-55; the app switches to the endpoints in C6.
+
+~~Ticket in progress: SCRUM-55 · Branch: feat/SCRUM-55-starosta-endpoints · Next step: SCRUM-55.5 (docs, final review security first then performance, Jira comment and PR text). Full backend suite 541/541 after 55.3 and 55.4.~~ (2026-12-06: SCRUM-55.5 done)
 
 ~~Ticket in progress: SCRUM-55 · Branch: feat/SCRUM-55-starosta-endpoints (from origin/main at fd5fb69) · Next step: SCRUM-55.2. Read `scrum-55-brief.md` first.~~ (2026-12-06: SCRUM-55.2 done)
 
@@ -243,7 +245,7 @@ Decisions and rules: `scrum-55-brief.md`. AC1 starosta rights for the assigned g
   - Files: `backend/test/starosta-scope.test.ts` (new)
   - Done when: with a test-only route declaring a starosta `allow-if-owner` action, the GL1 starosta is allowed on GL1 and denied on GL2 (AC1), and after revocation the same token gets 403 (AC3).
   - Depends on: SCRUM-55.2
-- [ ] SCRUM-55.5 Docs, review and close
+- [x] SCRUM-55.5 Docs, review and close
   - Files: `docs/sections/accounts/architecture.md`, `docs/sections/accounts/permissions.md` (if a rule changed), `backend/README.md`, `AGENTS.md`, this file
   - Done when: endpoint table and contract note against `role-assignments-types.ts` are written; the final review (security first, then performance) has no open important finding; a Jira comment mapping AC1–AC4 to test names and a pull request text are handed to the user.
   - Depends on: SCRUM-55.3, SCRUM-55.4
@@ -490,3 +492,8 @@ Decisions and rules: `scrum-55-brief.md`. AC1 starosta rights for the assigned g
 - Done: `assign` refuses a target with an active `admin` role assignment, the calling admin included, with the new id `target-is-admin` (422 in `role-assignment-routes.ts`). The check is an `EXISTS` in the same query that reads the target `FOR SHARE`, before `not-verified-student`. Tests: two repo tests (another admin, self-assignment; no row written) and one route test (422 `target-is-admin`). Four other review findings were not fixed by decision of the user and are in "Open questions".
 - Next conversation needs to know: `target-is-admin` is a new refusal id missing from the app contract's `AssignError`; add it to the contract note (SCRUM-55.5). An admin with base role `lecturer` now also gets `target-is-admin` instead of `not-verified-student`.
 - Fragile / not covered: the admin check is not serialized against a concurrent grant of `admin` to the target (only the `app_user` row is locked); admins are created by `seed:admin` only, so the race is theoretical. A starosta later made admin keeps the active starosta row.
+
+### 2026-12-06 · SCRUM-55.5
+- Done: `architecture.md` has the section "Starosta role endpoints (SCRUM-55)" (schema change and legacy rows of `0008`, the three routes with status per refusal id, the caller-facts loader, and the contract note against `src/services/role-assignments-types.ts` for C6); the `role_assignment` schema bullet and the caller-facts paragraph of the guard section point to it. `permissions.md`: the `assign-starosta` precondition now also refuses an admin target and records `revoked_by`; `scopeCohortIds` is always empty. `security.md`: the role escalation row names the starosta mitigations and five SCRUM-55 tests. `backend/README.md`: `role_assignment` columns, `db:seed` with the demo group `GL1`, the three endpoints and "Not working yet". Root `AGENTS.md`: SCRUM-55 in "Exists" and in the Sections table. A Jira comment (AC1–AC4 mapped to test names) and the pull request text were handed to the user outside the repo. Docs only; backend lint and typecheck pass.
+- Next conversation needs to know: C6 applies the contract note when `role-assignments.ts` switches to HTTP. The four review findings left open are in "Open questions" (group id for ambiguous codes, `0008` deduplication, unbounded list, case-sensitive codes). When SCRUM-52 merges, its `0007` sorts before `0008`, so a local database that applied `0008` needs `db:reset`, and the docs (README endpoints, root `AGENTS.md` "Exists" and "Planned") will conflict.
+- Fragile / not covered: `db:seed` inserts the demo starosta with `ON CONFLICT` on the user index only, so after `GL1` is given to another student through the API a new `db:seed` run fails on `role_assignment_active_starosta_group_key`; revoke `GL1` first or run `db:reset`. Root `AGENTS.md` "Planned" still lists the central permission module, which exists since SCRUM-53; left for the user to decide. AC1 and AC3 are proved on a test-only route until a starosta endpoint exists.

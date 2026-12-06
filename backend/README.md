@@ -100,7 +100,7 @@ Run inside `backend/` (or from the repository root with `npm --prefix backend ru
 - **Migrations** live in [`migrations/`](./migrations) as numbered SQL files (for example `0001_init.sql`) containing `-- Up Migration` and `-- Down Migration` markers for `node-pg-migrate`. All pending migrations run in one transaction, so a file must not contain its own `BEGIN`/`COMMIT` or `CONCURRENTLY` statements.
 - **Tests** use `TEST_DATABASE_URL` (separate from `DATABASE_URL`). Each integration test creates a throwaway database via the `/postgres` admin database on the `TEST_DATABASE_URL` server, runs migrations on it, and drops it with `DROP DATABASE ... WITH (FORCE)` in `t.after()`. Make sure the `TEST_DATABASE_URL` role has `CREATEDB` privileges (the default `planner` role in Docker Compose and `postgres` in CI both do).
 
-### Accounts schema (`0002`–`0004`)
+### Accounts schema (`0002`–`0004`, `0008`)
 
 | Table | Purpose | Key columns & constraints |
 |---|---|---|
@@ -108,16 +108,18 @@ Run inside `backend/` (or from the repository root with `npm --prefix backend ru
 | `email_domain_role` | PK e-mail domain → base role mapping | `id`, lowercase unique `domain`, `role` (`student` \| `lecturer`); seeded with `student.pk.edu.pl` → `student`, `doktorant.pk.edu.pl` → `student`, `pk.edu.pl` → `lecturer` |
 | `email_verification` | OTP hashes for e-mail verification and password reset | `id`, `user_id` (`ON DELETE CASCADE`), `purpose` (`email_verify` \| `password_reset`), 32-byte `bytea` `code_hash`, `attempts`, `max_attempts`, `expires_at`, `used_at`, `created_at` |
 | `session` | Server-side opaque session hashes | `id`, 32-byte SHA-256 `token_hash`, `user_id` (`ON DELETE CASCADE`), `created_at`, `last_used_at`, `expires_at`, `revoked_at` |
-| `role_assignment` | Elevated role grants (`starosta`, `admin`) | `id`, `user_id` (`ON DELETE CASCADE`), `role`, `scope`, `assigned_by`, `active`, `created_at` |
+| `role_assignment` | Elevated role grants (`starosta`, `admin`) | `id`, `user_id` (`ON DELETE CASCADE`), `role`, `student_group_id` (FK `student_group`, required for `starosta`, empty for `admin`; replaced the text `scope` in `0008`), `assigned_by`, `active`, `revoked_by`, `revoked_at` (both set only on an inactive row), `created_at`; at most one active admin row per user, one active starosta per group and one active group per starosta (partial unique indexes) |
 
 ## Seeding dev demo accounts (`db:seed`)
 
 `npm run db:seed` prepares a local/CI development database after migrations. It refuses to run when `NODE_ENV=production`, requires `SEED_DEMO_PASSWORD` (`10`–`256` characters, never defaulted in code and never printed), and idempotently seeds `app_meta`, the baseline `email_domain_role` rows, and four verified demo accounts (`email_verified_at` set, `$argon2id$` password hashes):
 
 - `student.demo@student.pk.edu.pl` (`student`)
-- `starosta.demo@student.pk.edu.pl` (`starosta` via active `role_assignment` with `scope = 'demo-group'`)
+- `starosta.demo@student.pk.edu.pl` (`starosta` via an active `role_assignment` for the demo dean group `GL1`)
 - `lecturer.demo@pk.edu.pl` (`lecturer`)
-- `admin.demo@pk.edu.pl` (`admin` via active `role_assignment` with `scope = NULL`)
+- `admin.demo@pk.edu.pl` (`admin` via an active `role_assignment` with no group)
+
+It also creates the demo dean group `GL1` (faculty `WIiM`, Informatyka, cohort 2026/2027 semester 3, the same keys as `db:seed-plan`) if it is missing.
 
 ## Seeding the first admin
 
@@ -143,6 +145,9 @@ ADMIN_EMAIL=admin@pk.edu.pl ADMIN_PASSWORD='<long secret>' npm run seed:admin
 | `POST /auth/sign-out` | any signed-in role | `204`, ends the current session; `401 unauthorized` |
 | `POST /auth/sign-out-all` | any signed-in role | `204`, ends every session of the caller; `401 unauthorized` |
 | `POST /admin/users/:id/sign-out` | admin | `204`, ends every session of that user; `401`; `403 forbidden`; `404 not-found` |
+| `GET /admin/starostas` | admin (action `assign-starosta`) | `200 {groups: [{groupId, cohortId, deanGroup, starosta: {userId, email, assignedBy, assignedByEmail, assignedAt} \| null}]}`; `401`; `403 forbidden` |
+| `POST /admin/starostas` | admin (action `assign-starosta`) | body `{email, deanGroup}`; `201` the group with its new starosta; `400 invalid-input`; `401`; `403 forbidden`; `404 no-account`, `unknown-group`; `422 not-verified-student`, `target-is-admin`, `not-dean-group`, `ambiguous-group`; `409 group-taken`, `already-starosta` (with `otherGroup`) |
+| `DELETE /admin/starostas/:deanGroup` | admin (action `assign-starosta`) | `200 {groupId, cohortId, deanGroup, userId, revokedBy, revokedAt}`; `400 invalid-input`; `401`; `403 forbidden`; `404 unknown-group`, `no-active-starosta`; `422 not-dean-group`, `ambiguous-group` |
 
 Every route declares who may call it in `config.access`; a route without a valid declaration stops the server at start. There are three forms:
 
@@ -156,9 +161,14 @@ The protected calls send `Authorization: Bearer <token>`. The sign-out calls tak
 
 A session lasts 30 days from the last use and at most 90 days from sign-in.
 
+The starosta endpoints take the assigner and revoker from the session, never from the body. Revoking keeps the row (`active = false`) and does not end the user's sessions: the role is read on every request, so the next request already has the base role. Details and the differences from the app contract: [`architecture.md`](../docs/sections/accounts/architecture.md#starosta-role-endpoints-scrum-55).
+
 ## Not working yet
 
 - There is no e-mail verification or password-reset endpoint yet (`email_verification` table schema is in place for upcoming work), so accounts are verified only by `db:seed` (dev/test), `seed:admin`, or by hand in the database.
+- No domain endpoint uses the starosta scope yet; it is proved only on a test-only route. The app's admin panel still runs on its mock (C6 switches it).
+- A dean group code shared by dean groups of several cohorts can be neither assigned nor revoked (`422 ambiguous-group`) until the API accepts a group id. `GET /admin/starostas` lists every dean group of every cohort with no filter. Codes are case-sensitive.
+- There is no endpoint to assign or revoke the admin role; further admins come from `seed:admin`.
 
 ## Directory layout
 
@@ -167,7 +177,7 @@ backend/
   migrations/         numbered .sql migrations (node-pg-migrate)
   scripts/            migrate.ts, reset.ts, seed.ts, seed-admin.ts
   src/
-    accounts/         sign-up, sign-in, password hashing, attempt limit, role resolution
+    accounts/         sign-up, sign-in, password hashing, attempt limit, role resolution, starosta assignment
     auth/             route guard with default deny (guard.ts), pure permission matrix (permissions.ts)
     session/          session store interface and its PostgreSQL implementation
     app.ts            buildApp(deps) Fastify instance and error handler
