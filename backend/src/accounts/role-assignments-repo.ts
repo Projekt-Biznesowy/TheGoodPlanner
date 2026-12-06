@@ -5,6 +5,7 @@ import { normalizeEmail } from './email-domains.ts';
 export type GroupRefusal = 'unknown-group' | 'ambiguous-group' | 'not-dean-group';
 export type AssignRefusal =
   | 'no-account'
+  | 'target-is-admin'
   | 'not-verified-student'
   | GroupRefusal
   | 'group-taken'
@@ -133,12 +134,17 @@ async function assignIn(
     email: string;
     base_role: string;
     email_verified_at: Date | null;
+    is_admin: boolean;
   }>(
-    'SELECT id, email, base_role, email_verified_at FROM app_user WHERE lower(email) = $1 FOR SHARE',
+    `SELECT u.id, u.email, u.base_role, u.email_verified_at,
+            EXISTS (SELECT 1 FROM role_assignment a
+                     WHERE a.user_id = u.id AND a.active AND a.role = 'admin') AS is_admin
+       FROM app_user u WHERE lower(u.email) = $1 FOR SHARE OF u`,
     [normalized],
   );
   const user = users[0];
   if (!user) return { ok: false, error: 'no-account' };
+  if (user.is_admin) return { ok: false, error: 'target-is-admin' };
   if (user.base_role !== 'student' || !user.email_verified_at) {
     return { ok: false, error: 'not-verified-student' };
   }

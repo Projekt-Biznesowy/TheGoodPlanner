@@ -10,6 +10,7 @@ const REFUSAL_STATUS: Readonly<Record<AssignRefusal | RevokeRefusal, 404 | 409 |
   'unknown-group': 404,
   'no-active-starosta': 404,
   'not-verified-student': 422,
+  'target-is-admin': 422,
   'not-dean-group': 422,
   'ambiguous-group': 422,
   'group-taken': 409,

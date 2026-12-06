@@ -177,6 +177,30 @@ test('assign refuses a lecturer with not-verified-student', async (t) => {
   });
 });
 
+test('assign refuses a verified student who holds an active admin role with target-is-admin and writes no row', async (t) => {
+  const { pool, repo, adminId } = await setup(t);
+  await createDeanGroup(pool, 'GL1');
+  const otherAdminId = await createUser(pool, 'root@student.pk.edu.pl');
+  await pool.query("INSERT INTO role_assignment (user_id, role) VALUES ($1, 'admin')", [otherAdminId]);
+  assert.deepEqual(await repo.assign({ email: 'root@student.pk.edu.pl', deanGroup: 'GL1', assignedBy: adminId }), {
+    ok: false,
+    error: 'target-is-admin',
+  });
+  assert.deepEqual(await starostaRows(pool), []);
+});
+
+test('assign refuses an admin assigning themselves with target-is-admin and writes no row', async (t) => {
+  const { pool, repo } = await setup(t);
+  await createDeanGroup(pool, 'GL1');
+  const selfId = await createUser(pool, 'self@student.pk.edu.pl');
+  await pool.query("INSERT INTO role_assignment (user_id, role) VALUES ($1, 'admin')", [selfId]);
+  assert.deepEqual(await repo.assign({ email: 'self@student.pk.edu.pl', deanGroup: 'GL1', assignedBy: selfId }), {
+    ok: false,
+    error: 'target-is-admin',
+  });
+  assert.deepEqual(await starostaRows(pool), []);
+});
+
 test('assign refuses an unverified student with not-verified-student', async (t) => {
   const { pool, repo, adminId } = await setup(t);
   await createDeanGroup(pool, 'GL1');

@@ -225,6 +225,18 @@ test('assign answers 422 not-verified-student for a lecturer and for an unverifi
   assert.deepEqual(await starostaRows(pool), []);
 });
 
+test('assign answers 422 target-is-admin when an admin with a student e-mail assigns themselves', async (t) => {
+  const { pool, createUser, signIn, call } = await setup(t);
+  await createDeanGroup(pool, 'GL1');
+  const rootId = await createUser(ANNA);
+  await pool.query("INSERT INTO role_assignment (user_id, role) VALUES ($1, 'admin')", [rootId]);
+  const root = await signIn(ANNA);
+  const response = await call('POST', '/admin/starostas', root, { email: ANNA, deanGroup: 'GL1' });
+  assert.equal(response.statusCode, 422);
+  assert.deepEqual(response.json(), { error: 'target-is-admin' });
+  assert.deepEqual(await starostaRows(pool), []);
+});
+
 test('assign and revoke answer 404 unknown-group for a code with no group', async (t) => {
   const { createUser, call, admin } = await setup(t);
   await createUser(ANNA);

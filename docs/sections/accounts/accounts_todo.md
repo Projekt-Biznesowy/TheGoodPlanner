@@ -315,6 +315,10 @@ Decisions and rules: `scrum-55-brief.md`. AC1 starosta rights for the assigned g
 - [x] PR #14 has changes requested, with the list sent outside GitHub (user; PR #14). Changes to the guard or the schema affect SCRUM-53.
   - 2026-12-01: PR #14 is merged.
 - [ ] The guard loads `callerFacts` for every owner-checked action, even when the action needs only the user id (`read-own-plan`, `read-own-notifications`). Once the loader reads `lecturerId` and group scope from the database, every such request pays extra queries (team; PR #30 review, first ticket with class endpoints). Options: load facts lazily or let an action declare the facts it needs.
+- [ ] Assign and revoke identify the group only by dean group code. Once a new semester's import creates the same code in another cohort, `DELETE /admin/starostas/:deanGroup` always answers 422 `ambiguous-group` and the starosta cannot be revoked through the API. Chosen direction for a follow-up: an optional `groupId` on assign and revoke, with the 422 telling the client to send it (team; SCRUM-55 review)
+- [ ] Migration 0008 deduplication compares against rows deleted in the same statement, so it can delete more legacy rows than needed; affects dev data only (team; SCRUM-55 review)
+- [ ] `GET /admin/starostas` returns every dean group of every cohort with no bound; a cohort filter is needed as semesters accumulate (team; SCRUM-55 review)
+- [ ] Dean group codes are trimmed but case-sensitive, so `gl1` gives `unknown-group` (team; SCRUM-55 review)
 
 ## Handoff log
 ### 2026-11-24 · bootstrap
@@ -481,3 +485,8 @@ Decisions and rules: `scrum-55-brief.md`. AC1 starosta rights for the assigned g
 - Done: `backend/test/starosta-scope.test.ts`, 5 integration tests on PostgreSQL with the real caller-facts loader and the Postgres session store, through a test-only route declaring `propose-room-change` on a dean group: GL1 starosta allowed on GL1 and denied on GL2 of the same cohort (AC1), the same token gets 403 after revocation (AC3), a student without assignment is denied, reassigning GL1 moves the right, a starosta moved from GL1 to GL2 is allowed only on GL2.
 - Next conversation needs to know: written in parallel with SCRUM-55.3; assignments are made through the repository, not the HTTP routes.
 - Fragile / not covered: no production starosta endpoint exists yet, so AC1/AC3 are proved only on the test-only route.
+
+### 2026-12-06 · SCRUM-55 review fix
+- Done: `assign` refuses a target with an active `admin` role assignment, the calling admin included, with the new id `target-is-admin` (422 in `role-assignment-routes.ts`). The check is an `EXISTS` in the same query that reads the target `FOR SHARE`, before `not-verified-student`. Tests: two repo tests (another admin, self-assignment; no row written) and one route test (422 `target-is-admin`). Four other review findings were not fixed by decision of the user and are in "Open questions".
+- Next conversation needs to know: `target-is-admin` is a new refusal id missing from the app contract's `AssignError`; add it to the contract note (SCRUM-55.5). An admin with base role `lecturer` now also gets `target-is-admin` instead of `not-verified-student`.
+- Fragile / not covered: the admin check is not serialized against a concurrent grant of `admin` to the target (only the `app_user` row is locked); admins are created by `seed:admin` only, so the race is theoretical. A starosta later made admin keeps the active starosta row.
