@@ -4,7 +4,7 @@ Epic: SCRUM-35 Plan import · Created 2026-11-24 by the bootstrap conversation.
 Sources: SCRUM-35, SCRUM-39, SCRUM-40, SCRUM-33; Confluence "Plany zajęć na PK", "28.10".
 
 ## Current state
-Ticket in progress: SCRUM-81 (epic SCRUM-79) · Branch: feat/SCRUM-80-pdf-demo-script (worktree `../TheGoodPlanner-SCRUM-80`, created 2026-12-06 from origin/main) · Next step: SCRUM-81.1, waiting for the user to print the FK Planer plan to PDF
+Ticket in progress: SCRUM-79 (SCRUM-80 and SCRUM-81 done) · Branch: feat/SCRUM-80-pdf-demo-script (worktree `../TheGoodPlanner-SCRUM-80`, created 2026-12-06 from origin/main) · Next step: none in SCRUM-79; final code review, then the user opens the PR and pastes `spikes/SCRUM-79-pdf-demo/findings.md` into SCRUM-81
 
 ~~Ticket in progress: SCRUM-40 · Branch: spike/SCRUM-40-ocr-spike (created 2026-11-24 from main) · Next step: ~~SCRUM-40.10~~ (done 2026-11-24) none in SCRUM-40; next action is the user's: paste findings.md into Jira, open the PR, decide open questions; then SCRUM-39 bootstrap~~ (2026-12-06: superseded by SCRUM-79)
 
@@ -79,15 +79,15 @@ Epic SCRUM-79 (not MVP; the MVP stays XLSX-only). All files live in `spikes/SCRU
   - Depends on: SCRUM-80.2
 
 #### SCRUM-81 Read the Informatyka plan exported from FK Planer
-- [ ] SCRUM-81.1 FK Planer PDF sample and classification
+- [x] SCRUM-81.1 FK Planer PDF sample and classification
   - Files: `spikes/SCRUM-79-pdf-demo/samples/`, `spikes/SCRUM-79-pdf-demo/samples.md`
   - Done when: the PDF, its source and date are in `samples.md`, and `classify.py` reports text or scan.
   - Depends on: none
-- [ ] SCRUM-81.2 Hand-made reference for an agreed slice
+- [x] SCRUM-81.2 Hand-made reference for an agreed slice
   - Files: `spikes/SCRUM-79-pdf-demo/reference/`
   - Done when: the reference CSV in the shared schema exists and its slice and class count are in `samples.md`.
   - Depends on: SCRUM-81.1
-- [ ] SCRUM-81.3 Layout config and measured accuracy, or the recorded reason it cannot be read
+- [x] SCRUM-81.3 Layout config and measured accuracy, or the recorded reason it cannot be read
   - Files: `spikes/SCRUM-79-pdf-demo/demo.py`, `spikes/SCRUM-79-pdf-demo/findings.md`
   - Done when: `demo.py` on the FK Planer PDF prints X/Y against the reference, or `findings.md` states why it cannot be read and that the demo falls back to IMF.
   - Depends on: SCRUM-80.2, SCRUM-81.2
@@ -186,3 +186,8 @@ No Jira ticket yet.
 - Done: `spikes/SCRUM-79-pdf-demo/` with `to_json.py` (CSV rows to the `StructuredPlan` shape), `demo.py` (one command: PDF to `output/<stem>.csv` and `.json`, accuracy via SCRUM-40 `score.py`), 21 unittest tests, README checked on a fresh copy. IMF: 15/15 classes, every field 15/15, 0 extra rows. SCRUM-40 files unchanged.
 - Next conversation needs to know: layouts resolve from the local `CONFIG` in `demo.py` first, then `extract_pdf_text.CONFIG`; references from `--reference`, the SCRUM-40 folder, then the local `reference/`. FK Planer has no PDF export, only browser print (Ctrl+P, "Save as PDF").
 - Fragile / not covered: JSON keeps the Polish field names of `StructuredPlan` on purpose (the ticket requires the same shape), which conflicts with the English-identifiers rule. `rodzaj` uses the MAT-branch values (W, ćw, lab, proj); the XLSX parser itself uses two conventions. `_meta.parsedAt` changes every run, so the committed sample JSON shows a diff after each demo.
+
+### 2026-12-06 · SCRUM-81.1 to SCRUM-81.3
+- Done: the user printed FK Planer from Chrome (no PDF export exists; one print shows one day): `samples/inf-st-fkplaner.pdf`, I stopień stac. sem. 5, Monday, text PDF. Hand-made reference of 8 classes with conventions in `samples.md`. FK Planer prints a list of cards, not a grid, so a new `read_cards.py` (all pages, private-use glyph mapping) is selected through `CONFIG` in `demo.py`. Result 8/8 on every field, IMF still 15/15, 31 tests pass. `findings.md` is the paste-ready Jira comment.
+- Next conversation needs to know: the user's first export was the FK Planer XLSX ("Eksport Excel"), not used here because SCRUM-81 measures PDF reading.
+- Fragile / not covered: the card reader was written and scored on the same single sample, so 8/8 is an upper bound. The year line right after "PLAN ROCZNIKA / GRUPY" is required, or group lines fall into `lecturer`. The "Tydzień A" marker is lost (no week field in the CSV schema). The "unreadable file -> fallback to IMF" branch has no code; it is a manual decision recorded in findings.

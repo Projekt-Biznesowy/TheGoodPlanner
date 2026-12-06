@@ -1,0 +1,140 @@
+{
+  "wydzial": {
+    "nazwa": "",
+    "oferty": [
+      {
+        "id": "inf-st-fkplaner",
+        "etykieta": "inf-st-fkplaner",
+        "stopien": null,
+        "semestr": null,
+        "kierunek": null,
+        "specjalnosc": null,
+        "plan": [
+          {
+            "dzien": "poniedzialek",
+            "zajecia": [
+              {
+                "przedmiot": "Podstawy sieci komputerowych",
+                "prowadzacy": "Swałdek Krzysztof",
+                "rodzaj": "lab",
+                "grupa": "GL4",
+                "sala": "L1 · Czyżyny",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "09:15",
+                  "do": "10:45"
+                },
+                "tydzien": null,
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Metody uczenia maszynowego",
+                "prowadzacy": "Bar Olaf",
+                "rodzaj": "lab",
+                "grupa": "wybór W2 / grupa obieralna 1",
+                "sala": "L5 · Czyżyny",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "09:15",
+                  "do": "10:45"
+                },
+                "tydzien": null,
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Podstawy sieci komputerowych",
+                "prowadzacy": "Swałdek Krzysztof",
+                "rodzaj": "lab",
+                "grupa": "GL3",
+                "sala": "L1 · Czyżyny",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "11:00",
+                  "do": "12:30"
+                },
+                "tydzien": null,
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Metody uczenia maszynowego",
+                "prowadzacy": "Bar Olaf",
+                "rodzaj": "lab",
+                "grupa": "wybór W2 / grupa obieralna 2",
+                "sala": "L5 · Czyżyny",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "11:00",
+                  "do": "12:30"
+                },
+                "tydzien": null,
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Techniki multimedialne",
+                "prowadzacy": "Łabędź / Nytko / Orlof (wspólnie)",
+                "rodzaj": "lab",
+                "grupa": "wybór W4 / grupa obieralna 2",
+                "sala": "L1 · Czyżyny",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "12:45",
+                  "do": "14:15"
+                },
+                "tydzien": null,
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Podstawy sieci komputerowych",
+                "prowadzacy": "Białas Jerzy",
+                "rodzaj": "W",
+                "grupa": null,
+                "sala": "ONLINE",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "15:15",
+                  "do": "16:45"
+                },
+                "tydzien": null,
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Technologie obiektowe",
+                "prowadzacy": "Szuster Piotr",
+                "rodzaj": "W",
+                "grupa": "wybór W5",
+                "sala": "ONLINE",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "17:00",
+                  "do": "18:30"
+                },
+                "tydzien": null,
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Metody uczenia maszynowego",
+                "prowadzacy": "Bereta Michał",
+                "rodzaj": "W",
+                "grupa": "wybór W2",
+                "sala": "ONLINE",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "18:45",
+                  "do": "20:15"
+                },
+                "tydzien": null,
+                "uwagi": null
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "_meta": {
+    "sourceFile": "inf-st-fkplaner.pdf",
+    "parsedAt": "2026-12-06T19:35:19.388Z",
+    "totalZajecia": 8,
+    "formatDetected": "unknown"
+  }
+}

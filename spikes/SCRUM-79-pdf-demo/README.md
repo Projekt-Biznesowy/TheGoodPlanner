@@ -22,7 +22,15 @@ PowerShell: `.venv\Scripts\python` instead of `.venv/Scripts/python`.
 .venv/Scripts/python demo.py ../SCRUM-40-ocr/samples/imf-ft-1.pdf
 ```
 
-Expected output:
+FK Planer browser print (Wydział Informatyki i Telekomunikacji):
+
+```
+.venv/Scripts/python demo.py samples/inf-st-fkplaner.pdf
+```
+
+This layout is a list of cards, not a grid, so `CONFIG` in `demo.py` maps it to `{"reader": "cards"}` and `read_cards.py` reads it instead of the SCRUM-40 grid extractor. Sample notes are in `samples.md`.
+
+Expected output for the IMF plan:
 
 ```
 imf-ft-1.pdf: 15 rows -> ...\output\imf-ft-1.csv, ...\output\imf-ft-1.json

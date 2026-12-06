@@ -10,10 +10,11 @@ sys.path.insert(0, str(SPIKE_40))
 sys.path.insert(0, str(HERE))
 
 import extract_pdf_text  # noqa: E402
+import read_cards  # noqa: E402
 import score as scoring  # noqa: E402
 from to_json import rows_to_structured_plan  # noqa: E402
 
-CONFIG = {}
+CONFIG = {"inf-st-fkplaner": {"reader": "cards"}}
 OUTPUT_DIR = HERE / "output"
 REFERENCE_DIRS = (SPIKE_40 / "reference", HERE / "reference")
 
@@ -70,7 +71,8 @@ def main(argv=None, out_dir=OUTPUT_DIR):
     if cfg is None:
         print(f"Unknown layout '{pdf.stem}'. Known layouts: {', '.join(known_layouts())}", file=sys.stderr)
         return 1
-    rows = extract_pdf_text.extract(pdf, cfg)
+    reader = read_cards.read if cfg.get("reader") == "cards" else extract_pdf_text.extract
+    rows = reader(pdf, cfg)
     csv_path, json_path = write_outputs(rows, pdf, Path(out_dir))
     print(f"{pdf.name}: {len(rows)} rows -> {csv_path}, {json_path}")
     ref_path = find_reference(pdf.stem, args.reference)
