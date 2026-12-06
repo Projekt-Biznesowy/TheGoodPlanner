@@ -13,6 +13,7 @@ const EMAIL = 'logs@student.pk.edu.pl';
 const QUERY_TOKEN = 'QUERYTOKEN-8d2f';
 const QUERY_PASSWORD = 'QUERYPW-3c7a';
 const CAUSE_MESSAGE = 'duplicate key value violates unique constraint';
+const TEXT_SESSION_TOKEN = 'TEXTSESSIONTOKEN-5e1b';
 
 async function run(t: CleanupContext, level: LogLevel) {
   let output = '';
@@ -73,6 +74,18 @@ async function run(t: CleanupContext, level: LogLevel) {
   });
   app.post('/test/thrown-object', { config: { access: 'public' } }, async () => {
     throw { token: 'THROWNOBJECTSECRET' };
+  });
+  app.post('/test/thrown-undefined', { config: { access: 'public' } }, async () => {
+    throw undefined;
+  });
+  app.post('/test/thrown-null', { config: { access: 'public' } }, async () => {
+    throw null;
+  });
+  app.post('/test/aggregate-undefined', { config: { access: 'public' } }, async () => {
+    throw new AggregateError([undefined, null], 'several failed');
+  });
+  app.post('/test/session-token-text', { config: { access: 'public' } }, async () => {
+    throw new Error(`refused sessionToken=${TEXT_SESSION_TOKEN} and session_token: "${TEXT_SESSION_TOKEN}"`);
   });
   t.after(() => app.close());
 
@@ -207,4 +220,41 @@ test('the query string of a not-found path and of a health request never reaches
   assert.ok(output.includes('/health'));
   assert.equal(output.includes(QUERY_TOKEN), false);
   assert.equal(output.includes(QUERY_PASSWORD), false);
+});
+
+for (const path of ['/test/thrown-undefined', '/test/thrown-null']) {
+  test(`a route that throws ${path.slice('/test/thrown-'.length)} answers internal through the app error handler`, async (t) => {
+    const { app, getOutput } = await run(t, 'info');
+    const before = getOutput().split('"msg":"unhandled error"').length;
+    const response = await app.inject({ method: 'POST', url: path });
+    assert.equal(response.statusCode, 500);
+    assert.deepEqual(response.json(), { error: 'internal' });
+    assert.equal(getOutput().split('"msg":"unhandled error"').length, before + 1);
+    assert.equal(getOutput().includes('Cannot read properties'), false);
+  });
+}
+
+test('an aggregate error with undefined and null items logs every item type', async (t) => {
+  const { app, getOutput } = await run(t, 'info');
+  const response = await app.inject({ method: 'POST', url: '/test/aggregate-undefined' });
+  assert.equal(response.statusCode, 500);
+  const line = getOutput()
+    .split('\n')
+    .filter((entry) => entry.includes('"msg":"unhandled error"'))
+    .map((entry) => JSON.parse(entry))
+    .find((entry) => entry.err.message === 'several failed');
+  assert.ok(line);
+  assert.deepEqual(
+    line.err.errors.map((item: { type: string }) => item.type),
+    ['undefined', 'null'],
+  );
+});
+
+test('a session token written as text in an error message is scrubbed', async (t) => {
+  const { app, getOutput } = await run(t, 'info');
+  const response = await app.inject({ method: 'POST', url: '/test/session-token-text' });
+  assert.equal(response.statusCode, 500);
+  const output = getOutput();
+  assert.ok(output.includes('refused sessionToken='));
+  assert.equal(output.includes(TEXT_SESSION_TOKEN), false);
 });

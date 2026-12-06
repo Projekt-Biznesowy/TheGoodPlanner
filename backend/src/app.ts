@@ -41,7 +41,7 @@ const REDACT = [
   '*.*.headers.cookie',
 ];
 
-const SECRET_KEYS = 'password|password_hash|passwordHash|token|authorization|cookie';
+const SECRET_KEYS = 'password|password_hash|passwordHash|token|sessionToken|session_token|authorization|cookie';
 const BEARER = /\bBearer\s+[\w\-.~+/]+=*/gi;
 const ARGON2 = /\$argon2[a-z]*\$[^\s"',}]+/g;
 const KEY_VALUE = new RegExp(
@@ -77,7 +77,7 @@ type SerializedError = {
 function serializeError(error: unknown, depth = 0): SerializedError {
   if (!(error instanceof Error)) {
     if (typeof error === 'string') return { type: 'string', message: scrubText(error), stack: '' };
-    const type = error === null ? 'null' : ((error as object).constructor?.name ?? typeof error);
+    const type = error == null ? String(error) : ((error as object).constructor?.name ?? typeof error);
     return { type, message: 'non-Error value thrown', stack: '' };
   }
   const { code, statusCode, cause } = error as { code?: unknown; statusCode?: unknown; cause?: unknown };
@@ -145,7 +145,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   app.setErrorHandler((error, request, reply) => {
-    const status = (error as { statusCode?: number }).statusCode;
+    const status = (error as { statusCode?: number } | null | undefined)?.statusCode;
     if (status !== undefined && status < 500) {
       request.log.warn({ code: (error as { code?: string }).code }, 'client error');
       if (status === 401) return reply.code(401).send({ error: 'unauthorized' });

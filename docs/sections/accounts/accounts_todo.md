@@ -4,7 +4,9 @@ Epic: SCRUM-36 Accounts, roles and authorization · Created 2026-11-24 by the bo
 Sources: SCRUM-36, SCRUM-41, SCRUM-42, SCRUM-54, SCRUM-52 (referenced), SCRUM-33, SCRUM-31; Confluence "atrybuty jakosciowe", "18.11", "Model danych (ERD)", "Otwarte kwestie i ryzyka".
 
 ## Current state
-Ticket in progress: SCRUM-75 (all steps done, pull request pending) · Branch: feat/SCRUM-75-starosta-role (from main at 628c1ca) · Next step: none in SCRUM-75; the backend endpoints come with SCRUM-55
+Ticket in progress: SCRUM-53, review fixes from PR #30 done · Branch: feat/SCRUM-53-authorization-module · Next step: push and ask for a re-review of PR #30, then merge SCRUM-53 into the SCRUM-52 branch
+
+~~Ticket in progress: SCRUM-75 (all steps done, pull request pending) · Branch: feat/SCRUM-75-starosta-role (from main at 628c1ca) · Next step: none in SCRUM-75; the backend endpoints come with SCRUM-55~~ (2026-12-06: PR #29 merged to main; this line replaced the SCRUM-53 line when main was merged into the SCRUM-53 branch)
 
 ~~Ticket in progress: SCRUM-54 (all steps done, ready for PR) · Branch: feat/SCRUM-54-email-verification-and-session (created 2026-12-01 from up-to-date main at b41461b) · Next step: open PR to `main` and share the `src/services/auth-types.ts` note with the team~~ (2026-12-01: PR #25 merged to main)
 
@@ -282,6 +284,7 @@ Acceptance criteria:
   - 2026-12-01: SCRUM-49 renamed `verified_at` to `email_verified_at` and added `email_domain_role`; `base_role` stays. The SCRUM-53 tests follow it.
 - [x] PR #14 has changes requested, with the list sent outside GitHub (user; PR #14). Changes to the guard or the schema affect SCRUM-53.
   - 2026-12-01: PR #14 is merged.
+- [ ] The guard loads `callerFacts` for every owner-checked action, even when the action needs only the user id (`read-own-plan`, `read-own-notifications`). Once the loader reads `lecturerId` and group scope from the database, every such request pays extra queries (team; PR #30 review, first ticket with class endpoints). Options: load facts lazily or let an action declare the facts it needs.
 
 ## Handoff log
 ### 2026-11-24 · bootstrap
@@ -423,3 +426,7 @@ Acceptance criteria:
   - Kuba Wrona (GL3) and Bartek Lis (GL7) have no demo accounts, only names and e-mails.
 - Fragile / not covered: everything is in memory, so a reload restores the demo assignments; no notification tells the student about a new role; the backend endpoints belong to SCRUM-55.
 
+### 2026-12-06 · SCRUM-53 review fixes (PR #30)
+- Done: the app error handler and the error serializer accept a thrown `undefined` or `null` (before, the handler crashed and Fastify answered 500 with the internal TypeError message); `sessionToken` and `session_token` are scrubbed from error text; the guard's fallback log writes the route pattern instead of the raw URL with its query string. Four regression tests in `log-redaction.test.ts` fail on the old code.
+- Next conversation needs to know: SCRUM-52 (stashed WIP) adds `newPassword` and `code` to the redact paths; the text scrub misses `newPassword=...` for the same lookbehind reason, so add it to `SECRET_KEYS` after merging SCRUM-53 into SCRUM-52.
+- Fragile / not covered: the guard fallback branch has no test, because the route registration hook makes it unreachable in a configured app; the `CORS_ORIGINS` hint for an entry with credentials (`http://user:pass@host`) still says "did you mean http://host" (safe, the server does not start).

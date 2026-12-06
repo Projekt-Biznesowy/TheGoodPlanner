@@ -108,7 +108,7 @@ export function registerGuard(
     if (access === 'public') return;
     if (access === undefined && request.is404) return;
     if (!isValidAccess(access)) {
-      request.log.error({ url: request.url }, 'route reached the guard without a valid access declaration');
+      request.log.error({ route: request.routeOptions.url }, 'route reached the guard without a valid access declaration');
       return reply.code(500).send({ error: 'internal' });
     }
 
