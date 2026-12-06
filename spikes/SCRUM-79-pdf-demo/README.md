@@ -19,6 +19,16 @@ PowerShell: `.venv\Scripts\python` instead of `.venv/Scripts/python`.
 ## Run
 
 ```
+.venv/Scripts/python demo.py <plan.pdf> [--reference <csv>] [--layout <name>] [--out <dir>]
+```
+
+- `--layout` picks the layout regardless of the file name: `cards` (the FK Planer card reader) or any key of `CONFIG` in `demo.py` or in SCRUM-40 `extract_pdf_text.py`. Default: lookup by the file name stem.
+- `--out` sets the output folder. Default: `output/`.
+- `--reference` overrides the reference lookup (see below).
+
+IMF plan:
+
+```
 .venv/Scripts/python demo.py ../SCRUM-40-ocr/samples/imf-ft-1.pdf
 ```
 
@@ -30,6 +40,12 @@ FK Planer browser print (Wydział Informatyki i Telekomunikacji):
 
 This layout is a list of cards, not a grid, so `CONFIG` in `demo.py` maps it to `{"reader": "cards"}` and `read_cards.py` reads it instead of the SCRUM-40 grid extractor. Sample notes are in `samples.md`.
 
+FK Planer prints one day per PDF. For a full week, print each day to its own PDF and pass `--layout cards`, so any file name works; outputs are named after the file stem:
+
+```
+.venv/Scripts/python demo.py my-plan-tue.pdf --layout cards
+```
+
 Expected output for the IMF plan:
 
 ```
@@ -40,10 +56,24 @@ Per field: day 15/15, start 15/15, end 15/15, subject 15/15, kind 15/15, group 1
 Extra rows: 0
 ```
 
+## Exit codes and fallback
+
+| Code | Meaning |
+|---|---|
+| 0 | outputs written; accuracy printed, or skipped when no reference exists |
+| 1 | unknown layout; the known layouts are listed |
+| 2 | file cannot be read or 0 classes found; a one-line reason and a hint to run the IMF demo |
+
+Before running a new PDF, check that it has a text layer (scans are not supported). `classify.py` takes a folder, not a file:
+
+```
+.venv/Scripts/python ../SCRUM-40-ocr/classify.py samples
+```
+
 ## Output
 
-- `output/<stem>.csv`: one row per class in the SCRUM-40 schema `day,start,end,subject,kind,group,room,lecturer`.
-- `output/<stem>.json`: the same classes in the shape of `StructuredPlan` from `src/data/plan-parser.ts`. The Polish field names (`wydzial`, `oferty`, `dzien`, `zajecia`, `przedmiot`, ...) are kept on purpose so the file matches that type. `_meta.parsedAt` is the run time, so the JSON changes on every run even when the plan does not.
+- `output/<stem>.csv`: one row per class in the SCRUM-40 schema `day,start,end,subject,kind,group,room,lecturer`. The week marker is not in the CSV.
+- `output/<stem>.json`: the same classes in the shape of `StructuredPlan` from `src/data/plan-parser.ts`. Only the JSON keys are Polish (`wydzial`, `oferty`, `dzien`, `zajecia`, `przedmiot`, ...) so the file matches that type; Python identifiers are English. Values follow `parseInfCell` in the same file: `rodzaj` is an INF letter (W, C, L, P, S; unknown `?`), an online class has `sposob` `online` and `sala` null, `tydzien` is the printed week marker ("Tydzień A") or `co tydz.`, `grupa` is copied as is. `_meta.parsedAt` is the run time, so the JSON changes on every run even when the plan does not.
 
 ## Accuracy reference
 
@@ -51,13 +81,16 @@ The script looks for `<stem>.csv` in `../SCRUM-40-ocr/reference/`, then in `refe
 
 ## Add a layout
 
-The layout is picked by the PDF file name stem. Known stems come from `CONFIG` in `extract_pdf_text.py` (SCRUM-40) and from `CONFIG` in `demo.py`; `demo.py` wins. To add a plan, add an entry to `CONFIG` in `demo.py`, for example:
+By default the layout is picked by the PDF file name stem; `--layout <name>` overrides it. Known names are `cards` and the keys of `CONFIG` in `demo.py` and in `extract_pdf_text.py` (SCRUM-40); `demo.py` wins. To add a plan, add a key to the existing `CONFIG` in `demo.py`, keeping the entries already there:
 
 ```
-CONFIG = {"my-plan": {"times": "text", "boxes": "rules", "x_tol": 3}}
+CONFIG = {
+    "inf-st-fkplaner": {"reader": "cards"},
+    "my-plan": {"times": "text", "boxes": "rules", "x_tol": 3},
+}
 ```
 
-`times` is `text`, `span` or `grid` and `boxes` is `rules` or `fill`, as in the SCRUM-40 entries. An unknown stem exits with code 1 and lists the known layouts.
+A card layout like FK Planer needs only `{"reader": "cards"}`. For a grid, `times` is `text`, `span` or `grid` and `boxes` is `rules` or `fill`, as in the SCRUM-40 entries. An unknown name exits with code 1 and lists the known layouts.
 
 ## Tests
 

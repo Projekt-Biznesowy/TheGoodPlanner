@@ -6,7 +6,7 @@ Timetable of the Faculty of Computer Science and Telecommunications (Wydział In
 |---|---|---|---|---|
 | `samples/inf-st-fkplaner.pdf` | Computer Science and Telecommunications | https://ii.pk.edu.pl/~fkruzel/fk-planer-lti/public/plan-st/ | text PDF, 2 pages A4 | View "Rocznik / grupa", "I stopień stac sem. 5 — cały rocznik", Monday, week B 30.11–06.12 |
 
-How it was obtained: FK Planer is a JavaScript web app with no PDF export (it offers only Excel). The page was printed in Chrome (Ctrl+P, "Save as PDF") on 2026-12-06. The print view shows only the currently selected day, so one PDF holds one day.
+How it was obtained: FK Planer is a JavaScript web app with no PDF export (it offers only Excel). The page was printed from the Opera browser (Ctrl+P, "Save as PDF"; PDF metadata Creator `OPR/140`) on 2026-12-06. The print view shows only the currently selected day, so one PDF holds one day.
 
 `classify.py` verdict: `text`, 2 pages, 1329 characters, 3% of the page area covered by images.
 
@@ -36,5 +36,5 @@ Conventions for this source:
 
 ### Ambiguities
 
-- "Technologie obiektowe" 17:00–18:30 is marked "Tydzień A" while the printed week is B. The schema has no week field, so the row is kept and the marker is lost; a parser that drops week-A cards in week B would be right too.
+- "Technologie obiektowe" 17:00–18:30 is marked "Tydzień A" while the printed week is B. The CSV schema has no week field, so the row is kept and the marker is lost in the CSV; the JSON keeps it in `tydzien`. A parser that drops week-A cards in week B would be right too.
 - "wybór W2" appears both as the lecture group (whole elective block) and as the prefix of lab subgroups; whether a student in "grupa obieralna 1" also attends the "wybór W2" lecture is not stated in the PDF.

@@ -56,7 +56,7 @@ class RowsToStructuredPlanTest(unittest.TestCase):
 
     def test_class_fields_missing_from_csv_get_defaults(self):
         zajecia = self.build([row()])["wydzial"]["oferty"][0]["plan"][0]["zajecia"][0]
-        self.assertIsNone(zajecia["tydzien"])
+        self.assertEqual(zajecia["tydzien"], "co tydz.")
         self.assertIsNone(zajecia["uwagi"])
         self.assertEqual(zajecia["sposob"], "stacjonarnie")
 
@@ -103,12 +103,41 @@ class RowsToStructuredPlanTest(unittest.TestCase):
         self.assertEqual(plan["wydzial"]["oferty"][0]["plan"], [])
         self.assertEqual(plan["_meta"]["totalZajecia"], 0)
 
-    def test_kind_ids_map_to_xlsx_parser_rodzaj_values(self):
-        kinds = {"lecture": "W", "exercise": "ćw", "lab": "lab", "project": "proj", "other": "?", "": "?"}
+    def test_kind_ids_map_to_inf_parser_single_letter_rodzaj_codes(self):
+        kinds = {"lecture": "W", "exercise": "C", "lab": "L", "project": "P", "seminar": "S", "other": "?", "": "?"}
         for kind, rodzaj in kinds.items():
             with self.subTest(kind=kind):
                 zajecia = self.build([row(kind=kind)])["wydzial"]["oferty"][0]["plan"][0]["zajecia"][0]
                 self.assertEqual(zajecia["rodzaj"], rodzaj)
+
+    def first_class(self, **overrides):
+        return self.build([row(**overrides)])["wydzial"]["oferty"][0]["plan"][0]["zajecia"][0]
+
+    def test_online_room_becomes_online_mode_with_null_room(self):
+        for room in ("ONLINE", "online", " Online "):
+            with self.subTest(room=room):
+                zajecia = self.first_class(room=room)
+                self.assertEqual(zajecia["sposob"], "online")
+                self.assertIsNone(zajecia["sala"])
+
+    def test_physical_room_keeps_stationary_mode(self):
+        zajecia = self.first_class(room="F101")
+        self.assertEqual(zajecia["sposob"], "stacjonarnie")
+        self.assertEqual(zajecia["sala"], "F101")
+
+    def test_room_prefix_s_dot_is_stripped_like_the_inf_parser(self):
+        self.assertEqual(self.first_class(room="s. 152")["sala"], "152")
+
+    def test_week_marker_is_kept_verbatim_as_tydzien(self):
+        self.assertEqual(self.first_class(week="Tydzień A")["tydzien"], "Tydzień A")
+
+    def test_missing_or_blank_week_means_every_week(self):
+        self.assertEqual(self.first_class()["tydzien"], "co tydz.")
+        self.assertEqual(self.first_class(week="  ")["tydzien"], "co tydz.")
+        self.assertEqual(self.first_class(week=None)["tydzien"], "co tydz.")
+
+    def test_group_is_copied_verbatim_without_year_prefix_changes(self):
+        self.assertEqual(self.first_class(group="1Gk01")["grupa"], "1Gk01")
 
     def test_meta_marks_format_unknown_and_records_source_and_time(self):
         meta = self.build([row()])["_meta"]

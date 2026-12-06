@@ -13,8 +13,11 @@ DAY_IDS = {
 }
 WEEK_ORDER = list(DAY_IDS.values())
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-RODZAJ = {"lecture": "W", "exercise": "ćw", "lab": "lab", "project": "proj"}
-UNKNOWN_RODZAJ = "?"
+KIND_CODES = {"lecture": "W", "exercise": "C", "lab": "L", "project": "P", "seminar": "S"}
+UNKNOWN_KIND = "?"
+EVERY_WEEK = "co tydz."
+ONLINE_ROOM = "online"
+ROOM_PREFIX = re.compile(r"^s\.\s*")
 
 
 def _text(value):
@@ -25,24 +28,26 @@ def _nullable(value):
     return _text(value) or None
 
 
-def _day_key(dzien):
-    if dzien in WEEK_ORDER:
-        return (0, WEEK_ORDER.index(dzien), "")
-    if ISO_DATE.match(dzien):
-        return (1, 0, dzien)
-    return (2, 0, dzien)
+def _day_key(day):
+    if day in WEEK_ORDER:
+        return (0, WEEK_ORDER.index(day), "")
+    if ISO_DATE.match(day):
+        return (1, 0, day)
+    return (2, 0, day)
 
 
-def _zajecia(row):
+def _class_entry(row):
+    room = _text(row.get("room"))
+    online = room.lower() == ONLINE_ROOM
     return {
         "przedmiot": _text(row.get("subject")),
         "prowadzacy": _text(row.get("lecturer")),
-        "rodzaj": RODZAJ.get(_text(row.get("kind")), UNKNOWN_RODZAJ),
+        "rodzaj": KIND_CODES.get(_text(row.get("kind")), UNKNOWN_KIND),
         "grupa": _nullable(row.get("group")),
-        "sala": _nullable(row.get("room")),
-        "sposob": "stacjonarnie",
+        "sala": None if online else (ROOM_PREFIX.sub("", room) or None),
+        "sposob": "online" if online else "stacjonarnie",
         "godzina": {"od": _nullable(row.get("start")), "do": _nullable(row.get("end"))},
-        "tydzien": None,
+        "tydzien": _text(row.get("week")) or EVERY_WEEK,
         "uwagi": None,
     }
 
@@ -54,9 +59,9 @@ def _slug(text):
 def rows_to_structured_plan(rows, source_file, parsed_at=None):
     days = {}
     for row in rows:
-        day = _text(row.get("day"))
-        dzien = DAY_IDS.get(day, day)
-        days.setdefault(dzien, []).append(_zajecia(row))
+        raw_day = _text(row.get("day"))
+        day = DAY_IDS.get(raw_day, raw_day)
+        days.setdefault(day, []).append(_class_entry(row))
     plan = [{"dzien": d, "zajecia": days[d]} for d in sorted(days, key=_day_key)]
     stem = PurePath(source_file).stem
     when = parsed_at or datetime.now(timezone.utc)

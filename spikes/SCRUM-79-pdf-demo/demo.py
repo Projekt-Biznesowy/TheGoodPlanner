@@ -17,14 +17,17 @@ from to_json import rows_to_structured_plan  # noqa: E402
 CONFIG = {"inf-st-fkplaner": {"reader": "cards"}}
 OUTPUT_DIR = HERE / "output"
 REFERENCE_DIRS = (SPIKE_40 / "reference", HERE / "reference")
+IMF_HINT = "Try the IMF demo instead: .venv/Scripts/python demo.py ../SCRUM-40-ocr/samples/imf-ft-1.pdf"
 
 
-def layout_for(stem):
-    return CONFIG.get(stem) or extract_pdf_text.CONFIG.get(stem)
+def layout_for(name):
+    if name == "cards":
+        return {"reader": "cards"}
+    return CONFIG.get(name) or extract_pdf_text.CONFIG.get(name)
 
 
 def known_layouts():
-    return sorted(set(CONFIG) | set(extract_pdf_text.CONFIG))
+    return sorted({"cards"} | set(CONFIG) | set(extract_pdf_text.CONFIG))
 
 
 def find_reference(stem, explicit=None, dirs=None):
@@ -41,7 +44,7 @@ def write_outputs(rows, pdf, out_dir):
     out_dir.mkdir(parents=True, exist_ok=True)
     csv_path = out_dir / f"{pdf.stem}.csv"
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, extract_pdf_text.FIELDS)
+        writer = csv.DictWriter(f, extract_pdf_text.FIELDS, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(rows)
     json_path = out_dir / f"{pdf.stem}.json"
@@ -61,19 +64,36 @@ def report_accuracy(ref_path, csv_path):
     print(f"Extra rows: {extra}")
 
 
+def read_rows(pdf, cfg):
+    reader = read_cards.read if cfg.get("reader") == "cards" else extract_pdf_text.extract
+    try:
+        rows = reader(pdf, cfg)
+    except Exception as e:
+        return None, f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else 'no details'}"
+    if not rows:
+        return None, "no classes found (no text layer or a different layout)"
+    return rows, ""
+
+
 def main(argv=None, out_dir=OUTPUT_DIR):
     parser = argparse.ArgumentParser(description="Extract a PK timetable PDF to CSV and JSON.")
     parser.add_argument("pdf")
     parser.add_argument("--reference")
+    parser.add_argument("--layout", help="layout name; default is the PDF file name stem")
+    parser.add_argument("--out", help="output folder; default is output/")
     args = parser.parse_args(argv)
     pdf = Path(args.pdf)
-    cfg = layout_for(pdf.stem)
+    name = args.layout or pdf.stem
+    cfg = layout_for(name)
     if cfg is None:
-        print(f"Unknown layout '{pdf.stem}'. Known layouts: {', '.join(known_layouts())}", file=sys.stderr)
+        print(f"Unknown layout '{name}'. Known layouts: {', '.join(known_layouts())}", file=sys.stderr)
         return 1
-    reader = read_cards.read if cfg.get("reader") == "cards" else extract_pdf_text.extract
-    rows = reader(pdf, cfg)
-    csv_path, json_path = write_outputs(rows, pdf, Path(out_dir))
+    rows, reason = read_rows(pdf, cfg)
+    if rows is None:
+        print(f"Cannot read {pdf.name}: {reason}", file=sys.stderr)
+        print(IMF_HINT, file=sys.stderr)
+        return 2
+    csv_path, json_path = write_outputs(rows, pdf, Path(args.out or out_dir))
     print(f"{pdf.name}: {len(rows)} rows -> {csv_path}, {json_path}")
     ref_path = find_reference(pdf.stem, args.reference)
     if ref_path is None:

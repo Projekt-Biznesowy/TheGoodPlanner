@@ -8,6 +8,7 @@ from pathlib import Path
 import demo
 
 IMF_PDF = demo.SPIKE_40 / "samples" / "imf-ft-1.pdf"
+FK_PDF = demo.HERE / "samples" / "inf-st-fkplaner.pdf"
 
 
 def run(argv, out_dir):
@@ -54,6 +55,52 @@ class DemoTest(unittest.TestCase):
                 demo.REFERENCE_DIRS = saved
             self.assertEqual(code, 0)
             self.assertIn("accuracy skipped", out)
+
+    def test_fk_planer_run_reports_all_eight_classes_correct(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, _ = run([str(FK_PDF)], Path(tmp))
+            self.assertEqual(code, 0)
+            self.assertIn("Classes correct: 8/8", out)
+            header = (Path(tmp) / "inf-st-fkplaner.csv").read_text(encoding="utf-8").splitlines()[0]
+            self.assertEqual(header, "day,start,end,subject,kind,group,room,lecturer")
+
+    def test_layout_flag_picks_the_reader_whatever_the_file_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            renamed = Path(tmp) / "monday.pdf"
+            renamed.write_bytes(FK_PDF.read_bytes())
+            code, out, _ = run([str(renamed), "--layout", "cards", "--reference", str(demo.HERE / "reference" / "inf-st-fkplaner.csv"), "--out", str(Path(tmp) / "out")], Path(tmp) / "unused")
+            self.assertEqual(code, 0)
+            self.assertIn("Classes correct: 8/8", out)
+            self.assertTrue((Path(tmp) / "out" / "monday.json").exists())
+            self.assertFalse((Path(tmp) / "unused").exists())
+
+    def test_unknown_layout_flag_exits_with_code_one_and_lists_cards(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, _, err = run([str(FK_PDF), "--layout", "nope"], Path(tmp))
+            self.assertEqual(code, 1)
+            self.assertIn("cards", err)
+
+    def test_unreadable_file_exits_with_code_two_and_a_hint_without_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            broken = Path(tmp) / "broken.pdf"
+            broken.write_text("not a pdf", encoding="utf-8")
+            code, _, err = run([str(broken), "--layout", "cards"], Path(tmp) / "out")
+            self.assertEqual(code, 2)
+            self.assertIn("Cannot read broken.pdf", err)
+            self.assertIn("imf-ft-1.pdf", err)
+            self.assertNotIn("Traceback", err)
+            self.assertFalse((Path(tmp) / "out").exists())
+
+    def test_reader_returning_no_rows_exits_with_code_two(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            saved = demo.read_cards.read
+            demo.read_cards.read = lambda path, cfg=None: []
+            try:
+                code, _, err = run([str(FK_PDF)], Path(tmp))
+            finally:
+                demo.read_cards.read = saved
+            self.assertEqual(code, 2)
+            self.assertIn("no classes found", err)
 
 
 if __name__ == "__main__":
