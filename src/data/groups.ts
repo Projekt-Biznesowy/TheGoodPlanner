@@ -29,8 +29,8 @@ export interface GroupChoice {
 export const DEAN_GROUPS = ['GL1', 'GL2', 'GL3', 'GL4', 'GL5', 'GL6'];
 
 /**
- * "Kierunek i rocznik" options, shared by sign-up (Rejestracja) and the group choice (WyborGrupy),
- * so the field picked at sign-up is still selected in step 2.
+ * Fields of the demo accounts. Sign-up and the group choice list the cohorts of the imported plan instead
+ * (`planGroupsService`).
  */
 export const FIELDS = ['Informatyka, I st., rok 2', 'Informatyka, I st., rok 1', 'Teleinformatyka, I st., rok 2'];
 
@@ -61,10 +61,6 @@ export function selectDeanGroup(choice: GroupChoice, deanGroup: string): GroupCh
     lab: labs.includes(choice.lab) ? choice.lab : labs[0],
     exercise: exercises.includes(choice.exercise) ? choice.exercise : exercises[0],
   };
-}
-
-export function initialGroupField(userField: string | null | undefined): string {
-  return userField && FIELDS.includes(userField) ? userField : FIELDS[0];
 }
 
 const WHOLE_YEAR = 'cały rocznik';

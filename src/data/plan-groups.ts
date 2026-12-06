@@ -120,3 +120,8 @@ export function fixedSectionHint(group: CohortGroup): string | null {
   const head = group.parentCodes.slice(0, -1).join(', ');
   return `${group.code} łączy ${head} i ${group.parentCodes[group.parentCodes.length - 1]}.`;
 }
+
+/** Cohort shown first: the one picked at sign-up (by its label), else the first cohort of the plan. */
+export function initialCohortId(cohorts: CohortSummary[], field: string | null | undefined): string | null {
+  return cohorts.find((cohort) => cohort.label === field)?.id ?? cohorts[0]?.id ?? null;
+}

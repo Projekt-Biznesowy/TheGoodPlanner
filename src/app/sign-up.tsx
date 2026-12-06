@@ -8,21 +8,23 @@ import { Button, FormError, SelectField, StepHeader, TextField } from '@/compone
 import { font, MaxContentWidth, Radius } from '@/constants/theme';
 import { AUTH_ERRORS, REQUEST_FAILED } from '@/data/auth-messages';
 import { normalizeEmail, roleForEmail, validateSignUp } from '@/data/auth-rules';
-import { FIELDS } from '@/data/groups';
+import { useCohorts } from '@/hooks/use-plan-groups';
 import { useRequest } from '@/hooks/use-request';
 import { useTheme } from '@/hooks/use-theme';
 import { authService } from '@/services/auth';
 
-const FIELD_OPTIONS = FIELDS.map((field) => ({ value: field, label: field }));
-
-/** Sign-up, step 1 of 2 (Rejestracja.dc.html). Role comes from the PK e-mail domain; verification follows. */
+/**
+ * Sign-up, step 1 of 2 (Rejestracja.dc.html). Role comes from the PK e-mail domain; verification follows.
+ * "Kierunek i rocznik" lists the cohorts of the imported plan; step 2 starts on the one picked here.
+ */
 export default function SignUpScreen() {
   const theme = useTheme();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [field, setField] = useState(FIELDS[0]);
+  const cohorts = useCohorts();
+  const [pickedField, setField] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [takenEmail, setTakenEmail] = useState<string | null>(null);
   const [unsupportedEmail, setUnsupportedEmail] = useState<string | null>(null);
@@ -31,6 +33,8 @@ export default function SignUpScreen() {
   const normalizedEmail = normalizeEmail(email);
   const detectedRole = roleForEmail(email);
   const isStudent = detectedRole === 'student';
+  const fieldOptions = cohorts.cohorts.map((cohort) => ({ value: cohort.label, label: cohort.label }));
+  const field = pickedField ?? fieldOptions[0]?.value ?? null;
 
   const errors = submitted ? validateSignUp({ name, email, password }) : {};
   const emailError =
@@ -137,8 +141,8 @@ export default function SignUpScreen() {
             autoComplete="new-password"
             error={errors.password}
           />
-          {isStudent ? (
-            <SelectField label="Kierunek i rocznik" value={field} options={FIELD_OPTIONS} onChange={setField} />
+          {isStudent && field ? (
+            <SelectField label="Kierunek i rocznik" value={field} options={fieldOptions} onChange={setField} />
           ) : null}
         </View>
 

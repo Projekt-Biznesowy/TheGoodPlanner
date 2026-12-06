@@ -7,8 +7,15 @@ import { GroupChangeForm } from '@/components/group-change-form';
 import { PendingRequestCard, RequestHistory } from '@/components/group-requests';
 import { Icon } from '@/components/icon';
 import { ErrorState, LoadingState, ScreenHeader } from '@/components/ui';
-import { font, MaxContentWidth, Type } from '@/constants/theme';
-import { groupDescription, groupScreenEyebrow, groupsNote, pendingRequestsLabel } from '@/data/group-changes';
+import { font, MaxContentWidth, Radius, Type } from '@/constants/theme';
+import {
+  groupBadge,
+  groupScreenEyebrow,
+  groupsNote,
+  myGroupDescription,
+  pendingRequestsLabel,
+  PLAN_GROUPS_CHANGE_NOTE,
+} from '@/data/group-changes';
 import { SEMESTER_LABEL } from '@/data/mock-group-changes';
 import { useMyGroup } from '@/hooks/use-my-group';
 import { useTheme } from '@/hooks/use-theme';
@@ -80,11 +87,13 @@ export default function GroupScreen() {
                     key={`${group.kind}-${group.code}`}
                     style={[styles.groupRow, index > 0 && { borderTopWidth: 1, borderTopColor: theme.border }]}>
                     <View style={[styles.codeCircle, { backgroundColor: theme.primarySoft }]}>
-                      <Text style={[styles.codeText, { color: theme.primaryInk }]}>{group.code}</Text>
+                      <Text style={[styles.codeText, { color: theme.primaryInk }]}>{groupBadge(group.code)}</Text>
                     </View>
                     <View style={styles.groupTexts}>
                       <Text style={[styles.groupName, { color: theme.text }]}>{group.name}</Text>
-                      <Text style={[Type.small, { color: theme.textSecondary }]}>{groupDescription(group)}</Text>
+                      <Text style={[Type.small, { color: theme.textSecondary }]}>
+                        {myGroupDescription(data.choice, group)}
+                      </Text>
                     </View>
                   </View>
                 ))}
@@ -100,6 +109,11 @@ export default function GroupScreen() {
                   cancelling={cancelling}
                   error={cancelError}
                 />
+              ) : data.choice.plan ? (
+                <View style={[styles.note, { backgroundColor: theme.primarySoft }]}>
+                  <Icon name="info" size={20} color={theme.primaryInk} strokeWidth={1.8} />
+                  <Text style={[styles.noteText, { color: theme.text }]}>{PLAN_GROUPS_CHANGE_NOTE}</Text>
+                </View>
               ) : (
                 <GroupChangeForm
                   choice={data.choice}
@@ -188,5 +202,19 @@ const styles = StyleSheet.create({
   groupName: {
     fontSize: 15,
     ...font(700),
+  },
+  note: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: Radius.md,
+  },
+  noteText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18.85,
+    ...font(400),
   },
 });

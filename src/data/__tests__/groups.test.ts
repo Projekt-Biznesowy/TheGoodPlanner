@@ -7,7 +7,6 @@ import {
   FIELDS,
   groupsHeader,
   INITIAL_CHOICE,
-  initialGroupField,
   labCodes,
   selectDeanGroup,
 } from '@/data/groups';
@@ -53,18 +52,7 @@ describe('labels', () => {
 });
 
 describe('fields of study', () => {
-  test('sign-up and group choice offer the same list', () => {
+  test('demo accounts use these fields', () => {
     expect(FIELDS).toEqual(['Informatyka, I st., rok 2', 'Informatyka, I st., rok 1', 'Teleinformatyka, I st., rok 2']);
-  });
-
-  test('every field picked at sign-up carries over to the group choice', () => {
-    for (const field of FIELDS) {
-      expect(initialGroupField(field)).toBe(field);
-    }
-  });
-
-  test('falls back to the first field when there is none', () => {
-    expect(initialGroupField(null)).toBe(FIELDS[0]);
-    expect(initialGroupField('Inny kierunek')).toBe(FIELDS[0]);
   });
 });

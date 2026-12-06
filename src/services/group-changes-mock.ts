@@ -8,6 +8,7 @@ import {
   SEED_MEMBERS,
   STAROSTA_NAMES,
 } from '@/data/mock-group-changes';
+import { planGroupName } from '@/data/plan-groups';
 import type {
   ChangeableKind,
   GroupChangeRequest,
@@ -188,6 +189,26 @@ export function createGroupChangesMock({
       if (!choice) {
         return fail('no-groups');
       }
+      if (choice.plan) {
+        // Groups picked from the imported plan: requests do not cover them yet, so no sizes and no targets.
+        const plan = { ...choice.plan, groups: choice.plan.groups.map((group) => ({ ...group })) };
+        return {
+          ok: true,
+          value: {
+            choice: { ...choice, plan },
+            groups: plan.groups.map((group) => ({
+              code: group.code,
+              kind: group.kind,
+              name: planGroupName(group),
+              parentCode: null,
+              size: 0,
+              capacity: null,
+            })),
+            options: { lab: [], exercise: [] },
+            starostaName: null,
+          },
+        };
+      }
       return {
         ok: true,
         value: {
@@ -209,6 +230,9 @@ export function createGroupChangesMock({
       const choice = choiceOf(user);
       if (!choice) {
         return fail('no-groups');
+      }
+      if (choice.plan) {
+        return fail('invalid-target');
       }
       if (!starostaNameOf(choice.deanGroup)) {
         return fail('no-starosta');

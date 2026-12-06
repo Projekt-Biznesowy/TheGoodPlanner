@@ -3,6 +3,7 @@ import { describe, expect, test } from '@jest/globals';
 import { type GroupChoice, choiceSummary, groupsHeader, samePlanGroups } from '@/data/groups';
 import {
   choiceSections,
+  initialCohortId,
   initialPicks,
   pickGroup,
   planChoice,
@@ -182,5 +183,19 @@ describe('sectionColumns', () => {
     expect(sectionColumns(['GL1', 'GL2', 'GL3', 'GL4', 'GL5', 'GL6'])).toBe(3);
     expect(sectionColumns(['GL1', 'GL2'])).toBe(2);
     expect(sectionColumns(['B2', 'C1 (GL3+GL2)', 'J5'])).toBe(1);
+  });
+});
+
+describe('initialCohortId', () => {
+  const cohorts = [INF1, { id: 'mat:i', label: 'Matematyka, I st. ROK I' }];
+
+  test('the cohort picked at sign-up comes first', () => {
+    expect(initialCohortId(cohorts, 'Matematyka, I st. ROK I')).toBe('mat:i');
+  });
+
+  test('an unknown or missing field falls back to the first cohort; no cohorts give null', () => {
+    expect(initialCohortId(cohorts, 'Informatyka, I st., rok 2')).toBe('inf:i-st-sem-1');
+    expect(initialCohortId(cohorts, null)).toBe('inf:i-st-sem-1');
+    expect(initialCohortId([], 'X')).toBeNull();
   });
 });
