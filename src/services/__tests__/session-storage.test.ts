@@ -89,23 +89,49 @@ describe('parseSession and serializeSession', () => {
 
 describe('plan groups in a stored session', () => {
   const planChoice = {
-  field: 'Informatyka, I st. sem. 1',
-  deanGroup: 'GL3',
-  lab: 'GL3',
-  exercise: 'C2',
-  plan: {
-    cohortId: 'inf-zima-2026-2027:i-st-sem-1',
-    groups: [
-      { code: 'GL3', kind: 'lab' as const, label: 'GL3' },
-      { code: 'C2', kind: 'exercise' as const, label: 'C2 (GL3+GL4)' },
-      { code: 'J1', kind: 'language' as const, label: 'grupa językowa J1 (mieszana)' },
-    ],
-  },
-};
+    field: 'Informatyka, I st. sem. 1',
+    deanGroup: 'GL3',
+    lab: 'GL3',
+    exercise: 'C2',
+    plan: {
+      cohortId: 'inf-zima-2026-2027:i-st-sem-1',
+      groups: [
+        { code: 'GL3', kind: 'lab' as const, label: 'GL3' },
+        { code: 'C2', kind: 'exercise' as const, label: 'C2 (GL3+GL4)' },
+        { code: 'J1', kind: 'language' as const, label: 'grupa językowa J1 (mieszana)' },
+      ],
+    },
+  };
+  const roundTrip = (groups: AuthSession['user']['groups']) => {
+    const session: AuthSession = { ...sampleSession, user: { ...sampleSession.user, groups } };
+    expect(parseSession(serializeSession(session))).toEqual(session);
+  };
 
   test('groups picked from the imported plan survive a round trip', () => {
-    const session: AuthSession = { ...sampleSession, user: { ...sampleSession.user, groups: planChoice } };
-    expect(parseSession(serializeSession(session))).toEqual(session);
+    roundTrip(planChoice);
+  });
+
+  test('a year group without exercises and a whole-year choice survive a round trip', () => {
+    roundTrip({
+      field: 'Matematyka, I st. ROK I',
+      deanGroup: 'grupa 11',
+      lab: 'L1',
+      exercise: '',
+      plan: {
+        cohortId: 'mat-zima-2026-2027:i-st-rok-i',
+        groups: [
+          { code: 'grupa 11', kind: 'dean', label: 'grupa 11' },
+          { code: 'L1', kind: 'lab', label: 'L1' },
+        ],
+      },
+    });
+    roundTrip({
+      field: 'Matematyka Stosowana, I st. ROK IV',
+      deanGroup: '',
+      lab: '',
+      exercise: '',
+      plan: { cohortId: 'mat-stosowana-2026-2027:i-st-rok-iv', groups: [] },
+    });
   });
 
   test('malformed plan groups make the stored session invalid', () => {

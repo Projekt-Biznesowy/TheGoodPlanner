@@ -101,6 +101,17 @@ describe('groups picked from the imported plan', () => {
     expect(mine.starostaName).toBeNull();
   });
 
+  test('plan students stay out of the demo starosta members, even with the same code', async () => {
+    const service = fresh();
+    const gl1PlanStudent: GroupChangesUser = {
+      ...planStudent,
+      groups: { ...planStudent.groups!, deanGroup: 'GL1', lab: 'GL1' },
+    };
+    await service.getMyGroups(gl1PlanStudent);
+    const members = valueOf(await service.listMembers(marek));
+    expect(members.map((member) => member.id)).not.toContain('u-new');
+  });
+
   test('a request on plan groups is refused', async () => {
     await expect(fresh().sendRequest(planStudent, { kind: 'lab', toGroup: 'L10', reason: null })).resolves.toEqual({
       ok: false,

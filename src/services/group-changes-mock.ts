@@ -78,6 +78,10 @@ export function createGroupChangesMock({
     if (!user.groups) {
       return null;
     }
+    if (user.groups.plan) {
+      // Plan groups only share codes with the demo groups (GL1 of another cohort), so they stay out of its members.
+      return user.groups;
+    }
     assignments.set(user.id, { name: user.name, choice: { ...user.groups }, changedByService: false });
     return user.groups;
   };

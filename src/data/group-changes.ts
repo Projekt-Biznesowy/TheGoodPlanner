@@ -75,7 +75,10 @@ export function groupBadge(code: string): string {
 
 /** Note in place of the change form while requests do not cover groups picked from the imported plan. */
 export const PLAN_GROUPS_CHANGE_NOTE =
-  'Prośby o zmianę grup z wgranego planu jeszcze nie działają. Do tego czasu zgłoś zmianę staroście.';
+  'Prośby o zmianę grup z wgranego planu jeszcze nie działają w aplikacji. Do tego czasu zmianę uzgodnij ze starostą roku.';
+
+/** "TWOJE GRUPY" for a cohort the plan does not split into groups. */
+export const WHOLE_YEAR_NOTE = 'Plan Twojego rocznika nie dzieli studentów na grupy. Widzisz zajęcia całego rocznika.';
 
 /** "Informatyka, I st., rok 2" + "sem. zimowy" → "Informatyka I st. · rok 2 · sem. zimowy". */
 export function groupScreenEyebrow(field: string | null, semester: string): string {

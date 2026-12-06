@@ -15,6 +15,7 @@ import {
   myGroupDescription,
   pendingRequestsLabel,
   PLAN_GROUPS_CHANGE_NOTE,
+  WHOLE_YEAR_NOTE,
 } from '@/data/group-changes';
 import { SEMESTER_LABEL } from '@/data/mock-group-changes';
 import { useMyGroup } from '@/hooks/use-my-group';
@@ -81,50 +82,59 @@ export default function GroupScreen() {
             ) : null}
 
             <Section title="TWOJE GRUPY">
-              <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                {data.groups.map((group, index) => (
-                  <View
-                    key={`${group.kind}-${group.code}`}
-                    style={[styles.groupRow, index > 0 && { borderTopWidth: 1, borderTopColor: theme.border }]}>
-                    <View style={[styles.codeCircle, { backgroundColor: theme.primarySoft }]}>
-                      <Text style={[styles.codeText, { color: theme.primaryInk }]}>{groupBadge(group.code)}</Text>
+              {data.groups.length === 0 ? (
+                <View style={[styles.note, { backgroundColor: theme.primarySoft }]}>
+                  <Icon name="info" size={20} color={theme.primaryInk} strokeWidth={1.8} />
+                  <Text style={[styles.noteText, { color: theme.text }]}>{WHOLE_YEAR_NOTE}</Text>
+                </View>
+              ) : (
+                <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                  {data.groups.map((group, index) => (
+                    <View
+                      key={`${group.kind}-${group.code}`}
+                      style={[styles.groupRow, index > 0 && { borderTopWidth: 1, borderTopColor: theme.border }]}>
+                      <View style={[styles.codeCircle, { backgroundColor: theme.primarySoft }]}>
+                        <Text style={[styles.codeText, { color: theme.primaryInk }]}>{groupBadge(group.code)}</Text>
+                      </View>
+                      <View style={styles.groupTexts}>
+                        <Text style={[styles.groupName, { color: theme.text }]}>{group.name}</Text>
+                        <Text style={[Type.small, { color: theme.textSecondary }]}>
+                          {myGroupDescription(data.choice, group)}
+                        </Text>
+                      </View>
                     </View>
-                    <View style={styles.groupTexts}>
-                      <Text style={[styles.groupName, { color: theme.text }]}>{group.name}</Text>
-                      <Text style={[Type.small, { color: theme.textSecondary }]}>
-                        {myGroupDescription(data.choice, group)}
-                      </Text>
-                    </View>
-                  </View>
-                ))}
-              </View>
+                  ))}
+                </View>
+              )}
               <Text style={[Type.small, { color: theme.textSecondary }]}>{groupsNote(data.starostaName)}</Text>
             </Section>
 
-            <Section title="ZMIANA GRUPY">
-              {pending ? (
-                <PendingRequestCard
-                  request={pending}
-                  onCancel={() => void cancel(pending.id)}
-                  cancelling={cancelling}
-                  error={cancelError}
-                />
-              ) : data.choice.plan ? (
-                <View style={[styles.note, { backgroundColor: theme.primarySoft }]}>
-                  <Icon name="info" size={20} color={theme.primaryInk} strokeWidth={1.8} />
-                  <Text style={[styles.noteText, { color: theme.text }]}>{PLAN_GROUPS_CHANGE_NOTE}</Text>
-                </View>
-              ) : (
-                <GroupChangeForm
-                  choice={data.choice}
-                  options={data.options}
-                  hasStarosta={data.starostaName !== null}
-                  sending={sending}
-                  onSend={send}
-                />
-              )}
-              <RequestHistory requests={history} />
-            </Section>
+            {data.groups.length > 0 ? (
+              <Section title="ZMIANA GRUPY">
+                {pending ? (
+                  <PendingRequestCard
+                    request={pending}
+                    onCancel={() => void cancel(pending.id)}
+                    cancelling={cancelling}
+                    error={cancelError}
+                  />
+                ) : data.choice.plan ? (
+                  <View style={[styles.note, { backgroundColor: theme.primarySoft }]}>
+                    <Icon name="info" size={20} color={theme.primaryInk} strokeWidth={1.8} />
+                    <Text style={[styles.noteText, { color: theme.text }]}>{PLAN_GROUPS_CHANGE_NOTE}</Text>
+                  </View>
+                ) : (
+                  <GroupChangeForm
+                    choice={data.choice}
+                    options={data.options}
+                    hasStarosta={data.starostaName !== null}
+                    sending={sending}
+                    onSend={send}
+                  />
+                )}
+                <RequestHistory requests={history} />
+              </Section>
+            ) : null}
           </>
         ) : null}
       </ScrollView>
