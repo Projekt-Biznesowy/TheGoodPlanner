@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import type { AccountsRepo } from '../src/accounts/accounts-repo.ts';
 import { buildApp } from '../src/app.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
+import { createMemoryMailer } from './support/memory-mailer.ts';
+import { stubAccountDeps } from './support/app-stubs.ts';
 
 type Ctx = { after: (fn: () => Promise<void>) => void };
 
@@ -18,16 +20,26 @@ function build(t: Ctx, principalRole?: 'student', db: { query: () => Promise<unk
   const sessionStore = createMemorySessionStore();
   const accounts: AccountsRepo = {
     findByEmail: async () => undefined,
+    findByPkEmail: async () => undefined,
     findDomainRole: async () => undefined,
     findPrincipalById: async (id) =>
       principalRole
         ? { id, email: 'a@student.pk.edu.pl', baseRole: principalRole, assignmentRoles: [], verifiedAt: new Date() }
         : undefined,
-    createAccount: async () => {
+    registerPending: async () => {
+      throw new Error('not used');
+    },
+    inTransaction: async () => {
+      throw new Error('not used');
+    },
+    verifyPendingEmail: async () => {
+      throw new Error('not used');
+    },
+    resetPassword: async () => {
       throw new Error('not used');
     },
   };
-  const app = buildApp({ db, sessionStore, accounts });
+  const app = buildApp({ mailer: createMemoryMailer(), db, sessionStore, accounts, verification: stubAccountDeps().verification });
   app.get('/test/boom', { config: { access: 'public' } }, async () => {
     throw new Error('boom');
   });
@@ -62,7 +74,7 @@ test('a 401 sent by the guard carries the security headers', async (t) => {
 
 test('a 403 sent by the guard carries the security headers', async (t) => {
   const { app, sessionStore } = build(t, 'student');
-  const token = await sessionStore.issue('11111111-1111-1111-1111-111111111111');
+  const token = (await sessionStore.issue('11111111-1111-1111-1111-111111111111', { passwordHash: 'h' }))!;
   const response = await app.inject({
     method: 'GET',
     url: '/test/admin-only',

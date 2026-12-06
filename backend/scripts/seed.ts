@@ -7,10 +7,8 @@ import { hashPassword } from '../src/accounts/password.ts';
 import { loadConfig } from '../src/config.ts';
 import { createPool } from '../src/db.ts';
 import { loadLocalEnv } from '../src/env.ts';
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../src/accounts/password-limits.ts';
 import { MIGRATIONS_TABLE } from './migrate.ts';
-
-export const MIN_DEMO_PASSWORD_LENGTH = 10;
-export const MAX_DEMO_PASSWORD_LENGTH = 256;
 
 export interface DemoAccountSeed {
   email: string;
@@ -85,11 +83,11 @@ function validateDemoPassword(password: string | undefined): string {
   if (!password) {
     throw new Error('SEED_DEMO_PASSWORD is required');
   }
-  if (password.length < MIN_DEMO_PASSWORD_LENGTH) {
-    throw new Error(`SEED_DEMO_PASSWORD must be at least ${MIN_DEMO_PASSWORD_LENGTH} characters`);
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    throw new Error(`SEED_DEMO_PASSWORD must be at least ${MIN_PASSWORD_LENGTH} characters`);
   }
-  if (password.length > MAX_DEMO_PASSWORD_LENGTH) {
-    throw new Error(`SEED_DEMO_PASSWORD must be at most ${MAX_DEMO_PASSWORD_LENGTH} characters`);
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    throw new Error(`SEED_DEMO_PASSWORD must be at most ${MAX_PASSWORD_LENGTH} characters`);
   }
   return password;
 }
