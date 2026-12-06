@@ -4,7 +4,9 @@ Epic: SCRUM-36 Accounts, roles and authorization · Created 2026-11-24 by the bo
 Sources: SCRUM-36, SCRUM-41, SCRUM-42, SCRUM-54, SCRUM-52 (referenced), SCRUM-33, SCRUM-31; Confluence "atrybuty jakosciowe", "18.11", "Model danych (ERD)", "Otwarte kwestie i ryzyka".
 
 ## Current state
-Ticket in progress: SCRUM-75 (all steps done, pull request pending) · Branch: feat/SCRUM-75-starosta-role (from main at 628c1ca) · Next step: none in SCRUM-75; the backend endpoints come with SCRUM-55
+Ticket in progress: SCRUM-53, review fixes from PR #30 done · Branch: feat/SCRUM-53-authorization-module · Next step: push and ask for a re-review of PR #30, then merge SCRUM-53 into the SCRUM-52 branch
+
+~~Ticket in progress: SCRUM-75 (all steps done, pull request pending) · Branch: feat/SCRUM-75-starosta-role (from main at 628c1ca) · Next step: none in SCRUM-75; the backend endpoints come with SCRUM-55~~ (2026-12-06: PR #29 merged to main; this line replaced the SCRUM-53 line when main was merged into the SCRUM-53 branch)
 
 ~~Ticket in progress: SCRUM-54 (all steps done, ready for PR) · Branch: feat/SCRUM-54-email-verification-and-session (created 2026-12-01 from up-to-date main at b41461b) · Next step: open PR to `main` and share the `src/services/auth-types.ts` note with the team~~ (2026-12-01: PR #25 merged to main)
 
@@ -126,6 +128,57 @@ Order: steps .1–.10 do not depend on the team's decision on the SCRUM-41 findi
   - Done when: an empty or blank e-mail or an empty password gets 400 `invalid-input`, runs no password verify and does not count toward the attempt limit. This narrows SCRUM-42.7, where an empty e-mail got 401: the answer does not depend on any account, so it reveals nothing.
   - Depends on: SCRUM-42.8
 
+### SCRUM-53 Central authorization module, permission matrix tests and security notes
+Acceptance criteria: (AC1) a table-driven test passes for every cell of the 15 × 4 matrix (allow, deny, allow-if-owner); (AC2) an action outside the matrix gets 403 for every role; (AC3) a lecturer acting on another lecturer's class gets 403; (AC4) `docs/sections/accounts/security.md` gives every threat a mitigation and a linked test, with no empty cells; (AC5) the logs of a sign-in contain no password, token or code. The description also asks for security headers and CORS limited to the app's origins.
+
+Rules for every SCRUM-53 step:
+- Work on `feat/SCRUM-53-authorization-module`. ~~It is stacked on SCRUM-42: when PR #14 changes or merges, merge that into this branch before the next step. The SCRUM-53 pull request goes to `main` only after PR #14 is merged.~~ (2026-12-01: PR #14 merged)
+- Backend only. `src/` and `auth-types.ts` do not change. No migrations: the schedule, group and lecturer tables belong to SCRUM-49 and SCRUM-50.
+- The permission module is pure: it receives facts about the caller and the resource and never queries the database. Each later domain ticket loads those facts for its own endpoints.
+- No product endpoints for plan, groups, changes or proposals. API behavior is proved with test-only routes, as in SCRUM-42.9.
+- Fail closed: an unknown action, a missing resource or a missing fact means deny.
+- Read the Fastify docs for the installed major version before touching hooks or adding a plugin.
+
+Order: .1 → .2 → .3 → .4 is one chain. .5 → .6 → .7 is a second chain that does not wait for the first; its steps all edit `app.ts`, so they run one after another. .8 needs both chains, .9 closes the ticket.
+
+- [x] SCRUM-53.1 Permission matrix moved to the section docs
+  - Files: `docs/sections/accounts/permissions.md`, `docs/sections/accounts/architecture.md` (a link to it)
+  - Source: `git show origin/spike/SCRUM-41-auth-approach:spikes/SCRUM-41-auth/permissions.md`
+  - Done when: 15 rows × `student`, `starosta`, `lecturer`, `admin`; every cell is `allow`, `deny` or `allow-if-owner`; every row has a stable action id (`sign-up`, `sign-in`, `import-plan`, `choose-own-groups`, `request-group-change`, `decide-group-change`, `edit-group-assignments`, `read-own-plan`, `export-own-plan`, `edit-teams-link`, `submit-change-notice`, `propose-room-change`, `decide-room-proposal`, `read-own-notifications`, `assign-starosta`) and its ownership rule; each of the 9 assumptions has an answer marked "confirmed by the team" or "default, not confirmed"; actions that exist in the product but not in the matrix are listed as gaps and stay denied.
+  - Depends on: none (team answers: see Open questions; without them the spike's values are the default)
+- [x] SCRUM-53.2 Pure permission module with the table-driven test (AC1)
+  - Files: `backend/src/auth/permissions.ts`, `backend/test/permissions.test.ts`
+  - Done when: `can(caller, action, resource)` decides all 60 cells; the expected table is written out in the test from `permissions.md` and not imported from the module (otherwise the test compares the code with itself); every `allow-if-owner` cell is tested for the owner, a non-owner, a missing resource and a missing fact; two absent ids never count as a match (a lecturer with no linked record against a class with no lecturer is denied); an unknown action is denied, including `constructor`, `toString` and `__proto__`; the row rules hold (groups are chosen once, a starosta cannot decide their own group change request).
+  - Depends on: SCRUM-53.1
+- [x] SCRUM-53.3 The guard enforces actions: role check and 403 for an unknown action (AC2)
+  - Files: `backend/src/auth/guard.ts`, `backend/src/auth/permissions.ts`, `backend/test/authorization.test.ts`
+  - Done when: a route can declare `config.access` as `{ action }` next to `'public'` and a role list; the role-list check also goes through the permission module, so one module decides; a `deny` cell gets 403 before the handler runs; a test-only route with an action outside the matrix gets 403 for all four roles; a route with no declaration still fails at start; the existing guard and route-access tests pass unchanged.
+  - Depends on: SCRUM-53.2
+- [x] SCRUM-53.4 Ownership check over HTTP (AC3)
+  - Files: `backend/src/auth/guard.ts`, `backend/test/ownership.test.ts`, `backend/test/route-access.test.ts`; `docs/sections/accounts/architecture.md` (how a route declares an action and its resource loader)
+  - Done when: a route whose action has any `allow-if-owner` cell must declare a resource loader, or the app fails at start (a forgotten check cannot leave a route open); the guard runs the loader after validation and before the handler; a lecturer gets 403 on another lecturer's class and 200 on their own; a resource that does not exist gets the same 403, so the answer does not reveal what exists; the handler is not called on 403.
+  - Depends on: SCRUM-53.3
+- [x] SCRUM-53.5 Security headers on every response
+  - Files: `backend/src/app.ts`, `backend/test/security-headers.test.ts`, `backend/package.json` and `backend/package-lock.json` if a plugin is added
+  - Done when: responses with 200, 401, 403, 404 and 500 carry the chosen headers (proposed: `X-Content-Type-Options`, `Content-Security-Policy` for a JSON API, `Referrer-Policy`, `Strict-Transport-Security`, `Cache-Control: no-store`); each header and its reason, with the OWASP source, is recorded in `architecture.md`.
+  - Depends on: none
+- [x] SCRUM-53.6 CORS limited to the app's origins
+  - Files: `backend/src/config.ts`, `backend/src/app.ts`, `backend/src/server.ts`, `backend/test/cors.test.ts`, `backend/test/config.test.ts`, `backend/.env.example`, `backend/README.md`, `backend/package.json` and `backend/package-lock.json` if a plugin is added
+  - Done when: the allowed origins come from an environment variable (proposed `CORS_ORIGINS`); `*` is refused at start; with the variable empty no origin is allowed; a preflight from a listed origin succeeds without a token and allows `Authorization`; an unlisted origin gets no CORS headers; a request without `Origin` (the phone app) works as before. Check how the preflight route of a plugin meets the guard, which rejects any route without `config.access`.
+  - Depends on: SCRUM-53.5 (same file)
+- [x] SCRUM-53.7 No password or token in the logs (AC5)
+  - Files: `backend/src/app.ts`, `backend/test/log-redaction.test.ts`
+  - Done when: with the logger writing to a captured stream, a successful sign-in, a failed one, `GET /auth/me`, a sign-out and a forced 500 produce output that contains neither the password, nor the issued token, nor the `Authorization` value, nor the password hash; the test fails when the redaction is removed (checked once by hand and noted in the handoff). One-time codes do not exist yet (see Open questions).
+  - Depends on: SCRUM-53.6 (same file)
+- [x] SCRUM-53.8 Security note (AC4)
+  - Files: `docs/sections/accounts/security.md`, `backend/test/sql-injection.test.ts`, other tests under `backend/test/` for threats that have none
+  - Done when: one table row each for password guessing, account enumeration, token theft, role escalation, SQL injection, leaked secrets and XSS with the token in `localStorage`; columns: threat, mitigation, test (file and test name), residual risk; no empty cell; every named test exists and passes; what is not mitigated is written as not mitigated, in particular `409 email-taken` on sign-up, which reveals that an account exists.
+  - Depends on: SCRUM-53.4, SCRUM-53.7
+- [x] SCRUM-53.9 Documentation and ticket close
+  - Files: `backend/README.md`, `AGENTS.md` (the permission module moves from "Planned" to "Exists"), `docs/sections/accounts/architecture.md`
+  - Done when: backend lint, typecheck and tests pass; the documents describe what was built; the user has a paste-ready Jira comment that checks AC1–AC5 against named tests and lists the open assumptions, and a pull request proposal.
+  - Depends on: SCRUM-53.8, PR #14 merged
+
 ### SCRUM-54 E-mail verification step and safe session handling in the app (on the mock)
 Brings the frontend auth contract, mock, onboarding/reset screens and session lifecycle in line with SCRUM-41 (still on the mock). In this sprint Kacper Korpacki is the only person who changes `src/services/auth-types.ts`. SCRUM-52 (backend e-mail codes & reset endpoints) is not started yet, so the mock models the agreed rules from SCRUM-41, SCRUM-42 and the SCRUM-49 `email_verification` schema (6-digit code, 15-minute expiry, 5 max attempts, purposes `email-verify` and `password-reset`).
 
@@ -164,7 +217,7 @@ Acceptance criteria:
   - Depends on: SCRUM-54.1, SCRUM-54.2, SCRUM-54.3, SCRUM-54.4, SCRUM-54.5
 
 ### K2 Admin assigns and revokes the starosta role
-No Jira ticket yet.
+~~No Jira ticket yet.~~ (2026-11-30: SCRUM-55, due 2026-12-09, depends on SCRUM-49 and SCRUM-53. No steps yet.)
 
 ### SCRUM-75 Admin panel: assign and revoke the starosta role through the service
 - [x] SCRUM-75.1 Role assignment rules
@@ -218,6 +271,20 @@ No Jira ticket yet.
 - [ ] Squatting an address: anyone can sign up an unverified account on someone else's PK e-mail, and the owner then gets 409 `email-taken` until verification codes (SCRUM-42.11) add expiry or replacement of unverified accounts (team; SCRUM-42.11).
 - [ ] Align final endpoint paths, request/response field names and verification error codes with SCRUM-52 once backend e-mail verification and password reset start (Kacper Korpacki + SCRUM-52 owner; `src/services/auth-types.ts` and Phase 0 contract).
 - [ ] Confirm whether the placeholder "Zaloguj przez eHMS / USOS" button on `src/app/index.tsx` stays for now or should be removed in a follow-up ticket per SCRUM-41 findings (team; outside SCRUM-54 acceptance criteria, so kept untouched in SCRUM-54).
+
+- [ ] The 9 assumptions of the permission matrix (team, SCRUM-53). Defaults until answered: (1) admin cannot approve group changes or edit groups; (2) a starosta's scope is a group or a year; (3) a lecturer does not choose groups; (4) a starosta cannot approve their own request; (5) admin cannot edit a Teams link or submit a change notice for a lecturer; (6) a starosta cannot edit or withdraw a room proposal; (7) only the admin reads the import report and re-imports; (8) there is no "assign admin" action; (9) an unlinked lecturer has an empty plan and owns nothing.
+- [ ] Matrix gaps: group messages (SCRUM-69), the plan browser reading classes outside own groups (SCRUM-63), account deletion (SCRUM-65) and the admin sign-out of another user (SCRUM-42) are not among the 15 actions (team; SCRUM-53). Until added they are denied as actions; the admin sign-out route keeps its role list.
+- [ ] One effective role per account (`admin` before `starosta` before the base role) means a lecturer who is also admin loses the lecturer actions, for example submitting a change notice for their own class (team; SCRUM-53). The default keeps the current behavior.
+- [ ] Does a test-only route satisfy "the API answers 403" for AC2 and AC3, given that no class endpoints exist yet? (QA and reviewer; SCRUM-53). Default: yes.
+- [ ] SCRUM-52 allows development e-mails on the console, which would put one-time codes in the backend log, against AC5 of SCRUM-53 (team; SCRUM-52). Proposed: a local inbox instead of the log.
+- [ ] `409 email-taken` on sign-up reveals that an account exists; the fix changes the contract and belongs to the verification flow (team; SCRUM-52, SCRUM-54).
+- [ ] XSS and leaked secrets are mitigated partly outside the backend: what counts as the linked test, and where does the web app get its Content-Security-Policy? (team; SCRUM-53.8, hosting)
+- [ ] Which web origins the app uses in development and in the demo (team; SCRUM-53.6, demo hosting).
+- [ ] The proposed data model in PR #20 (SCRUM-47) differs from the built accounts schema: no `app_user.base_role` (base roles are `role_assignment` rows), upper-case role enums, `email_verified_at`, `is_active`, `absolute_expires_at` in `session`, starosta scope as `cohort_id` or `student_group_id` (team; PR #20, SCRUM-49). The permission module is not affected; the principal lookup is.
+  - 2026-12-01: SCRUM-49 renamed `verified_at` to `email_verified_at` and added `email_domain_role`; `base_role` stays. The SCRUM-53 tests follow it.
+- [x] PR #14 has changes requested, with the list sent outside GitHub (user; PR #14). Changes to the guard or the schema affect SCRUM-53.
+  - 2026-12-01: PR #14 is merged.
+- [ ] The guard loads `callerFacts` for every owner-checked action, even when the action needs only the user id (`read-own-plan`, `read-own-notifications`). Once the loader reads `lecturerId` and group scope from the database, every such request pays extra queries (team; PR #30 review, first ticket with class endpoints). Options: load facts lazily or let an action declare the facts it needs.
 
 ## Handoff log
 ### 2026-11-24 · bootstrap
@@ -305,6 +372,16 @@ No Jira ticket yet.
 - Next conversation needs to know: the endpoint contract, including the admin sign-out path, is still not approved by Kacper Korpacki. The password reset of SCRUM-52 should call `revokeAll`.
 - Fragile / not covered: sign-out with an expired or revoked token answers 401, so the app must drop its token on any 401. Web has no CORS yet (SCRUM-53). Expired and revoked rows pile up.
 
+### 2026-11-30 · SCRUM-53 planning
+- Done: steps SCRUM-53.1–SCRUM-53.9 and the open questions, from SCRUM-53, SCRUM-36, the SCRUM-41 matrix, Confluence "atrybuty jakosciowe" 2.4 and the backend on the SCRUM-42 branch. No production code.
+- Next conversation needs to know: read the "Rules for every SCRUM-53 step" block first. The matrix file is not on this branch; read it with the `git show` command in SCRUM-53.1. SCRUM-55 waits for this module.
+- Fragile / not covered: the branch is stacked on unmerged SCRUM-42. The ticket's Definition of Done asks for a staging deployment and no staging environment exists.
+
+### 2026-12-01 · SCRUM-53.1–SCRUM-53.9
+- Done: `permissions.md` (15 × 4 matrix with predicates over named facts, 9 assumptions as "default, not confirmed", gaps); pure `can` module with `cellFor`, `requiresOwnership`, `isRole`, `roleListAllows` and a literal table test; guard with three access forms (`'public'`, role list, `{ action, resource }`), role cell in `onRequest`, ownership in `preHandler` after validation, one 403 for not-found, non-owner and client errors of the loader, start-up failure for an owner action without a loader, frozen access copies; security headers through `onSend` and `frameworkErrors`, route values win; CORS from `CORS_ORIGINS` with `@fastify/cors` 11, no wildcard, no credentials, unlisted origins get no CORS headers; log redaction (path list, error serializer with scrubbing and a cause chain, query string cut from logged URLs, custom not-found handler); `security.md` with 10 threats and verified test citations; README, root `AGENTS.md` and `architecture.md` updated. 430 backend tests, lint and typecheck pass. Each step was built by one agent and reviewed by another; review findings were fixed before the next dependent step.
+- Next conversation needs to know: domain tickets declare `{ action, resource }` on their routes and supply `callerFacts` (lecturer id, starosta scope, group choice) in `buildApp`; until then ownership denies everyone. A loader answers "not found" by returning `undefined` or throwing a 4xx. SCRUM-52 must add its code field names to the redact list and the log test, and must not print codes. The Jira comment and PR draft were written to a scratchpad file outside the repo and handed to the user. Local tests ran with a separate database role `scrum53_agent` on the Compose Postgres, because `backend/.env` is absent.
+- Fragile / not covered: proven with test-only routes only. `trustProxy` is not set. The custom not-found handler is unguarded on purpose and must only answer 404. Redact keys are case-sensitive and stop at depth 2. The branch is stacked on unmerged SCRUM-42.
+
 ### 2026-12-01 · SCRUM-54 bootstrap
 - Done: switched to `main`, pulled latest `origin/main` (`b41461b`), created branch `feat/SCRUM-54-email-verification-and-session`, and wrote steps `SCRUM-54.1`–`SCRUM-54.6` from the SCRUM-54 Jira description, acceptance criteria (AC1–AC7), SCRUM-41 findings, SCRUM-42 backend error codes, and the SCRUM-49 `email_verification` schema. No production code written.
 - Next conversation needs to know: start with `SCRUM-54.1` (`src/data/auth-rules.ts`, `src/data/auth-messages.ts`, `src/data/__tests__/auth-rules.test.ts`). Kacper Korpacki is the sole owner of `src/services/auth-types.ts` in this sprint. `src/hooks/use-network-status.ts` (wrapping `expo-network`) already exists for `SCRUM-54.3`; `src/services/plan-storage.ts`, `src/state/schedule-store.tsx` and `src/state/plan-personalization.tsx` hold stored plan state and must remain untouched on 401 sign-out. `StepHeader` from `@/components/ui` is used by `sign-up.tsx` and `group-choice.tsx` and should be reused in `verify-email.tsx`.
@@ -349,3 +426,7 @@ No Jira ticket yet.
   - Kuba Wrona (GL3) and Bartek Lis (GL7) have no demo accounts, only names and e-mails.
 - Fragile / not covered: everything is in memory, so a reload restores the demo assignments; no notification tells the student about a new role; the backend endpoints belong to SCRUM-55.
 
+### 2026-12-06 · SCRUM-53 review fixes (PR #30)
+- Done: the app error handler and the error serializer accept a thrown `undefined` or `null` (before, the handler crashed and Fastify answered 500 with the internal TypeError message); `sessionToken` and `session_token` are scrubbed from error text; the guard's fallback log writes the route pattern instead of the raw URL with its query string. Four regression tests in `log-redaction.test.ts` fail on the old code.
+- Next conversation needs to know: SCRUM-52 (stashed WIP) adds `newPassword` and `code` to the redact paths; the text scrub misses `newPassword=...` for the same lookbehind reason, so add it to `SECRET_KEYS` after merging SCRUM-53 into SCRUM-52.
+- Fragile / not covered: the guard fallback branch has no test, because the route registration hook makes it unreachable in a configured app; the `CORS_ORIGINS` hint for an entry with credentials (`http://user:pass@host`) still says "did you mean http://host" (safe, the server does not start).

@@ -22,8 +22,15 @@ const app = buildApp({
   db: pool,
   sessionStore: createPgSessionStore(pool),
   accounts: createAccountsRepo(pool),
+  corsOrigins: config.corsOrigins,
   logger: true,
 });
+
+if (config.corsOrigins.length > 0) {
+  app.log.info({ corsOrigins: config.corsOrigins }, 'CORS allowed origins');
+} else {
+  app.log.warn('CORS_ORIGINS is empty: web clients are blocked');
+}
 
 pool.on('error', (error) => {
   app.log.error({ code: (error as { code?: string }).code }, 'idle postgres client error');
