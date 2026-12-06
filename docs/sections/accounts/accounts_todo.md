@@ -588,3 +588,8 @@ Order: .1 and .2 do not depend on each other; .3 needs .2; .4–.8 need .1 and .
 - Done: migration `0007_email_verification_live_code.sql` (partial unique index on live codes, used by the live-code lookup as `EXPLAIN` shows; backend lint, typecheck and 685 tests pass); `AccountsRepo.findByPkEmail` replaces the `findDomainRole` + `findByEmail` pair on sign-in, verify-email, code dispatch and reset confirm (one query instead of two, which also evens out response timing for known and unknown domains). Review findings that were not fixed are in Open questions.
 - Next conversation needs to know: every new migration changes the expected lists in `db-scripts.test.ts` and the rollback count in `accounts-schema.test.ts`. Sign-up and `seed:admin` still use `findDomainRole`, because they need the role, not an account.
 - Fragile / not covered: the account-lifecycle question (unverified sign-ups block an address) waits for a decision.
+
+### 2026-12-06 · SCRUM-52 PR #33 review: separate limiter for reset confirm
+- Done: `POST /auth/password-reset/confirm` uses its own `AttemptLimiter` instance (`AppDeps.resetAttemptLimiter`, same limits and keys), so 5 wrong sign-in passwords no longer block the right reset code; a successful reset still clears the sign-in counter for that e-mail. Bounds unchanged (see `architecture.md`). Backend lint, typecheck and 687 tests pass.
+- Next conversation needs to know: verify-email still shares the sign-in limiter on purpose (it takes the password, so a second budget would mean more password guesses).
+- Fragile / not covered: per IP, sign-in and reset confirm now have 50 wrong requests each per 15 minutes instead of 50 together; the binding per-IP reset bound is still the reset-request IP cap.

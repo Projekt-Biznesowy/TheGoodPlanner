@@ -38,6 +38,7 @@ async function setup(t: Ctx, limits: ResendLimiterOptions = {}, realSessions = f
   const sessionStore = realSessions ? createPgSessionStore(pool) : createMemorySessionStore();
   const dispatches = createDispatchTracker();
   const attemptLimiter = createAttemptLimiter({ now: () => time.getTime() });
+  const resetAttemptLimiter = createAttemptLimiter({ now: () => time.getTime() });
   const app = buildApp({
     mailer,
     db: pool,
@@ -46,6 +47,7 @@ async function setup(t: Ctx, limits: ResendLimiterOptions = {}, realSessions = f
     accounts: createAccountsRepo(pool),
     verification: createVerificationRepo(pool, { key: TEST_VERIFICATION_KEY, now: () => time }),
     attemptLimiter,
+    resetAttemptLimiter,
     resendLimiter: createResendLimiter({ now: () => time.getTime(), cooldownMs: 0, ...limits }),
     logger: { stream, level: 'debug' },
   });
@@ -87,7 +89,7 @@ async function setup(t: Ctx, limits: ResendLimiterOptions = {}, realSessions = f
     app,
     mailer,
     sessionStore,
-    attemptLimiter,
+    resetAttemptLimiter,
     signUp,
     signIn,
     me,
@@ -191,7 +193,7 @@ test('a code one millisecond before expiry is still accepted', async (t) => {
 });
 
 test('the sixth attempt on one code answers code-blocked even with the right code when the limiter is cleared between guesses', async (t) => {
-  const { verifiedAccount, requestReset, confirm, mailedCode, wrongCode, attemptLimiter, signIn, codeRows } =
+  const { verifiedAccount, requestReset, confirm, mailedCode, wrongCode, resetAttemptLimiter, signIn, codeRows } =
     await setup(t);
   await verifiedAccount();
   await requestReset();
@@ -199,7 +201,7 @@ test('the sixth attempt on one code answers code-blocked even with the right cod
   const wrong = wrongCode();
   for (let i = 0; i < 5; i += 1) {
     await confirm({ email: EMAIL, code: wrong, newPassword: NEW_PASSWORD });
-    attemptLimiter.reset(EMAIL);
+    resetAttemptLimiter.reset(EMAIL);
   }
   const sixth = await confirm({ email: EMAIL, code, newPassword: NEW_PASSWORD });
   assert.equal(sixth.statusCode, 400);
@@ -370,7 +372,7 @@ test('a successful reset clears the sign-in attempt counter for that e-mail', as
   assert.equal((await signIn(EMAIL, 'not-the-password')).statusCode, 429);
 });
 
-test('wrong reset codes count toward the sign-in limiter and the sixth request is 429', async (t) => {
+test('wrong reset codes are limited per e-mail and the sixth request is 429', async (t) => {
   const { verifiedAccount, requestReset, confirm, wrongCode } = await setup(t);
   await verifiedAccount();
   await requestReset();
@@ -399,7 +401,7 @@ test('the sixth wrong request for an unknown address is 429 exactly like for a r
   assert.deepEqual(last[UNKNOWN], last[EMAIL]);
 });
 
-test('the right code is refused once wrong guesses used up the sign-in slots, and is expired when the window ends', async (t) => {
+test('the right code is refused once wrong guesses used up the reset slots, and is expired when the window ends', async (t) => {
   const { verifiedAccount, requestReset, confirm, mailedCode, wrongCode, advance } = await setup(t);
   await verifiedAccount();
   await requestReset();
@@ -410,6 +412,24 @@ test('the right code is refused once wrong guesses used up the sign-in slots, an
   const late = await confirm({ email: EMAIL, code, newPassword: NEW_PASSWORD });
   assert.equal(late.statusCode, 400);
   assert.deepEqual(late.json(), { error: 'code-expired' });
+});
+
+test('five wrong sign-in passwords do not block the right reset code and the new password signs in at once', async (t) => {
+  const { verifiedAccount, requestReset, confirm, mailedCode, signIn } = await setup(t);
+  await verifiedAccount();
+  for (let i = 0; i < 5; i += 1) await signIn(EMAIL, 'not-the-password');
+  assert.equal((await signIn(EMAIL, PASSWORD)).statusCode, 429);
+  await requestReset();
+  assert.equal((await confirm({ email: EMAIL, code: mailedCode(), newPassword: NEW_PASSWORD })).statusCode, 200);
+  assert.equal((await signIn(EMAIL, NEW_PASSWORD)).statusCode, 200);
+});
+
+test('wrong reset codes do not use up sign-in attempts', async (t) => {
+  const { verifiedAccount, requestReset, confirm, wrongCode, signIn } = await setup(t);
+  await verifiedAccount();
+  await requestReset();
+  for (let i = 0; i < 6; i += 1) await confirm({ email: EMAIL, code: wrongCode(), newPassword: NEW_PASSWORD });
+  assert.equal((await signIn(EMAIL, PASSWORD)).statusCode, 200);
 });
 
 test('the ip bound counts wrong reset codes across different accounts', async (t) => {

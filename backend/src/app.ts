@@ -24,6 +24,7 @@ export interface AppDeps {
   resendLimiter?: ResendLimiter;
   dispatches?: DispatchTracker;
   attemptLimiter?: AttemptLimiter;
+  resetAttemptLimiter?: AttemptLimiter;
   callerFacts?: CallerFactsLoader;
   corsOrigins?: readonly string[];
   logger?: boolean | { stream?: Writable; level?: LogLevel };

@@ -94,6 +94,7 @@ export type AccountRouteDeps = Pick<
   | 'verifyPassword'
   | 'hashPassword'
   | 'attemptLimiter'
+  | 'resetAttemptLimiter'
   | 'resendLimiter'
   | 'mailer'
   | 'verification'
@@ -118,6 +119,7 @@ export function accountRoutes(
     verifyPassword = defaultVerifyPassword,
     hashPassword = defaultHashPassword,
     attemptLimiter = createAttemptLimiter(),
+    resetAttemptLimiter = createAttemptLimiter(),
     resendLimiter = createResendLimiter(),
     dispatches,
   }: AccountRouteDeps,
@@ -287,7 +289,7 @@ export function accountRoutes(
       const email = normalizeEmail(request.body.email);
       if (!email) return reply.code(400).send({ error: 'invalid-input' });
       const ip = request.ip;
-      const decision = attemptLimiter.attempt(email, ip);
+      const decision = resetAttemptLimiter.attempt(email, ip);
       if (!decision.allowed) {
         return reply
           .code(429)
@@ -310,11 +312,12 @@ export function accountRoutes(
           (client) => sessionStore.revokeAll(account.id, client),
         );
         if (result !== 'ok') return reply.code(400).send({ error: result });
+        resetAttemptLimiter.reset(email);
+        resetAttemptLimiter.releaseIp(ip);
         attemptLimiter.reset(email);
-        attemptLimiter.releaseIp(ip);
         return reply.code(200).send({ ok: true });
       } catch (error) {
-        attemptLimiter.release(email, ip);
+        resetAttemptLimiter.release(email, ip);
         throw error;
       }
     },
