@@ -4,7 +4,7 @@ Epic: SCRUM-58 Role screens: every app screen working on mock data · Created 20
 Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes contract); Figma "Student · Moja grupa i zmiana grupy" and "Student · Przeglądarka planu"; `StudentGrupy.dc.html`, `StarostaGrupa.dc.html` and `StudentFiltry.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`); `docs/sections/schedule/architecture.md` (personalization never changes the official plan).
 
 ## Current state
-Ticket in progress: SCRUM-72 (all steps done, pull request pending; SCRUM-61, SCRUM-62 and SCRUM-63 merged) · Branch: feat/SCRUM-72-starosta-panel · Next step: none in SCRUM-72
+Ticket in progress: SCRUM-95 (all steps done, pull request pending) · Branch: feat/SCRUM-95-week-day-plan-real-data · Next step: none in SCRUM-95
 
 ## Steps
 
@@ -98,6 +98,27 @@ Ticket in progress: SCRUM-72 (all steps done, pull request pending; SCRUM-61, SC
   - Files: `docs/sections/schedule/schedule_todo.md`, `docs/sections/schedule/architecture.md`
   - Done when: the flows are checked in the browser in light and dark mode and the handoff entry is written.
   - Depends on: SCRUM-72.3
+### SCRUM-95 Student week and day plan on real data
+- [x] SCRUM-95.1 Classes of every cohort from the plan files
+  - Files: `src/data/plan-classes-import.ts`, `src/data/mock-plan-classes.ts`, `src/data/__tests__/plan-classes-fixtures.test.ts`
+  - Done when: the static mock equals what the parser reads from the three files in `src/fixtures/plans` (551 classes after dropping exact duplicates) and `UPDATE_PLAN_MOCK=1` rewrites it.
+  - Depends on: none
+- [x] SCRUM-95.2 Week markers as date rules
+  - Files: `src/data/plan-dates.ts`, `src/data/semester.ts`, `src/data/mock-schedule.ts`, `src/data/plan-week.ts`, `src/data/ics-export.ts`, tests in `src/data/__tests__/`
+  - Done when: tests read all 55 markers of the files (A/B, "bez …", date lists, halves of the semester, every second week) and `meetsOn` checks week A/B and the date rule for the week and the .ics file.
+  - Depends on: SCRUM-95.1
+- [x] SCRUM-95.3 The student's week from their groups
+  - Files: `src/data/student-plan.ts`, `src/data/plan-week.ts` (`classMeta`), `src/data/__tests__/student-plan.test.ts`, `src/data/__tests__/plan-week.test.ts`
+  - Done when: tests cover whole-year classes, the picked groups, shared classes of two groups, electives / volunteers / PE left out, kinds, rooms, notes, stable ids and the sample changes from today on.
+  - Depends on: SCRUM-95.2
+- [x] SCRUM-95.4 Plan screen, export and week grid on the student's plan
+  - Files: `src/hooks/use-my-plan.ts`, `src/app/student/plan.tsx`, `src/components/export-sheet.tsx`, `src/data/week-lanes.ts` (`gridHours`), `src/components/week-grid.tsx`
+  - Done when: an account with groups from the plan sees its plan in the day, week and .ics; demo accounts see the demo plan; the grid spans 7:00–22:00 when classes run from 7:30 to 21:15.
+  - Depends on: SCRUM-95.3
+- [x] SCRUM-95.5 Browser check and section docs
+  - Files: `docs/sections/schedule/schedule_todo.md`, `docs/sections/schedule/architecture.md`
+  - Done when: INF sem. 1 (GL3, C2, J1) and MAT rok I (grupa 11, L1, 1) accounts are checked in week A and B, the day view and the .ics file; the demo Student is unchanged.
+  - Depends on: SCRUM-95.4
 
 ## Open questions
 - [ ] PDF export of the week ("Jako PDF (ten tydzień)"): waits for the team's decision D10; the sheet offers only .ics until then
@@ -161,3 +182,12 @@ Ticket in progress: SCRUM-72 (all steps done, pull request pending; SCRUM-61, SC
   - Request times ("dziś, 9:40", "wczoraj") are relative to the moment the panel loaded.
 - Fragile / not covered: only lab subgroups can be reassigned (as in the prototype); the mock keeps everything in memory, so a reload restores the demo data.
 
+### 2026-12-06 · SCRUM-95.1–SCRUM-95.5
+- Done: an account whose groups were picked from the plan (SCRUM-97 `GroupChoice.plan`) sees its real plan from the PK plan files in the day view, the week view and the .ics file, on real dates. The classes of each cohort are a static mock (`MOCK_PLAN_CLASSES`) checked against the parser; `readWeekMarker` turns the plan's week markers into `recurrence` plus a `DateRule` (`only`, `except`, `from`, `until`, `everyOtherWeekFrom`); `studentPlanTemplate` keeps the student's classes as a Monday-to-Friday template; `useMyPlan` gives the plan screen and the export sheet either that plan or the demo plan. The week grid widens from 8:00–16:00 to the hours of the shown week.
+- Next conversation needs to know:
+  - Only `student/plan.tsx` and `export-sheet.tsx` read `useMyPlan`. `ScheduleProvider`, the lecturer screens, room proposals and the plan browser (`use-field-plan`) stay on the demo plan, so a lecturer's change never reaches a plan-file account and classes added in Przeglądaj (demo classes) show in its plan until SCRUM-96.
+  - Two sample changes are applied in the app to the current week of a plan-file account (`sampleChanges`): the first lab / exercise / project in a room from today moves to s. 3.12, the first lecture is cancelled. They are demo data only; once the backend sends the effective plan they go away (the app does not reapply changes to server data).
+  - Class ids are `<cohortId>#<day>-<position of the row on that day in the file>`; they stay the same whichever groups are picked, but change when the plan file changes.
+  - Markers the app cannot read ("co 2 tygodnie" without a start, "zamiennie") meet every week with the marker as a note on the card; remarks such as "osoby zapisane" are notes too. Labels that are no group of the cohort (specialisation tags, "grupa 22 S") count as whole-year; electives ("grupa obieralna"), volunteers and PE ("gr. N", kind WF) are left out.
+  - The plan is not stored on the phone and there is no offline banner yet: the offline criterion of SCRUM-95 waits for the plan repository and device copy (L-5) and the plan states of SCRUM-60.
+- Fragile / not covered: the mock is about 117 KB in the app bundle; rooms come as written in the file (e.g. "s. N"); the semester calendar is still demo data, and its week A (from 9.11) matches the INF file's legend ("tydzień A od 28.09"), not checked against MAT; a signed-up account disappears after a page reload (mock in memory).
