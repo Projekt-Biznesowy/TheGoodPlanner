@@ -25,7 +25,7 @@ import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
 import { classesForDay, filterFieldClasses, mergeAddedIntoDays, tabCardMeta } from '@/data/field-plan';
 import { groupsHeader } from '@/data/groups';
 import { plannedAdditions } from '@/data/plan-personalization';
-import { browsedWeek, classMeta, runningClass, weekLabel } from '@/data/plan-week';
+import { browsedWeek, classMeta, runningClass, runningMeta, weekLabel } from '@/data/plan-week';
 import { localIsoDate, semesterMondays } from '@/data/semester';
 import { useFieldPlan } from '@/hooks/use-field-plan';
 import { useMyPlan } from '@/hooks/use-my-plan';
@@ -264,7 +264,7 @@ export default function PlanScreen() {
                 {running.item.title} · {ClassKindLabels[running.item.kind]}
               </Text>
               <Text style={[styles.heroDetails, { color: theme.heroTextMuted }]}>
-                {`${running.item.room} · ${running.item.lecturer} · ${running.item.startTime}–${running.item.endTime}`}
+                {runningMeta(running.item)}
               </Text>
 
               <View

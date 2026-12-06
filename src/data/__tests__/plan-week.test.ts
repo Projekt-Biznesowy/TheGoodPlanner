@@ -2,7 +2,7 @@ import { describe, expect, test } from '@jest/globals';
 
 import { SCHEDULE_DAYS, type ScheduleClassItem, type ScheduleDay } from '@/data/mock-schedule';
 import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
-import { browsedWeek, classMeta, datedWeek, runningClass, seriesWeek, weekLabel } from '@/data/plan-week';
+import { browsedWeek, classMeta, datedWeek, runningClass, runningMeta, seriesWeek, weekLabel } from '@/data/plan-week';
 
 const calendar = WINTER_SEMESTER_2026;
 
@@ -161,5 +161,17 @@ describe('classMeta', () => {
       's. 1/15 · Ból Marcin · co 2 tygodnie',
     );
     expect(classMeta({ ...demo, room: 's. S2', lecturer: '' })).toBe('s. S2');
+  });
+});
+
+describe('runningMeta', () => {
+  const demo = SCHEDULE_DAYS[0].classes[1];
+
+  test('room, lecturer and time of the class running now', () => {
+    expect(runningMeta(demo)).toBe('s. 2.14 · dr Anna Nowak · 10:15–11:45');
+  });
+
+  test('a class without a lecturer has no empty part', () => {
+    expect(runningMeta({ ...demo, lecturer: '' })).toBe('s. 2.14 · 10:15–11:45');
   });
 });
