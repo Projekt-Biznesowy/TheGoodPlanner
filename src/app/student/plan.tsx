@@ -18,7 +18,6 @@ import { WeekNav } from '@/components/week-nav';
 import { ClassKindLabels, font, MaxContentWidth, Spacing } from '@/constants/theme';
 import {
   PLAN_TABS,
-  SCHEDULE_DAYS,
   USER_GROUPS_LABEL,
   type ScheduleClassItem,
 } from '@/data/mock-schedule';
@@ -26,20 +25,20 @@ import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
 import { classesForDay, filterFieldClasses, mergeAddedIntoDays, tabCardMeta } from '@/data/field-plan';
 import { groupsHeader } from '@/data/groups';
 import { plannedAdditions } from '@/data/plan-personalization';
-import { browsedWeek, runningClass, weekLabel } from '@/data/plan-week';
+import { browsedWeek, classMeta, runningClass, weekLabel } from '@/data/plan-week';
 import { localIsoDate, semesterMondays } from '@/data/semester';
 import { useFieldPlan } from '@/hooks/use-field-plan';
+import { useMyPlan } from '@/hooks/use-my-plan';
 import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
 import { usePlanPersonalization } from '@/state/plan-personalization';
 import { useSession } from '@/state/session';
-import { useSchedule } from '@/state/schedule-store';
 
 type ViewMode = 'day' | 'week';
 
 export default function PlanScreen() {
   const theme = useTheme();
-  const { days, series, weekMonday } = useSchedule();
+  const { days, series, base, weekMonday } = useMyPlan();
   const { user } = useSession();
   // Groups chosen at onboarding; the "KONTA DEMO" student keeps the default label.
   const groupsLabel = user?.groups ? groupsHeader(user.groups) : USER_GROUPS_LABEL;
@@ -58,7 +57,7 @@ export default function PlanScreen() {
   const isLiveWeek = shownMonday === weekMonday;
   const shownDays = browsedWeek({
     live: days,
-    base: SCHEDULE_DAYS,
+    base,
     series,
     calendar: WINTER_SEMESTER_2026,
     liveMonday: weekMonday,
@@ -332,11 +331,7 @@ export default function PlanScreen() {
                   endTime={item.endTime}
                   kind={item.kind}
                   title={item.title}
-                  meta={
-                    item.groupLabel
-                      ? `${item.room} · ${item.groupLabel} · ${item.lecturer}`
-                      : `${item.room} · ${item.lecturer}`
-                  }
+                  meta={classMeta(item)}
                   changeNotice={item.changeNotice}
                   changeKind={item.changeKind}
                   cancelled={item.cancelled}

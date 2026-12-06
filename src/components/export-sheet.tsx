@@ -4,12 +4,11 @@ import { Icon } from '@/components/icon';
 import { FormError } from '@/components/ui';
 import { ClassKindLabels, font, Type } from '@/constants/theme';
 import { buildPlanIcs, PLAN_ICS_FILENAME } from '@/data/ics-export';
-import { SCHEDULE_DAYS } from '@/data/mock-schedule';
 import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
+import { useMyPlan } from '@/hooks/use-my-plan';
 import { useRequest } from '@/hooks/use-request';
 import { useTheme } from '@/hooks/use-theme';
 import { sharePlanFile } from '@/services/plan-export';
-import { useSchedule } from '@/state/schedule-store';
 
 const EXPORT_ERROR = 'Nie udało się wyeksportować planu. Spróbuj ponownie.';
 
@@ -24,14 +23,14 @@ interface ExportSheetProps {
  */
 export function ExportSheet({ visible, onClose }: ExportSheetProps) {
   const theme = useTheme();
-  const { days, series, weekMonday } = useSchedule();
+  const { days, series, base, weekMonday } = useMyPlan();
   const exporting = useRequest();
 
   const exportIcs = () =>
     exporting.run(async () => {
       const content = buildPlanIcs({
         week: days,
-        base: SCHEDULE_DAYS,
+        base,
         series: { from: weekMonday, days: series },
         calendar: WINTER_SEMESTER_2026,
         now: new Date(),
