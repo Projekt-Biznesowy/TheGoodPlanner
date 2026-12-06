@@ -4,7 +4,9 @@ Epic: SCRUM-36 Accounts, roles and authorization · Created 2026-11-24 by the bo
 Sources: SCRUM-36, SCRUM-41, SCRUM-42, SCRUM-54, SCRUM-52 (referenced), SCRUM-33, SCRUM-31; Confluence "atrybuty jakosciowe", "18.11", "Model danych (ERD)", "Otwarte kwestie i ryzyka".
 
 ## Current state
-Ticket in progress: SCRUM-53, review fixes from PR #30 done · Branch: feat/SCRUM-53-authorization-module · Next step: push and ask for a re-review of PR #30, then merge SCRUM-53 into the SCRUM-52 branch
+Ticket in progress: SCRUM-55 · Branch: feat/SCRUM-55-starosta-endpoints (from origin/main at fd5fb69) · Next step: SCRUM-55.1. Read `scrum-55-brief.md` first.
+
+~~Ticket in progress: SCRUM-53, review fixes from PR #30 done · Branch: feat/SCRUM-53-authorization-module · Next step: push and ask for a re-review of PR #30, then merge SCRUM-53 into the SCRUM-52 branch~~ (2026-12-06: PR #30 merged; SCRUM-52 PR pending)
 
 ~~Ticket in progress: SCRUM-75 (all steps done, pull request pending) · Branch: feat/SCRUM-75-starosta-role (from main at 628c1ca) · Next step: none in SCRUM-75; the backend endpoints come with SCRUM-55~~ (2026-12-06: PR #29 merged to main; this line replaced the SCRUM-53 line when main was merged into the SCRUM-53 branch)
 
@@ -217,7 +219,30 @@ Acceptance criteria:
   - Depends on: SCRUM-54.1, SCRUM-54.2, SCRUM-54.3, SCRUM-54.4, SCRUM-54.5
 
 ### K2 Admin assigns and revokes the starosta role
-~~No Jira ticket yet.~~ (2026-11-30: SCRUM-55, due 2026-12-09, depends on SCRUM-49 and SCRUM-53. No steps yet.)
+~~No Jira ticket yet.~~ (2026-11-30: SCRUM-55, due 2026-12-09, depends on SCRUM-49 and SCRUM-53. ~~No steps yet.~~ 2026-12-06: steps below.)
+
+### SCRUM-55 Admin assigns and revokes the starosta role (backend)
+Decisions and rules: `scrum-55-brief.md`. AC1 starosta rights for the assigned group only; AC2 student or lecturer gets 403 on assign; AC3 a revoked starosta gets 403 on a starosta action with the current token; AC4 an assignment shows who assigned it and when.
+- [ ] SCRUM-55.1 Starosta scope, uniqueness and revocation columns
+  - Files: `backend/migrations/0008_starosta_assignment_scope.sql`, a schema test (new or `accounts-schema.test.ts`), `backend/test/db-scripts.test.ts`, seeds that write `role_assignment` (`backend/scripts/`)
+  - Done when: a starosta row needs a `student_group` FK and an admin row has none; a second active starosta for one group and a second active group for one starosta are rejected, a revoked row blocks neither; `revoked_by`/`revoked_at` are both set only when `active` is false; up and down migrations run; backend checks pass.
+  - Depends on: none
+- [ ] SCRUM-55.2 Role-assignments repository and caller scope
+  - Files: `backend/src/accounts/role-assignments-repo.ts` (new), `backend/src/accounts/accounts-repo.ts`, `backend/src/app.ts` (wire `callerFacts`), tests
+  - Done when: repo tests cover list (every group with its active starosta, `assignedBy` and `assignedAt`), assign (refusal ids: unknown e-mail, not a verified student, unknown or ambiguous group, group taken, student already starosta elsewhere) and revoke (sets `revoked_by`/`revoked_at`, no active row → refusal); the guard's `callerFacts` gives a starosta `scopeGroupIds` of their active groups in one query.
+  - Depends on: SCRUM-55.1
+- [ ] SCRUM-55.3 Admin endpoints
+  - Files: `backend/src/accounts/role-assignment-routes.ts` (new) or `routes.ts`, `backend/src/app.ts`, `backend/test/role-assignment-routes.test.ts` (new)
+  - Done when: list, assign and revoke answer for an admin, with `assigned_by` from the session; student, starosta and lecturer get 403, no session gets 401 (AC2); AC1 and AC4 have named tests; every refusal maps to a 4xx (not 403) with a stable id; a unique violation in a race maps to 409.
+  - Depends on: SCRUM-55.2
+- [ ] SCRUM-55.4 Starosta scope and revocation take effect
+  - Files: `backend/test/starosta-scope.test.ts` (new)
+  - Done when: with a test-only route declaring a starosta `allow-if-owner` action, the GL1 starosta is allowed on GL1 and denied on GL2 (AC1), and after revocation the same token gets 403 (AC3).
+  - Depends on: SCRUM-55.2
+- [ ] SCRUM-55.5 Docs, review and close
+  - Files: `docs/sections/accounts/architecture.md`, `docs/sections/accounts/permissions.md` (if a rule changed), `backend/README.md`, `AGENTS.md`, this file
+  - Done when: endpoint table and contract note against `role-assignments-types.ts` are written; the final review (security first, then performance) has no open important finding; a Jira comment mapping AC1–AC4 to test names and a pull request text are handed to the user.
+  - Depends on: SCRUM-55.3, SCRUM-55.4
 
 ### SCRUM-75 Admin panel: assign and revoke the starosta role through the service
 - [x] SCRUM-75.1 Role assignment rules
@@ -238,6 +263,7 @@ Acceptance criteria:
   - Depends on: SCRUM-75.3
 
 ## Open questions
+- [ ] Must a starosta belong to the group (`group_membership` row) to be assigned? (team; SCRUM-55). Decided 2026-12-06 for now: not required, because group choice has no backend yet.
 - [x] The SCRUM-41 hard stop (2026-11-20) has passed and the ticket is In Progress: move it, take the ticket's default, or do research only (user, Jira SCRUM-41)
   - Decided 2026-11-24: moved to 2026-11-24; the full spike is done today. The user updates the Jira due date.
 - [x] POC language (user, SCRUM-41)
