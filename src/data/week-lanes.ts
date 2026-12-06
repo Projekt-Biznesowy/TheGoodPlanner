@@ -53,3 +53,20 @@ export function dayLanes(items: TimedItem[]): Record<string, LaneSlot> {
   closeCluster();
   return result;
 }
+
+/** The demo plan's grid: 8:00 to 16:00. */
+const DEFAULT_HOURS = { first: 8, last: 16 };
+
+/**
+ * Whole hours the week grid spans: the demo plan's 8:00 to 16:00, widened to the hour before the earliest class
+ * and the hour after the latest one (plan files run from 7:30 to 21:15).
+ */
+export function gridHours(days: { classes: TimedItem[] }[]): { first: number; last: number } {
+  const classes = days.flatMap((day) => day.classes);
+  const earliest = Math.min(...classes.map((item) => minutes(item.startTime)));
+  const latest = Math.max(...classes.map((item) => minutes(item.endTime)));
+  return {
+    first: Math.min(DEFAULT_HOURS.first, Math.floor(earliest / 60)),
+    last: Math.max(DEFAULT_HOURS.last, Math.ceil(latest / 60)),
+  };
+}
