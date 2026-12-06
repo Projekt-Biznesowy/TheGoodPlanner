@@ -457,7 +457,7 @@ export default function PlanScreen() {
                           changeKind={item.changeKind}
                           cancelled={item.cancelled}
                           remote={item.remote}
-                          onPressTeams={teamsUrl ? () => void Linking.openURL(teamsUrl) : undefined}
+                          onPressTeams={teamsUrl ? () => void Linking.openURL(teamsUrl).catch(() => undefined) : undefined}
                         />
                         {hiding ? (
                           <Pressable
@@ -489,12 +489,16 @@ export default function PlanScreen() {
         onClose={() => setCustomizeOpen(false)}
         onNewTab={goToBrowser}
         onAddClasses={goToBrowser}
-        onHideClasses={() => {
-          setCustomizeOpen(false);
-          setViewMode('day');
-          setActiveTab('main');
-          setHiding(true);
-        }}
+        onHideClasses={
+          showsPlan
+            ? () => {
+                setCustomizeOpen(false);
+                setViewMode('day');
+                setActiveTab('main');
+                setHiding(true);
+              }
+            : undefined
+        }
       />
     </SafeAreaView>
   );

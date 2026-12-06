@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
 
-import { dayContent, hiddenCountLabel, planChangeBanner, planViewState } from '@/data/day-plan';
+import { dayContent, hiddenCountLabel, planChangeBanner, planViewState, shownSync } from '@/data/day-plan';
 import { SCHEDULE_DAYS } from '@/data/mock-schedule';
 import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
 import type { AppNotification } from '@/services/notifications-types';
@@ -111,5 +111,30 @@ describe('plan change banner', () => {
     const items = [note('a', 'change', '2026-12-02T08:00:00'), note('b', 'change', '2026-12-02T09:00:00')];
     expect(planChangeBanner(items, ['b'])?.id).toBe('a');
     expect(planChangeBanner(items, ['a', 'b'])).toBeNull();
+  });
+});
+
+describe('labs tab with hidden labs', () => {
+  test('a day whose only lab is hidden says the classes are hidden, not that there are no labs', () => {
+    const content = dayContent({ day: monday, tab: 'labs', hiddenIds: ['mon-2'], calendar });
+    expect(content).toMatchObject({ kind: 'empty', title: 'Wszystkie zajęcia tego dnia ukryte' });
+  });
+});
+
+describe('shownSync', () => {
+  test('a failure from the offline time reads as loading once the network is back', () => {
+    expect(shownSync({ sync: 'failed', fromOffline: true }, false)).toBe('loading');
+  });
+
+  test('back online with a stored plan shows the plan, not the refresh error, while it refreshes', () => {
+    const sync = shownSync({ sync: 'failed', fromOffline: true }, false);
+    expect(planViewState({ sync, savedAt: '2026-12-02T08:02:00', isOffline: false })).toBe('ready');
+    expect(planViewState({ sync, savedAt: null, isOffline: false })).toBe('loading');
+  });
+
+  test('offline and real server failures stay as they are', () => {
+    expect(shownSync({ sync: 'failed', fromOffline: true }, true)).toBe('failed');
+    expect(shownSync({ sync: 'failed', fromOffline: false }, false)).toBe('failed');
+    expect(shownSync({ sync: 'ok', fromOffline: false }, false)).toBe('ok');
   });
 });

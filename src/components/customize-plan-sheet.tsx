@@ -9,7 +9,8 @@ interface CustomizePlanSheetProps {
   onClose: () => void;
   onNewTab: () => void;
   onAddClasses: () => void;
-  onHideClasses: () => void;
+  /** Left out while the plan is not on screen: there is nothing to hide yet. */
+  onHideClasses?: () => void;
 }
 
 /** "Dostosuj swój plan" from StudentPlan.dc.html (SCRUM-60). */
@@ -18,7 +19,7 @@ export function CustomizePlanSheet({ visible, onClose, onNewTab, onAddClasses, o
   const options: { icon: IconName; label: string; onPress: () => void }[] = [
     { icon: 'plus', label: 'Nowa zakładka z filtrem (np. tylko laby)', onPress: onNewTab },
     { icon: 'search', label: 'Dodaj zajęcia z przeglądarki planu', onPress: onAddClasses },
-    { icon: 'eyeoff', label: 'Ukryj zajęcia, na które nie chodzisz', onPress: onHideClasses },
+    ...(onHideClasses ? [{ icon: 'eyeoff' as const, label: 'Ukryj zajęcia, na które nie chodzisz', onPress: onHideClasses }] : []),
   ];
 
   return (

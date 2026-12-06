@@ -27,18 +27,18 @@ export function dayContent(input: {
   if (items.length > 0) {
     return { kind: 'classes', items };
   }
-  if (tab === 'labs') {
-    return {
-      kind: 'empty',
-      title: 'Brak laboratoriów tego dnia',
-      description: 'Zakładka „Tylko laby” pokazuje zajęcia typu LAB z Twojego planu.',
-    };
-  }
   if (inTab.length > 0) {
     return {
       kind: 'empty',
       title: 'Wszystkie zajęcia tego dnia ukryte',
       description: 'Ukryte zajęcia przywrócisz przyciskiem „Przywróć”.',
+    };
+  }
+  if (tab === 'labs') {
+    return {
+      kind: 'empty',
+      title: 'Brak laboratoriów tego dnia',
+      description: 'Zakładka „Tylko laby” pokazuje zajęcia typu LAB z Twojego planu.',
     };
   }
   return { kind: 'empty', title: 'Brak zajęć tego dnia', description: '' };
@@ -54,6 +54,14 @@ export function hiddenCountLabel(n: number): string {
 
 export type PlanSyncStatus = 'loading' | 'ok' | 'failed';
 export type PlanViewState = 'ready' | 'loading' | 'no-network' | 'offline' | 'error';
+
+/**
+ * The sync status the screen goes by. A failure recorded while offline is no server error:
+ * once the network is back the refresh is already running, so it reads as loading until it answers.
+ */
+export function shownSync(state: { sync: PlanSyncStatus; fromOffline: boolean }, isOffline: boolean): PlanSyncStatus {
+  return state.fromOffline && !isOffline ? 'loading' : state.sync;
+}
 
 /** Which plan state the screen shows (Figma "Plan się pobiera", "Pierwsze uruchomienie bez internetu", "Offline", "Błąd odświeżania"). */
 export function planViewState(input: {

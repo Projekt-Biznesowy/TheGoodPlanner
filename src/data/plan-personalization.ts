@@ -151,11 +151,18 @@ export function addedClassIds(personalization: UserPlanPersonalization): string[
 /** Adds a copy of a class from the browser to the plan, or removes it when it is already there. */
 export function toggleAddedClass(personalization: UserPlanPersonalization, item: FieldClass): UserPlanPersonalization {
   const has = personalization.addedClasses.some((added) => added.id === item.id);
+  if (has) {
+    const hidden = personalization.hiddenClassIds;
+    return {
+      ...personalization,
+      addedClasses: personalization.addedClasses.filter((added) => added.id !== item.id),
+      // A removed class cannot stay hidden: "Ukryte u Ciebie" would count a class that is not in the plan.
+      ...(hidden ? { hiddenClassIds: hidden.filter((id) => id !== item.id) } : {}),
+    };
+  }
   return {
     ...personalization,
-    addedClasses: has
-      ? personalization.addedClasses.filter((added) => added.id !== item.id)
-      : [...personalization.addedClasses, { ...item, deanGroups: [...item.deanGroups], mine: false }],
+    addedClasses: [...personalization.addedClasses, { ...item, deanGroups: [...item.deanGroups], mine: false }],
   };
 }
 

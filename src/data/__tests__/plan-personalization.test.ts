@@ -134,6 +134,13 @@ describe('tabs', () => {
 });
 
 describe('hidden classes', () => {
+  test('removing an added class that was hidden drops it from the hidden ones too', () => {
+    const hiddenAdded = toggleHiddenClass(toggleAddedClass(EMPTY_PERSONALIZATION, lab), lab.id);
+    const removed = toggleAddedClass(hiddenAdded, lab);
+    expect(removed.addedClasses).toEqual([]);
+    expect(removed.hiddenClassIds).toEqual([]);
+  });
+
   test('hiding and showing a class again', () => {
     const hidden = toggleHiddenClass(EMPTY_PERSONALIZATION, 'mon-1');
     expect(hidden.hiddenClassIds).toEqual(['mon-1']);
