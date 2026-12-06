@@ -1,6 +1,7 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import {
-  Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,19 +10,29 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CustomizePlanSheet } from '@/components/customize-plan-sheet';
 import { ExportSheet } from '@/components/export-sheet';
 import { Icon } from '@/components/icon';
-import { ClassCard, ErrorState, LoadingState, ScreenHeader, SegmentedControl } from '@/components/ui';
+import {
+  ClassCard,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  OfflineBanner,
+  ScreenHeader,
+  SegmentedControl,
+} from '@/components/ui';
+import { formatOfflineTimestamp } from '@/components/ui/offline-banner';
 import { WeekGrid } from '@/components/week-grid';
 import { WeekNav } from '@/components/week-nav';
 
-import { ClassKindLabels, font, MaxContentWidth, Spacing } from '@/constants/theme';
+import { ClassKindLabels, font, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import {
   PLAN_TABS,
   USER_GROUPS_LABEL,
-  type ScheduleClassItem,
 } from '@/data/mock-schedule';
 import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
+import { dayContent, hiddenCountLabel, planChangeBanner, planViewState } from '@/data/day-plan';
 import { classesForDay, filterFieldClasses, mergeAddedIntoDays, tabCardMeta } from '@/data/field-plan';
 import { groupsHeader } from '@/data/groups';
 import { plannedAdditions } from '@/data/plan-personalization';
@@ -30,7 +41,9 @@ import { localIsoDate, semesterMondays } from '@/data/semester';
 import { useFieldPlan } from '@/hooks/use-field-plan';
 import { useMyPlan } from '@/hooks/use-my-plan';
 import { useNow } from '@/hooks/use-now';
+import { usePlanSync } from '@/hooks/use-plan-sync';
 import { useTheme } from '@/hooks/use-theme';
+import { useNotifications } from '@/state/notifications';
 import { usePlanPersonalization } from '@/state/plan-personalization';
 import { useSession } from '@/state/session';
 
@@ -46,6 +59,14 @@ export default function PlanScreen() {
   const [activeTab, setActiveTab] = useState<string>('main');
   const [viewMode, setViewMode] = useState<ViewMode>('day');
   const [exportOpen, setExportOpen] = useState(false);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [hiding, setHiding] = useState(false);
+  const [dismissedBanners, setDismissedBanners] = useState<string[]>([]);
+  const planSync = usePlanSync();
+  const viewState = planViewState(planSync);
+  const showsPlan = viewState === 'ready' || viewState === 'offline' || viewState === 'error';
+  const { items: notifications } = useNotifications();
+  const changeBanner = viewState === 'ready' ? planChangeBanner(notifications, dismissedBanners) : null;
   const isWeek = viewMode === 'week';
   // Null follows the calendar: the live week and today's day, also after the week changes.
   const [browsedMonday, setBrowsedMonday] = useState<string | null>(null);
@@ -69,11 +90,16 @@ export default function PlanScreen() {
   const nowDate = localIsoDate(now);
 
   const { status: fieldStatus, classes: fieldClasses, reload: reloadFieldPlan } = useFieldPlan();
-  const { addedClasses, tabs } = usePlanPersonalization();
+  const { addedClasses, tabs, hiddenClassIds, toggleHidden, restoreHidden } = usePlanPersonalization();
   // Classes added in the browser join the plan from their saved copies, refreshed once the field plan loads,
   // so the plan never waits for the network.
   // Added classes meet every week, so they join whichever week is shown.
-  const planDays = mergeAddedIntoDays(shownDays, plannedAdditions(addedClasses, fieldClasses));
+  const mergedDays = mergeAddedIntoDays(shownDays, plannedAdditions(addedClasses, fieldClasses));
+  // Hidden classes ("Ukryj u mnie") leave the student's own plan in every view; the group still has them.
+  const planDays = mergedDays.map((day) => ({
+    ...day,
+    classes: day.classes.filter((item) => !hiddenClassIds.includes(item.id)),
+  }));
   const savedTab = tabs.find((tab) => tab.id === activeTab);
   // A saved tab that no longer exists (e.g. after the account was deleted) falls back to "Główny".
   const showsLabs = activeTab === 'labs';
@@ -85,10 +111,14 @@ export default function PlanScreen() {
   const selectedDay =
     planDays.find((day) => day.id === (pickedDayId ?? liveTodayId)) ?? planDays[0];
 
-  const filterClasses = (classes: ScheduleClassItem[]) =>
-    showsLabs ? classes.filter((item) => item.kind === 'lab') : classes;
-
-  const visibleClasses = filterClasses(selectedDay.classes);
+  // The day view works on the unfiltered day, so it can tell "all hidden" from "no classes".
+  const fullDay = mergedDays.find((day) => day.id === selectedDay.id) ?? selectedDay;
+  const content = dayContent({
+    day: fullDay,
+    tab: showsLabs ? 'labs' : 'main',
+    hiddenIds: hiddenClassIds,
+    calendar: WINTER_SEMESTER_2026,
+  });
   const savedTabClasses = savedTab
     ? classesForDay(filterFieldClasses(fieldClasses, savedTab.filters), selectedDay.id)
     : [];
@@ -97,9 +127,11 @@ export default function PlanScreen() {
       ? runningClass(selectedDay, now.getHours() * 60 + now.getMinutes(), WINTER_SEMESTER_2026)
       : null;
 
-  const handlePocAction = (title: string) => {
-    Alert.alert(title, 'To jest wstępny widok PoC — akcja zostanie podpięta w kolejnych etapach.');
+  const goToBrowser = () => {
+    setCustomizeOpen(false);
+    router.push('/student/browse');
   };
+  const savedAtLabel = formatOfflineTimestamp(planSync.savedAt);
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
@@ -128,8 +160,8 @@ export default function PlanScreen() {
                 </Pressable>
               ) : (
                 <Pressable
-                  accessibilityLabel="Dodaj element do planu"
-                  onPress={() => handlePocAction('Dodaj do planu')}
+                  accessibilityLabel="Dostosuj plan"
+                  onPress={() => setCustomizeOpen(true)}
                   style={({ pressed }) => [
                     styles.addButton,
                     { backgroundColor: theme.primary },
@@ -173,7 +205,8 @@ export default function PlanScreen() {
             })}
 
             <Pressable
-              onPress={() => handlePocAction('Nowa zakładka')}
+              accessibilityRole="button"
+              onPress={() => setCustomizeOpen(true)}
               style={({ pressed }) => [
                 styles.planTabPill,
                 styles.dashedPill,
@@ -251,8 +284,82 @@ export default function PlanScreen() {
             </View>
           )}
 
+          {/* Plan states (SCRUM-59 components) */}
+          {viewState === 'loading' ? (
+            <LoadingState
+              label="Pobieramy Twój plan…"
+              hint="Po pobraniu plan zapisze się na telefonie i będzie działał też bez internetu."
+            />
+          ) : null}
+          {viewState === 'no-network' ? (
+            <ErrorState
+              variant="screen"
+              icon="wifioff"
+              title="Brak połączenia z internetem"
+              description="Pierwsze pobranie planu wymaga internetu. Potem plan zapisze się na telefonie i będzie działał też offline."
+              hint="Przypomnienia o zajęciach włączą się po pobraniu planu."
+              onRetry={planSync.retry}
+              retrying={planSync.sync === 'loading'}
+            />
+          ) : null}
+          {viewState === 'offline' ? (
+            <OfflineBanner
+              message={`Pokazujemy plan zapisany na telefonie${savedAtLabel ? ` (${savedAtLabel})` : ''}. Przypomnienia o zajęciach działają, a zmiany od prowadzących pojawią się po połączeniu.`}
+            />
+          ) : null}
+          {viewState === 'error' ? (
+            <ErrorState
+              title="Nie udało się odświeżyć planu"
+              description={`Serwer nie odpowiada. Pokazujemy plan zapisany na telefonie${savedAtLabel ? ` (${savedAtLabel})` : ''}, więc może nie mieć najnowszych zmian.`}
+              onRetry={planSync.retry}
+              retrying={planSync.retrying}
+            />
+          ) : null}
+
+          {/* Plan change push banner */}
+          {changeBanner && !customizeOpen ? (
+            <View style={[styles.pushCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+              <Text style={[styles.pushSource, { color: theme.textSecondary }]}>TheGoodPlanner · teraz</Text>
+              <Text style={[styles.pushTitle, { color: theme.text }]}>{changeBanner.title}</Text>
+              <Text style={[styles.pushBody, { color: theme.textSecondary }]}>{changeBanner.body}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Zamknij powiadomienie"
+                onPress={() => setDismissedBanners((ids) => [...ids, changeBanner.id])}
+                style={({ pressed }) => [styles.pushClose, pressed && styles.pressed]}>
+                <Text style={[styles.pushCloseText, { color: theme.primaryInk }]}>Zamknij</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {/* Hide mode and hidden classes */}
+          {showsPlan && viewMode === 'day' && !savedTab && hiding ? (
+            <View style={[styles.hideBar, { backgroundColor: theme.primarySoft }]}>
+              <Text style={[styles.hideBarText, { color: theme.text }]}>
+                Wybierz zajęcia, na które nie chodzisz. Znikną tylko z Twojego planu, grupa dalej je widzi.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setHiding(false)}
+                style={({ pressed }) => [styles.hideBarButton, { backgroundColor: theme.primary }, pressed && styles.pressed]}>
+                <Text style={[styles.hideBarButtonText, { color: theme.primaryText }]}>Gotowe</Text>
+              </Pressable>
+            </View>
+          ) : null}
+          {showsPlan && viewMode === 'day' && !savedTab && !hiding && hiddenClassIds.length > 0 ? (
+            <View style={[styles.hideBar, { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1 }]}>
+              <Text style={[styles.hideBarText, { color: theme.textSecondary }]}>{hiddenCountLabel(hiddenClassIds.length)}</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={restoreHidden}
+                style={({ pressed }) => [styles.hideBarButton, styles.outlined, { borderColor: theme.border }, pressed && styles.pressed]}>
+                <Text style={[styles.hideBarButtonText, { color: theme.primaryInk }]}>Przywróć</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
           {/* Hero current class card, from the clock */}
-          {running && (
+          {showsPlan && running && (
             <View style={[styles.heroCard, { backgroundColor: theme.heroCard }]}>
               <View style={styles.heroTopRow}>
                 <Text style={[styles.heroStatusLabel, { color: theme.heroText }]}>TERAZ</Text>
@@ -295,7 +402,7 @@ export default function PlanScreen() {
           )}
 
           {/* Schedule list: Day or Week */}
-          {viewMode === 'day' && savedTab ? (
+          {!showsPlan ? null : viewMode === 'day' && savedTab ? (
             <View style={styles.timelineList}>
               {fieldStatus === 'loading' ? <LoadingState variant="cards" count={2} /> : null}
               {fieldStatus === 'error' ? (
@@ -324,19 +431,47 @@ export default function PlanScreen() {
             </View>
           ) : viewMode === 'day' ? (
             <View style={styles.timelineList}>
-              {visibleClasses.map((item) => (
-                <ClassCard
-                  key={item.id}
-                  startTime={item.startTime}
-                  endTime={item.endTime}
-                  kind={item.kind}
-                  title={item.title}
-                  meta={classMeta(item)}
-                  changeNotice={item.changeNotice}
-                  changeKind={item.changeKind}
-                  cancelled={item.cancelled}
-                />
-              ))}
+              {content.kind === 'day-off' ? (
+                <EmptyState icon="cal" title="Dzień wolny" description={content.label} />
+              ) : null}
+              {content.kind === 'empty' ? (
+                <EmptyState title={content.title} description={content.description || undefined} />
+              ) : null}
+              {content.kind === 'classes'
+                ? content.items.map((item) => {
+                    const teamsUrl = item.teamsUrl;
+                    return (
+                      <View key={item.id} style={styles.classWrap}>
+                        <ClassCard
+                          startTime={item.startTime}
+                          endTime={item.endTime}
+                          kind={item.kind}
+                          title={item.title}
+                          meta={classMeta(item)}
+                          changeNotice={item.changeNotice}
+                          changeKind={item.changeKind}
+                          cancelled={item.cancelled}
+                          remote={item.remote}
+                          onPressTeams={teamsUrl ? () => void Linking.openURL(teamsUrl).catch(() => undefined) : undefined}
+                        />
+                        {hiding ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Ukryj u mnie: ${item.title}`}
+                            onPress={() => toggleHidden(item.id)}
+                            style={({ pressed }) => [
+                              styles.hideButton,
+                              { borderColor: theme.border, backgroundColor: theme.surface },
+                              pressed && styles.pressed,
+                            ]}>
+                            <Icon name="eyeoff" size={16} color={theme.text} />
+                            <Text style={[styles.hideButtonText, { color: theme.text }]}>Ukryj u mnie</Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    );
+                  })
+                : null}
             </View>
           ) : (
             <WeekGrid days={planDays} todayId={todayId} />
@@ -344,6 +479,22 @@ export default function PlanScreen() {
         </View>
       </ScrollView>
       <ExportSheet visible={exportOpen} onClose={() => setExportOpen(false)} />
+      <CustomizePlanSheet
+        visible={customizeOpen}
+        onClose={() => setCustomizeOpen(false)}
+        onNewTab={goToBrowser}
+        onAddClasses={goToBrowser}
+        onHideClasses={
+          showsPlan
+            ? () => {
+                setCustomizeOpen(false);
+                setViewMode('day');
+                setActiveTab('main');
+                setHiding(true);
+              }
+            : undefined
+        }
+      />
     </SafeAreaView>
   );
 }
@@ -351,6 +502,80 @@ export default function PlanScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
+  },
+  pushCard: {
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    padding: Spacing.md + Spacing.half,
+    gap: Spacing.one,
+  },
+  pushSource: {
+    fontSize: 12,
+    ...font(600),
+  },
+  pushTitle: {
+    fontSize: 15,
+    ...font(700),
+  },
+  pushBody: {
+    fontSize: 13,
+    lineHeight: 18.85,
+    ...font(400),
+  },
+  pushClose: {
+    alignSelf: 'flex-end',
+    minHeight: 32,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.two,
+  },
+  pushCloseText: {
+    fontSize: 13,
+    ...font(700),
+  },
+  hideBar: {
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+  },
+  hideBarText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18.85,
+    ...font(500),
+  },
+  hideBarButton: {
+    minHeight: 36,
+    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.sm,
+    justifyContent: 'center',
+  },
+  hideBarButtonText: {
+    fontSize: 13,
+    ...font(700),
+  },
+  outlined: {
+    borderWidth: 1,
+  },
+  classWrap: {
+    gap: Spacing.one + Spacing.half,
+  },
+  hideButton: {
+    alignSelf: 'flex-start',
+    minHeight: 34,
+    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one + Spacing.half,
+  },
+  hideButtonText: {
+    fontSize: 13,
+    ...font(600),
   },
   scrollView: {
     flex: 1,

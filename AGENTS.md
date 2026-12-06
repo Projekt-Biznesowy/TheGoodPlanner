@@ -41,6 +41,7 @@ Exists (the app runs on mock data only and does not call the backend yet):
 - Jest unit tests (`jest-expo`) next to the code in `__tests__/` folders.
 - Backend skeleton in `backend/` (Node 24, TypeScript, Fastify v5, PostgreSQL 17 in Docker Compose, `node-pg-migrate` `.sql` migrations, `GET /health`, `node:test` unit and integration tests) and GitHub Actions CI in `.github/workflows/ci.yml` (SCRUM-48).
 - Backend accounts (SCRUM-42, SCRUM-49): `POST /auth/sign-up`, `POST /auth/sign-in`, `GET /auth/me`, sign-out of one or all sessions (by the user or by an admin), server-side sessions in PostgreSQL (`session` with 32-byte SHA-256 `token_hash`), argon2id password hashing, sign-in attempt limit, route guard with default deny, 5-table accounts schema (`app_user` with `email_verified_at` and lowercase e-mail check, `role_assignment`, `session`, `email_domain_role` seeded with `student.pk.edu.pl`, `doktorant.pk.edu.pl`, `pk.edu.pl` and connected to sign-up/sign-in/`seed:admin`, and `email_verification` table schema), first-admin seed script (`seed:admin`), dev/test demo seed (`db:seed` using `SEED_DEMO_PASSWORD`, blocked when `NODE_ENV=production`), and PostgreSQL integration tests (plus `db:reset` + `db:seed` smoke test in CI). What does not work yet (e.g. e-mail verification and password-reset endpoints) is listed in `backend/README.md`.
+- Backend authorization (SCRUM-53): the pure `can` module `backend/src/auth/permissions.ts` with the 15-action by 4-role matrix, a guard that checks role, action and ownership with default deny (routes declare `'public'`, a role list or `{ action, resource }`), security headers on every response, CORS limited to `CORS_ORIGINS`, log redaction of secrets. Proved with test-only routes, since no class endpoints exist yet. The matrix is in `docs/sections/accounts/permissions.md`, the threat table in `docs/sections/accounts/security.md`.
 
 Planned, does not exist yet: the Phase 0 API contract and mock API, backend e-mail verification and password-reset endpoints (SCRUM-52; only the email_verification table exists), the central permission module, backend domain endpoints and database schema other than accounts, plan parsing, offline storage of the plan, sync, push notifications, change notices on a server, plan export from the backend (the app's own `.ics` export exists, SCRUM-61). Do not search for them, import them or describe them as existing. Their status is in Jira and in the section todo files.
 
@@ -57,7 +58,7 @@ src/
   state/        React context providers and pure state logic (session, schedule, theme preference)
 backend/
   src/          Fastify v5 app, env/config validation, pg pool, server entrypoint;
-                accounts/ (sign-up, sign-in, sign-out), auth/ (route guard), session/ (session store)
+                accounts/ (sign-up, sign-in, sign-out), auth/ (route guard, permission matrix), session/ (session store)
   migrations/   numbered .sql migrations applied by node-pg-migrate
   scripts/      db:migrate, db:reset, db:seed, seed:admin runners
   test/         unit and PostgreSQL integration tests (node:test)

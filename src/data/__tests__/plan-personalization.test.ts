@@ -13,7 +13,9 @@ import {
   saveTab,
   serializePersonalizationStore,
   setTabAutoAdd,
+  restoreHidden,
   toggleAddedClass,
+  toggleHiddenClass,
   userData,
   withoutUser,
   withUser,
@@ -128,5 +130,33 @@ describe('tabs', () => {
     const tabs = saveTab(saveTab(EMPTY_PERSONALIZATION, INITIAL_FILTERS, false, 'a'), { ...EMPTY_FILTERS, group: 'GL2' }, false, 'b');
     const changed = setTabAutoAdd(tabs, 'tab-2', true);
     expect(changed.tabs.map((tab) => tab.autoAdd)).toEqual([false, true]);
+  });
+});
+
+describe('hidden classes', () => {
+  test('removing an added class that was hidden drops it from the hidden ones too', () => {
+    const hiddenAdded = toggleHiddenClass(toggleAddedClass(EMPTY_PERSONALIZATION, lab), lab.id);
+    const removed = toggleAddedClass(hiddenAdded, lab);
+    expect(removed.addedClasses).toEqual([]);
+    expect(removed.hiddenClassIds).toEqual([]);
+  });
+
+  test('hiding and showing a class again', () => {
+    const hidden = toggleHiddenClass(EMPTY_PERSONALIZATION, 'mon-1');
+    expect(hidden.hiddenClassIds).toEqual(['mon-1']);
+    expect(toggleHiddenClass(hidden, 'mon-1').hiddenClassIds).toEqual([]);
+  });
+
+  test('restoring brings every hidden class back', () => {
+    const two = toggleHiddenClass(toggleHiddenClass(EMPTY_PERSONALIZATION, 'mon-1'), 'tue-2');
+    expect(restoreHidden(two).hiddenClassIds).toEqual([]);
+  });
+
+  test('hidden classes survive saving and reading the store, other users keep theirs', () => {
+    const store = withUser({}, 'u-1|kasia', toggleHiddenClass(EMPTY_PERSONALIZATION, 'mon-1'));
+    const read = parsePersonalizationStore(serializePersonalizationStore(store));
+
+    expect(userData(read, 'u-1|kasia').hiddenClassIds).toEqual(['mon-1']);
+    expect(userData(read, 'u-4|marek').hiddenClassIds ?? []).toEqual([]);
   });
 });
