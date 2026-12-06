@@ -4,6 +4,8 @@ import { createAccountsRepo } from '../src/accounts/accounts-repo.ts';
 import { buildApp } from '../src/app.ts';
 import { createPgSessionStore } from '../src/session/pg-session-store.ts';
 import { createMigratedTestDatabase, type CleanupContext } from './support/test-db.ts';
+import { createMemoryMailer } from './support/memory-mailer.ts';
+import { createTestVerification } from './support/test-verification.ts';
 
 const PASSWORD = 'correct-horse-battery';
 const DAY = 24 * 60 * 60 * 1000;
@@ -12,14 +14,16 @@ async function setup(t: CleanupContext) {
   const { pool } = await createMigratedTestDatabase(t);
   let time = Date.parse('2026-10-01T08:00:00Z');
   const app = buildApp({
+    mailer: createMemoryMailer(),
     db: pool,
     sessionStore: createPgSessionStore(pool, { now: () => new Date(time) }),
-    accounts: createAccountsRepo(pool),
+    accounts: createAccountsRepo(pool), verification: createTestVerification(pool),
   });
   t.after(() => app.close());
   const createUser = async (email: string) => {
     const created = await app.inject({ method: 'POST', url: '/auth/sign-up', payload: { email, password: PASSWORD } });
-    const id: string = created.json().id;
+    assert.equal(created.statusCode, 201);
+    const id: string = (await pool.query('SELECT id FROM app_user WHERE email = $1', [email])).rows[0].id;
     await pool.query('UPDATE app_user SET email_verified_at = now() WHERE id = $1', [id]);
     return id;
   };

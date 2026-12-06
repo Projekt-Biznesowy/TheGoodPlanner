@@ -7,9 +7,7 @@ import { loadLocalEnv } from '../src/env.ts';
 import { createAccountsRepo } from '../src/accounts/accounts-repo.ts';
 import { parseEmail } from '../src/accounts/email-domains.ts';
 import { hashPassword } from '../src/accounts/password.ts';
-
-export const MIN_ADMIN_PASSWORD_LENGTH = 10;
-export const MAX_ADMIN_PASSWORD_LENGTH = 256;
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../src/accounts/password-limits.ts';
 
 export interface SeedAdminInput {
   email: string | undefined;
@@ -28,11 +26,11 @@ export async function seedAdmin(pool: Pool, input: SeedAdminInput): Promise<Seed
   if (!parsed) throw new Error('ADMIN_EMAIL must be an address in a PK domain');
   const password = input.password;
   if (!password) throw new Error('ADMIN_PASSWORD is required');
-  if (password.length < MIN_ADMIN_PASSWORD_LENGTH) {
-    throw new Error(`ADMIN_PASSWORD must be at least ${MIN_ADMIN_PASSWORD_LENGTH} characters`);
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    throw new Error(`ADMIN_PASSWORD must be at least ${MIN_PASSWORD_LENGTH} characters`);
   }
-  if (password.length > MAX_ADMIN_PASSWORD_LENGTH) {
-    throw new Error(`ADMIN_PASSWORD must be at most ${MAX_ADMIN_PASSWORD_LENGTH} characters`);
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    throw new Error(`ADMIN_PASSWORD must be at most ${MAX_PASSWORD_LENGTH} characters`);
   }
   const baseRole = await createAccountsRepo(pool).findDomainRole(parsed.domain);
   if (!baseRole) throw new Error('ADMIN_EMAIL must be an address in a PK domain');
