@@ -1,11 +1,17 @@
 import { describe, expect, jest, test } from '@jest/globals';
 
+import { dayContent } from '@/data/day-plan';
+import { buildFieldPlan } from '@/data/field-plan';
 import { INITIAL_CHOICE } from '@/data/groups';
+import { buildPlanIcs } from '@/data/ics-export';
 import {
   applyPersonalizationOverlay,
   derivePlanRepositoryState,
+  hiddenIdsForDay,
   mapMyPlanResponse,
+  mapOccurrencesToWeekDays,
 } from '@/data/plan-mapper';
+import { semesterMondays } from '@/data/semester';
 import type { FieldClass } from '@/services/field-plan-types';
 import {
   type CachedLecturerPlanEnvelope,
@@ -848,5 +854,318 @@ describe('createPlanRepositoryLifecycle', () => {
     expect(futureWeek[0].classes[1].room).toBe('s. 3.12');
     expect(futureWeek[3].classes.some((item) => item.changeKind === 'extra')).toBe(false);
     expect(futureWeek[0].classes[0].teamsUrl).toBe('https://teams.microsoft.com/l/meetup-join/demo');
+  });
+
+  test('stops manual pull-to-refresh immediately while offline and overrides in-flight start fetch when forced online', async () => {
+    const cached = makeStudentEnvelope();
+    const startFetch = deferred<GetMyPlanResult>();
+    const manualFetch = deferred<GetMyPlanResult>();
+    let callCount = 0;
+
+    const harness = createHarness({
+      initialCache: { [cached.userKey]: cached },
+      getMyPlan: jest.fn<PlanService['getMyPlan']>(async () => {
+        callCount++;
+        return callCount === 1 ? startFetch.promise : manualFetch.promise;
+      }),
+    });
+
+    const sessionPromise = harness.lifecycle.setSession(makeStudentSession());
+    await flushMicrotasks();
+
+    const forcedPromise = harness.lifecycle.refresh({ reason: 'manual', force: true });
+    await flushMicrotasks();
+
+    expect(harness.lifecycle.getSnapshot().isRefreshing).toBe(true);
+    expect(callCount).toBe(2);
+
+    startFetch.resolve({
+      ok: true,
+      status: 'ok',
+      data: makeMyPlanResponse({ planVersion: 99, planHash: 'sha256:stale-start' }),
+    });
+    manualFetch.resolve({
+      ok: true,
+      status: 'ok',
+      data: makeMyPlanResponse({ planVersion: 2, planHash: 'sha256:fresh-manual' }),
+      planVersion: 2,
+      planHash: 'sha256:fresh-manual',
+    });
+    await Promise.all([sessionPromise, forcedPromise]);
+
+    expect(harness.lifecycle.getSnapshot().isRefreshing).toBe(false);
+    expect(harness.lifecycle.getSnapshot().envelope?.planHash).toBe('sha256:fresh-manual');
+
+    harness.lifecycle.setConnectivityPhase('offline');
+    await harness.lifecycle.refresh({ reason: 'manual', force: true });
+
+    const offlineSnap = harness.lifecycle.getSnapshot();
+    expect(offlineSnap.isRefreshing).toBe(false);
+    expect(offlineSnap.fromOffline).toBe(true);
+    expect(offlineSnap.envelope?.planHash).toBe('sha256:fresh-manual');
+  });
+
+  test('ignores matching remote version push and keeps retrying flag while retry is pending', async () => {
+    const cached = makeStudentEnvelope();
+    const retryFetch = deferred<GetMyPlanResult>();
+    let attempt = 0;
+
+    const harness = createHarness({
+      initialCache: { [cached.userKey]: cached },
+      getMyPlan: jest.fn<PlanService['getMyPlan']>(async () => {
+        attempt++;
+        if (attempt === 1) {
+          return { ok: false, error: 'unavailable' };
+        }
+        return retryFetch.promise;
+      }),
+    });
+
+    await harness.lifecycle.setSession(makeStudentSession());
+    expect(harness.lifecycle.getSnapshot().sync).toBe('failed');
+
+    harness.lifecycle.notifyRemoteVersion({ planVersion: 1, planHash: 'sha256:v1' });
+    expect(attempt).toBe(1);
+
+    const retryPromise = harness.lifecycle.refresh({ reason: 'retry' });
+    await flushMicrotasks();
+
+    const retryingSnap = harness.lifecycle.getSnapshot();
+    expect(retryingSnap.retrying).toBe(true);
+    expect(
+      derivePlanRepositoryState({
+        sync: retryingSnap.sync,
+        savedAt: retryingSnap.envelope?.savedAt ?? null,
+        lastSyncedAt: retryingSnap.envelope?.lastSyncedAt ?? null,
+        isOffline: false,
+        retrying: retryingSnap.retrying,
+      }).viewState,
+    ).toBe('error');
+
+    retryFetch.resolve({ ok: true, status: 'not-modified', planVersion: 1, planHash: 'sha256:v1' });
+    await retryPromise;
+
+    expect(harness.lifecycle.getSnapshot().retrying).toBe(false);
+    expect(harness.lifecycle.getSnapshot().sync).toBe('ok');
+  });
+
+  test('keeps series-based hidden classes hidden after server reloads new occurrence ids', () => {
+    const reloaded = makeMyPlanResponse({
+      planVersion: 2,
+      planHash: 'sha256:v2',
+      occurrences: [
+        {
+          id: 'new-uuid-week-2-occ-1',
+          seriesId: 'series-1',
+          date: '2026-11-16',
+          weekday: 1,
+          startTime: '08:30',
+          endTime: '10:00',
+          kind: 'LECTURE',
+          subjectName: 'Systemy operacyjne',
+          subjectCode: 'SO',
+          roomCode: 'A-1',
+          lecturerName: 'dr hab. Marek Wójcik',
+          deliveryMode: 'IN_PERSON',
+          recurrence: 'WEEKLY',
+          status: 'SCHEDULED',
+          teamsLink: null,
+          groupLabel: 'GL1',
+          changeNotice: null,
+        },
+      ],
+    });
+    const mapped = mapMyPlanResponse(reloaded, { weekMonday: '2026-11-16' });
+    const overlaid = applyPersonalizationOverlay({
+      days: mapped.days,
+      personalization: { addedClasses: [], tabs: [], hiddenClassIds: ['series-1'] },
+    });
+
+    expect(overlaid.days[0].classes).toEqual([]);
+    expect(
+      dayContent({
+        day: overlaid.unfilteredDays[0],
+        tab: 'main',
+        hiddenIds: hiddenIdsForDay(overlaid.unfilteredDays[0], overlaid.effectiveHiddenIds),
+        calendar: mapped.calendar,
+      }),
+    ).toEqual({
+      kind: 'empty',
+      title: 'Wszystkie zajęcia tego dnia ukryte',
+      description: 'Ukryte zajęcia przywrócisz przyciskiem „Przywróć”.',
+    });
+  });
+
+  test('builds field plan from officialDays without marking added classes as mine or dropping hidden official classes', () => {
+    const mapped = mapMyPlanResponse(makeMyPlanResponse(), { weekMonday: '2026-11-09' });
+    const otherGroupClass: FieldClass = {
+      id: 'other-gl2-lab',
+      dayId: 'tue',
+      startTime: '12:15',
+      endTime: '13:45',
+      kind: 'lab',
+      title: 'Hurtownie danych',
+      room: 's. 2.14',
+      roomCode: '2.14',
+      lecturer: 'dr Anna Nowak',
+      groupLabel: 'GL2 · L5',
+      deanGroups: ['GL2'],
+      mine: false,
+    };
+
+    const fieldPlan = buildFieldPlan(mapped.days, [otherGroupClass]);
+    const officialItem = fieldPlan.find((item) => item.id === 'occ-2');
+    const addedItem = fieldPlan.find((item) => item.id === 'other-gl2-lab');
+
+    expect(officialItem?.mine).toBe(true);
+    expect(addedItem?.mine).toBe(false);
+  });
+
+  test('exports personalized semester weeks to ICS respecting hidden series, added classes, days off, and Teams links', () => {
+    const calendar = {
+      startDate: '2026-11-09',
+      endDate: '2026-11-22',
+      weekAStart: '2026-11-09',
+      daysOff: [{ date: '2026-11-11', label: 'Święto Niepodległości' }],
+    };
+    const response = makeMyPlanResponse({
+      semester: calendar,
+      occurrences: [
+        {
+          id: 'w1-occ-1',
+          seriesId: 'series-1',
+          date: '2026-11-09',
+          weekday: 1,
+          startTime: '08:30',
+          endTime: '10:00',
+          kind: 'LECTURE',
+          subjectName: 'Systemy operacyjne',
+          subjectCode: 'SO',
+          roomCode: 'A-1',
+          lecturerName: 'dr hab. Marek Wójcik',
+          deliveryMode: 'IN_PERSON',
+          recurrence: 'WEEKLY',
+          status: 'SCHEDULED',
+          teamsLink: 'https://teams.microsoft.com/l/meetup-join/so',
+          groupLabel: 'GL1',
+          changeNotice: null,
+        },
+        {
+          id: 'w1-occ-holiday',
+          seriesId: 'series-holiday',
+          date: '2026-11-11',
+          weekday: 3,
+          startTime: '10:15',
+          endTime: '11:45',
+          kind: 'LAB',
+          subjectName: 'Zajęcia w święto',
+          subjectCode: 'ZWS',
+          roomCode: '2.14',
+          lecturerName: 'dr Anna Nowak',
+          deliveryMode: 'IN_PERSON',
+          recurrence: 'WEEKLY',
+          status: 'SCHEDULED',
+          teamsLink: null,
+          groupLabel: 'GL1 · L3',
+          changeNotice: null,
+        },
+        {
+          id: 'w2-occ-1',
+          seriesId: 'series-1',
+          date: '2026-11-16',
+          weekday: 1,
+          startTime: '08:30',
+          endTime: '10:00',
+          kind: 'LECTURE',
+          subjectName: 'Systemy operacyjne',
+          subjectCode: 'SO',
+          roomCode: 'A-1',
+          lecturerName: 'dr hab. Marek Wójcik',
+          deliveryMode: 'IN_PERSON',
+          recurrence: 'WEEKLY',
+          status: 'SCHEDULED',
+          teamsLink: 'https://teams.microsoft.com/l/meetup-join/so',
+          groupLabel: 'GL1',
+          changeNotice: null,
+        },
+        {
+          id: 'w2-occ-hidden',
+          seriesId: 'series-hidden',
+          date: '2026-11-17',
+          weekday: 2,
+          startTime: '12:15',
+          endTime: '13:45',
+          kind: 'LAB',
+          subjectName: 'Ukryty przedmiot',
+          subjectCode: 'UP',
+          roomCode: '1.05',
+          lecturerName: 'dr Anna Nowak',
+          deliveryMode: 'IN_PERSON',
+          recurrence: 'WEEKLY',
+          status: 'SCHEDULED',
+          teamsLink: null,
+          groupLabel: 'GL1 · L3',
+          changeNotice: null,
+        },
+      ],
+    });
+    const uiCalendar = mapMyPlanResponse(response, { weekMonday: '2026-11-09' }).calendar;
+    const addedClass: FieldClass = {
+      id: 'added-fri',
+      dayId: 'fri-13',
+      startTime: '14:00',
+      endTime: '15:30',
+      kind: 'project',
+      title: 'Projekt dodatkowy',
+      room: 's. 3.01',
+      roomCode: '3.01',
+      lecturer: 'dr Jan Kowalski',
+      groupLabel: 'GL2',
+      deanGroups: ['GL2'],
+      mine: false,
+    };
+
+    const allSemesterDays = semesterMondays(uiCalendar).flatMap((monday) => {
+      const mappedDays = mapOccurrencesToWeekDays(response.occurrences, monday);
+      return applyPersonalizationOverlay({
+        days: mappedDays,
+        personalization: {
+          addedClasses: [addedClass],
+          tabs: [],
+          hiddenClassIds: ['series-hidden'],
+        },
+      }).days;
+    });
+
+    const ics = buildPlanIcs({
+      week: allSemesterDays,
+      base: [],
+      calendar: uiCalendar,
+      now: new Date('2026-12-07T10:00:00.000Z'),
+      kindLabels: {
+        lecture: 'WYK',
+        exercise: 'ĆW',
+        lab: 'LAB',
+        project: 'PROJ',
+        language: 'LEK',
+      },
+    });
+
+    const unfolded = ics.replace(/\r\n /g, '');
+    expect(unfolded).toContain('DTSTART;TZID=Europe/Warsaw:20261109T083000');
+    expect(unfolded).toContain('DTSTART;TZID=Europe/Warsaw:20261116T083000');
+    expect(unfolded).toContain('Teams: https://teams.microsoft.com/l/meetup-join/so');
+    expect(unfolded).toContain('SUMMARY:Projekt dodatkowy (PROJ)');
+    expect(unfolded).not.toContain('Zajęcia w święto');
+    expect(unfolded).not.toContain('Ukryty przedmiot');
+  });
+
+  test('treats clearCurrentUserCache when signed out as a safe no-op', async () => {
+    const harness = createHarness();
+    await harness.lifecycle.setSession(null);
+    await harness.lifecycle.clearCurrentUserCache();
+
+    expect(harness.clearCachedPlan).not.toHaveBeenCalled();
+    expect(harness.lifecycle.getSnapshot().envelope).toBeNull();
   });
 });

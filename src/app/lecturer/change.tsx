@@ -29,23 +29,24 @@ import {
   type ChangeFormValues,
 } from '@/data/change-form';
 import { LECTURER_CLASSES } from '@/data/mock-lecturer';
-import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
+import { SCHEDULE_DAYS } from '@/data/mock-schedule';
+import { datedWeek } from '@/data/plan-week';
 import type { ChangeKind } from '@/data/schedule-changes';
 import { useNetworkStatus } from '@/hooks/use-network-status';
 import { useTheme } from '@/hooks/use-theme';
 import { changeNoticesService, type ChangeNoticeSubmitError } from '@/services/change-notices';
-import { useSchedule } from '@/state/schedule-store';
+import { usePlanRepository } from '@/state/plan-repository';
 
 /** "Zgłoś zmianę" from ProwadzacyZmiana.dc.html (Figma "Prowadzący · Zgłoś zmianę"). */
 export default function ChangeNoticeScreen() {
   const theme = useTheme();
   const { isOffline } = useNetworkStatus();
-  const { applyChange, days } = useSchedule();
+  const { applyChange, days, calendar, weekMonday } = usePlanRepository();
   const [classId, setClassId] = useState(LECTURER_CLASSES[0].id);
   const [kind, setKind] = useState<ChangeKind>('room');
   const [scope, setScope] = useState<'occurrence' | 'series'>('occurrence');
   const [room, setRoom] = useState('3.12');
-  const [dayId, setDayId] = useState('thu-12');
+  const [dayId, setDayId] = useState('thu');
   const [time, setTime] = useState('12:15');
   const [comment, setComment] = useState('W 2.14 nie działa rzutnik.');
   const [saving, setSaving] = useState(false);
@@ -64,8 +65,10 @@ export default function ChangeNoticeScreen() {
 
   const cls = LECTURER_CLASSES.find((c) => c.id === classId) ?? LECTURER_CLASSES[0];
   // Dates of the live week; the demo class starts from its Monday.
-  const options = dateOptions(days, WINTER_SEMESTER_2026);
-  const date = options.find((d) => d.dayId === dayId) ?? options[3];
+  const liveOptions = dateOptions(days, calendar);
+  const options =
+    liveOptions.length > 0 ? liveOptions : dateOptions(datedWeek(SCHEDULE_DAYS, calendar, weekMonday), calendar);
+  const date = options.find((d) => d.dayId === dayId) ?? options[3] ?? options[0];
   const original = options[0].short;
   const form: ChangeFormValues = { kind, scope, room, date, time, original };
   const showRoom = kind === 'room' || kind === 'extra';

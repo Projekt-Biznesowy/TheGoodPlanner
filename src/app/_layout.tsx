@@ -18,7 +18,6 @@ import { PlanPersonalizationProvider } from '@/state/plan-personalization';
 import { PlanRepositoryProvider } from '@/state/plan-repository';
 import { PreferencesProvider } from '@/state/preferences';
 import { RoomProposalsProvider } from '@/state/room-proposals';
-import { ScheduleProvider } from '@/state/schedule-store';
 import { SessionProvider, useSession } from '@/state/session';
 import { ThemePreferenceProvider, useThemePreference } from '@/state/theme-preference';
 
@@ -103,21 +102,19 @@ export default function RootLayout() {
 
   return (
     <ThemePreferenceProvider>
-      <ScheduleProvider>
-        <SessionProvider>
-          <PreferencesProvider>
-            <NotificationsProvider>
-              <PlanPersonalizationProvider>
-                <PlanRepositoryProvider>
-                  <RoomProposalsProvider>
-                    <RootNavigator fontsReady={fontsReady} />
-                  </RoomProposalsProvider>
-                </PlanRepositoryProvider>
-              </PlanPersonalizationProvider>
-            </NotificationsProvider>
-          </PreferencesProvider>
-        </SessionProvider>
-      </ScheduleProvider>
+      <SessionProvider>
+        <PreferencesProvider>
+          <NotificationsProvider>
+            <PlanPersonalizationProvider>
+              <PlanRepositoryProvider>
+                <RoomProposalsProvider>
+                  <RootNavigator fontsReady={fontsReady} />
+                </RoomProposalsProvider>
+              </PlanRepositoryProvider>
+            </PlanPersonalizationProvider>
+          </NotificationsProvider>
+        </PreferencesProvider>
+      </SessionProvider>
     </ThemePreferenceProvider>
   );
 }
