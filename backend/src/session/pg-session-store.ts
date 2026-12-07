@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Pool } from 'pg';
-import type { SessionStore } from './session-store.ts';
+import type { SessionDb, SessionStore } from './session-store.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const SESSION_SLIDING_MS = 30 * DAY_MS;
@@ -16,15 +16,16 @@ function expiry(createdAt: Date, usedAt: Date): Date {
 export function createPgSessionStore(pool: Pool, options: { now?: () => Date } = {}): SessionStore {
   const now = options.now ?? (() => new Date());
   return {
-    async issue(userId) {
+    async issue(userId: string, credential: { passwordHash: string }) {
       const token = randomBytes(32).toString('base64url');
       const at = now();
-      await pool.query(
-        `INSERT INTO session (token_hash, user_id, created_at, last_used_at, expires_at)
-         VALUES ($1, $2, $3, $3, $4)`,
-        [hashToken(token), userId, at, expiry(at, at)],
+      const { rowCount } = await pool.query(
+        `WITH u AS (SELECT id FROM app_user WHERE id = $2 AND password_hash = $5 FOR SHARE)
+         INSERT INTO session (token_hash, user_id, created_at, last_used_at, expires_at)
+         SELECT $1, id, $3, $3, $4 FROM u`,
+        [hashToken(token), userId, at, expiry(at, at), credential.passwordHash],
       );
-      return token;
+      return rowCount === 1 ? token : undefined;
     },
     async resolve(token) {
       const at = now();
@@ -50,8 +51,8 @@ export function createPgSessionStore(pool: Pool, options: { now?: () => Date } =
         now(),
       ]);
     },
-    async revokeAll(userId) {
-      await pool.query('UPDATE session SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL', [
+    async revokeAll(userId, db: SessionDb = pool) {
+      await db.query('UPDATE session SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL', [
         userId,
         now(),
       ]);

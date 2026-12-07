@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { Writable } from 'node:stream';
 import { test } from 'node:test';
-import type { LogLevel } from 'fastify';
+import Fastify, { type LogLevel } from 'fastify';
 import { createAccountsRepo } from '../src/accounts/accounts-repo.ts';
-import { buildApp } from '../src/app.ts';
+import { createDispatchTracker } from '../src/accounts/dispatch-tracker.ts';
+import { createResendLimiter } from '../src/accounts/resend-limiter.ts';
+import { buildApp, CENSOR, REDACT } from '../src/app.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 import { createMigratedTestDatabase, type CleanupContext } from './support/test-db.ts';
+import { createMemoryMailer } from './support/memory-mailer.ts';
+import { createTestVerification } from './support/test-verification.ts';
 
 const PASSWORD = 'log-redaction-password-Q7x';
 const WRONG_PASSWORD = 'log-redaction-wrong-Z9k';
@@ -14,6 +18,7 @@ const QUERY_TOKEN = 'QUERYTOKEN-8d2f';
 const QUERY_PASSWORD = 'QUERYPW-3c7a';
 const CAUSE_MESSAGE = 'duplicate key value violates unique constraint';
 const TEXT_SESSION_TOKEN = 'TEXTSESSIONTOKEN-5e1b';
+const TEXT_NEW_PASSWORD = 'TEXTNEWPASSWORD-9a4c';
 
 async function run(t: CleanupContext, level: LogLevel) {
   let output = '';
@@ -25,9 +30,10 @@ async function run(t: CleanupContext, level: LogLevel) {
   });
   const { pool } = await createMigratedTestDatabase(t);
   const app = buildApp({
+    mailer: createMemoryMailer(),
     db: pool,
     sessionStore: createMemorySessionStore(),
-    accounts: createAccountsRepo(pool),
+    accounts: createAccountsRepo(pool), verification: createTestVerification(pool),
     logger: { stream, level },
   });
   app.post<{ Body: Record<string, unknown> }>(
@@ -86,6 +92,9 @@ async function run(t: CleanupContext, level: LogLevel) {
   });
   app.post('/test/session-token-text', { config: { access: 'public' } }, async () => {
     throw new Error(`refused sessionToken=${TEXT_SESSION_TOKEN} and session_token: "${TEXT_SESSION_TOKEN}"`);
+  });
+  app.post('/test/new-password-text', { config: { access: 'public' } }, async () => {
+    throw new Error(`refused newPassword=${TEXT_NEW_PASSWORD} and new_password: "${TEXT_NEW_PASSWORD}"`);
   });
   t.after(() => app.close());
 
@@ -257,4 +266,140 @@ test('a session token written as text in an error message is scrubbed', async (t
   const output = getOutput();
   assert.ok(output.includes('refused sessionToken='));
   assert.equal(output.includes(TEXT_SESSION_TOKEN), false);
+});
+
+test('a new password written as text in an error message is scrubbed', async (t) => {
+  const { app, getOutput } = await run(t, 'info');
+  const response = await app.inject({ method: 'POST', url: '/test/new-password-text' });
+  assert.equal(response.statusCode, 500);
+  const output = getOutput();
+  assert.ok(output.includes('refused newPassword='));
+  assert.equal(output.includes(TEXT_NEW_PASSWORD), false);
+});
+
+const NEW_PASSWORD = 'log-redaction-new-password-M4w';
+const OTHER_EMAIL = 'logs-two@student.pk.edu.pl';
+const BARE_BODY_PATHS = new Set(['body', '*.body', '*.*.body']);
+
+async function runCodeFlow(t: CleanupContext, level: LogLevel) {
+  let output = '';
+  const stream = new Writable({
+    write(chunk, _enc, cb) {
+      output += chunk.toString();
+      cb();
+    },
+  });
+  const { pool } = await createMigratedTestDatabase(t);
+  const mailer = createMemoryMailer();
+  const dispatches = createDispatchTracker();
+  const app = buildApp({
+    mailer,
+    db: pool,
+    sessionStore: createMemorySessionStore(),
+    dispatches,
+    accounts: createAccountsRepo(pool),
+    verification: createTestVerification(pool),
+    resendLimiter: createResendLimiter({ cooldownMs: 0 }),
+    logger: { stream, level },
+  });
+  t.after(() => app.close());
+  const post = (url: string, payload: object) => app.inject({ method: 'POST', url, payload });
+  const lastCode = () => mailer.last()!.text.match(/\d{6}/)![0];
+  const otherThan = (code: string) => (code === '000000' ? '111111' : '000000');
+  const codes: string[] = [];
+  const wrongCodes: string[] = [];
+
+  assert.equal((await post('/auth/sign-up', { email: EMAIL, password: PASSWORD })).statusCode, 201);
+  const signUpCode = lastCode();
+  codes.push(signUpCode);
+  assert.equal((await post('/auth/sign-up', { email: OTHER_EMAIL, password: PASSWORD })).statusCode, 201);
+  codes.push(lastCode());
+
+  const wrongVerify = otherThan(signUpCode);
+  wrongCodes.push(wrongVerify);
+  const wrongVerified = await post('/auth/verify-email', { email: EMAIL, code: wrongVerify, password: PASSWORD });
+  assert.equal(wrongVerified.statusCode, 400);
+  const verified = await post('/auth/verify-email', { email: EMAIL, code: signUpCode, password: PASSWORD });
+  assert.equal(verified.statusCode, 200);
+  const tokens = [verified.json().token as string];
+
+  mailer.clear();
+  assert.equal(
+    (await post('/auth/resend-code', { email: OTHER_EMAIL, purpose: 'email-verify' })).statusCode,
+    200,
+  );
+  await dispatches.settled();
+  codes.push(lastCode());
+
+  assert.equal((await post('/auth/password-reset/request', { email: EMAIL })).statusCode, 200);
+  await dispatches.settled();
+  const resetCode = lastCode();
+  codes.push(resetCode);
+
+  const wrongReset = otherThan(resetCode);
+  wrongCodes.push(wrongReset);
+  const wrongConfirm = await post('/auth/password-reset/confirm', {
+    email: EMAIL,
+    code: wrongReset,
+    newPassword: NEW_PASSWORD,
+  });
+  assert.equal(wrongConfirm.statusCode, 400);
+  const confirmed = await post('/auth/password-reset/confirm', {
+    email: EMAIL,
+    code: resetCode,
+    newPassword: NEW_PASSWORD,
+  });
+  assert.equal(confirmed.statusCode, 200);
+  const signIn = await post('/auth/sign-in', { email: EMAIL, password: NEW_PASSWORD });
+  assert.equal(signIn.statusCode, 200);
+  tokens.push(signIn.json().token as string);
+
+  const { rows } = await pool.query<{ password_hash: string }>('SELECT password_hash FROM app_user');
+  return { getOutput: () => output, codes: [...codes, ...wrongCodes], tokens, hashes: rows.map((row) => row.password_hash) };
+}
+
+for (const level of ['info', 'debug', 'trace'] as const) {
+  test(`log output at ${level} level after sign-up, verify-email, resend, reset request and reset confirm contains no mailed code, password, new password, token or password hash`, async (t) => {
+    const { getOutput, codes, tokens, hashes } = await runCodeFlow(t, level);
+    const output = getOutput();
+    assert.ok(output.includes('request completed'));
+    assert.equal(codes.length, 6);
+    for (const code of codes) {
+      assert.doesNotMatch(output, new RegExp(String.raw`(?<![\d.])${code}(?!\d)`), `code ${code} leaked at ${level}`);
+    }
+    for (const secret of [PASSWORD, NEW_PASSWORD, ...tokens, ...hashes]) {
+      assert.equal(output.includes(secret), false, `secret leaked at ${level}`);
+    }
+  });
+}
+
+test('the body paths for code and newPassword redact a logged body on their own when the bare body paths are absent', async () => {
+  const logged = { body: { code: '482913', newPassword: NEW_PASSWORD, note: 'kept' } };
+  const lines = async (paths: string[]) => {
+    let output = '';
+    const stream = new Writable({
+      write(chunk, _enc, cb) {
+        output += chunk.toString();
+        cb();
+      },
+    });
+    const app = Fastify({ logger: { stream, level: 'info', redact: { paths, censor: CENSOR } } });
+    app.log.info(logged, 'plain');
+    app.log.info({ ctx: logged }, 'nested');
+    app.log.info({ ctx: { req: logged } }, 'deep');
+    app.log.info({ err: { code: 'ECONNREFUSED' } }, 'error code');
+    await app.close();
+    return output;
+  };
+  const withoutBareBody = REDACT.filter((path) => !BARE_BODY_PATHS.has(path));
+  const protectedOutput = await lines(withoutBareBody);
+  assert.equal(protectedOutput.includes('482913'), false);
+  assert.equal(protectedOutput.includes(NEW_PASSWORD), false);
+  assert.ok(protectedOutput.includes('"note":"kept"'));
+  assert.ok(protectedOutput.includes('ECONNREFUSED'));
+  const withoutBodyPaths = withoutBareBody.filter((path) => !/\.body\.(code|newPassword)$|^body\.(code|newPassword)$/.test(path));
+  assert.equal(withoutBodyPaths.length, withoutBareBody.length - 6);
+  const unprotectedOutput = await lines(withoutBodyPaths);
+  assert.ok(unprotectedOutput.includes('482913'));
+  assert.ok(unprotectedOutput.includes(NEW_PASSWORD));
 });
