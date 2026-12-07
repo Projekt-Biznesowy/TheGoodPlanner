@@ -4,7 +4,7 @@ Epic: SCRUM-45 Phase 0: Shared groundwork, API contract and backend skeleton · 
 Sources: SCRUM-49, SCRUM-48, SCRUM-47, SCRUM-46, SCRUM-45, SCRUM-42; `origin/feat/SCRUM-42-role-based-sign-in` (Kamil Klimas's backend skeleton reference); `ROADMAP.md` Phase 0, C1, C6; `docs/database/AGENTS.md`; `docs/sections/accounts/architecture.md`; `docs/sections/accounts/accounts_todo.md`; `docs/sections/contract-integration/AGENTS.md` and `docs/sections/contract-integration/architecture.md`; `backend/migrations/0001_init.sql`–`0003_session.sql`.
 
 ## Current state
-Ticket in progress: SCRUM-50 (all steps complete; ready for PR) · Branch: `feat/SCRUM-50-university-schedule-groups-schema` · Next step: PR & merge to `main`, then API contract (ticket TBD)
+Ticket in progress: SCRUM-83 (all steps complete; ready for PR) · Branch: `feat/SCRUM-83-plan-api-contract` · Next step: PR & merge to `main`, then backend/app plan implementation (SCRUM-84+)
 
 ## Steps
 
@@ -73,8 +73,11 @@ Completes the accounts database schema on top of merged `SCRUM-48` (`backend/` s
   - Done when: `npm --prefix backend test` passes all constraint and seed cases against PostgreSQL 17
   - Depends on: SCRUM-50.1, SCRUM-50.2
 
-### API contract and mock API (ticket TBD)
-Steps will be added once the Jira ticket key for the OpenAPI 3.1 contract (`contract/openapi.yaml`) and mock API is confirmed.
+### SCRUM-83 Plan API contract with example payloads and plan logic page
+- [x] SCRUM-83.1 OpenAPI 3.1 plan contract (`contract/openapi.yaml`) and Confluence plan logic draft
+  - Files: `contract/openapi.yaml`, `docs/sections/contract-integration/plan-logic-confluence-draft.md`, `docs/sections/contract-integration/architecture.md`, `docs/sections/contract-integration/contract-integration_todo.md`, `AGENTS.md`
+  - Done when: `contract/openapi.yaml` defines method, path, roles, request, response, error cases, and example payloads for XLSX import, my plan, plan version, lecturer plan, group plan, field plan search, group list, save my groups, group change requests, and lecturer change notices; `plan-logic-confluence-draft.md` includes Mermaid diagrams of the four plan layers and online/offline flow aligned with the ERD; YAML parses cleanly and repo checks pass.
+  - Depends on: SCRUM-50
 
 ### C1 API client layer and C6 feature-by-feature integration
 Steps will be added when those tickets start. During C6 login integration, update frontend `EMAIL_DOMAINS` in `src/data/auth-rules.ts` to accept `doktorant.pk.edu.pl` (already supported on the backend in `email_domain_role`, intentionally left out of backend `SCRUM-49`).
@@ -93,7 +96,8 @@ Steps will be added when those tickets start. During C6 login integration, updat
   - Decided 2026-12-01: keep `app_user.base_role` (preserves `SCRUM-42` and `SCRUM-50` compatibility) and `session` without `absolute_expires_at`; rename `verified_at` → `email_verified_at`; define `email_verification` with `code_hash` `bytea` (32 bytes, matching `session.token_hash`) and `purpose` `text CHECK` (`'email_verify' | 'password_reset'`) (matching `0002_accounts.sql`). Further ERD alignment stays for future migrations.
 - [x] **Migration numbering coordination with unmerged `SCRUM-50`:** `feat/SCRUM-50-university-schedule-groups-schema` currently uses `0004_university_schedule.sql` and `0005_groups.sql`. Adding `0004_users_schema_completion.sql` in `SCRUM-49` (which blocks `SCRUM-50`) requires renumbering `SCRUM-50`'s migrations to `0005_` and `0006_` when merging `main` alongside its planned PR review fixes. Note: keeping `app_user.base_role` and `app_user(id)` ensures `SCRUM-50`'s SQL and `seed-plan.ts` (which inserts lowercase `seed-system@thegoodplanner.internal`) remain compatible (team, `SCRUM-49` / `SCRUM-50`).
   - Decided 2026-12-01: because `backend/scripts/migrate.ts` uses `checkOrder: true`, skipping to `0006_` before `SCRUM-50` merges would break existing DBs when `0004_`/`0005_` land later. `SCRUM-49` uses `0004_users_schema_completion.sql` and the `SCRUM-50` author will rename their two migrations to `0005_`/`0006_` on rebase (if `SCRUM-50` happens to merge first, `SCRUM-49` takes `0006_` instead).
-- [ ] **Jira ticket key for OpenAPI 3.1 contract (`contract/openapi.yaml`) and mock API:** earlier `SCRUM-48` notes assumed `SCRUM-49`/`SCRUM-50`; confirm the new Jira key so `architecture.md` and this todo stay in sync (user, epic `SCRUM-45`; non-blocking for `SCRUM-49`).
+- [x] **Jira ticket key for OpenAPI 3.1 contract (`contract/openapi.yaml`) and mock API:** earlier `SCRUM-48` notes assumed `SCRUM-49`/`SCRUM-50`; confirm the new Jira key so `architecture.md` and this todo stay in sync (user, epic `SCRUM-45`; non-blocking for `SCRUM-49`).
+  - Decided 2026-12-07 (`SCRUM-83`): `SCRUM-83` (epic `SCRUM-82`) defines the Sprint 3 plan API contract in `contract/openapi.yaml` and the Confluence plan logic draft.
 
 ## Handoff log
 ### 2026-11-30 · bootstrap
@@ -175,3 +179,8 @@ Steps will be added when those tickets start. During C6 login integration, updat
 - Done: created `backend/migrations/0005_university_schedule.sql` (faculty, field_of_study, cohort with `UNIQUE NULLS NOT DISTINCT`, student_group with same-cohort parent FK, subject, room, lecturer, plan_import, class_series with `cohort_id` + composite FKs + partial unique `source_key`, class_occurrence) and `backend/migrations/0006_groups.sql` (group_membership with composite FK + unique `(user_id, cohort_id, group_kind)`, group_change_request with same-cohort/kind composite FKs + `ON DELETE CASCADE`, plan_entry with `entry_type` and time-range checks); created idempotent `backend/scripts/seed-plan.ts` + `db:seed-plan` script in `backend/package.json` matching `src/data/mock-schedule.ts` (14 classes for CS year 2, GL1–GL3 + GL7, L1–L4, C1–C2, full `source_*` snapshot); created `backend/test/university-schema.test.ts`, `backend/test/groups-schema.test.ts`, `backend/test/seed-plan.test.ts`, and updated `backend/test/db-scripts.test.ts` expected migrations list; merged `origin/main` (`SCRUM-49`, `0004_users_schema_completion.sql`); verified `db:reset`, `db:seed-plan`, `npm --prefix backend run lint`, `npm --prefix backend run typecheck`, and `npm --prefix backend test` against PostgreSQL 17.
 - Next conversation needs to know: all steps of `SCRUM-50` are complete; open PR to `main` and proceed with API contract (ticket TBD).
 - Fragile / not covered: `db:seed` seeds `app_meta` and demo accounts, while the demo plan seed runs via `db:seed-plan`; `db:seed` / `db:seed-plan` integration can be unified later if needed.
+
+### 2026-12-07 · SCRUM-83
+- Done: created `contract/openapi.yaml` (OpenAPI 3.1.0) covering all 10 Sprint 3 plan areas (`POST /imports/xlsx`, `GET /plans/version`, `GET /plans/my`, `GET /plans/lecturer`, `GET /plans/groups/{groupId}`, `GET /plans/field`, `GET /groups`, `PUT /users/me/groups`, `GET/POST /group-change-requests*`, `GET/POST /change-notices*`) with roles/permission actions, request/response schemas, consistent `{ error }` error cases, `X-Plan-Version`/`X-Plan-Hash` sync headers, and realistic example payloads matching `mock-schedule.ts` and `seed-plan.ts`; drafted Confluence plan logic page with Mermaid diagrams for the four plan layers and online/offline behaviour in `docs/sections/contract-integration/plan-logic-confluence-draft.md`; updated `AGENTS.md`, `docs/sections/contract-integration/architecture.md`, and `contract-integration_todo.md`.
+- Next conversation needs to know: paste `docs/sections/contract-integration/plan-logic-confluence-draft.md` into Confluence space `PB`; any contract change after 2026-12-07 must be announced to the team and update the example payloads in `contract/openapi.yaml` in the same change.
+- Fragile / not covered: `contract/openapi.yaml` covers the Sprint 3 plan endpoints (auth endpoints remain documented in `backend/src/accounts/routes.ts` until unified into OpenAPI).
