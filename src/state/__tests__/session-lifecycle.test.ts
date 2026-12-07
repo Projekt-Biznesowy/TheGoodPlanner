@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 import { INITIAL_CHOICE } from '@/data/groups';
 import { createStoredPlanRecord } from '@/data/import-file';
 import type { StructuredPlan } from '@/data/plan-parser';
-import type { AuthSession, AuthUser, CurrentUserResult, UserRole } from '@/services/auth-types';
+import type { AuthSession, AuthUser, CurrentUserResult, SignOutResult, UserRole } from '@/services/auth-types';
 import { planStorageService } from '@/services/plan-storage';
 import { routeAccessFor, redirectTargetFor } from '@/state/home-route';
 import {
@@ -11,6 +11,7 @@ import {
   connectivityPhaseFor,
   createSessionLifecycle,
   isUnauthorizedError,
+  mergeRefreshedUser,
   type SessionLifecycleDeps,
   type SessionSnapshot,
   shouldValidateSession,
@@ -103,7 +104,7 @@ function createHarness(overrides: Partial<SessionLifecycleDeps> = {}) {
       ok: true,
       user: makeUser(),
     }));
-  const revokeSession = overrides.revokeSession ?? jest.fn<(token: string) => Promise<void>>(async () => {});
+  const revokeSession = overrides.revokeSession ?? jest.fn<(token: string) => Promise<SignOutResult | void>>(async () => {});
   const signInDemo =
     overrides.signInDemo ??
     jest.fn<(role: UserRole) => Promise<AuthSession>>(async (role) =>
@@ -432,6 +433,105 @@ describe('createSessionLifecycle', () => {
 
     h.lifecycle.clearSessionExpired();
     expect(h.lifecycle.getSnapshot().sessionExpired).toBe(false);
+  });
+
+  test('typed network-error and server-error from getCurrentUser preserve the session and retry on reconnect', async () => {
+    const stored = makeSession();
+    const getCurrentUser = jest
+      .fn<(token: string) => Promise<CurrentUserResult>>()
+      .mockResolvedValueOnce({ ok: false, error: 'network-error' })
+      .mockResolvedValueOnce({ ok: false, error: 'server-error' })
+      .mockResolvedValueOnce({ ok: true, user: makeUser({ role: 'starosta' }) });
+    const h = createHarness({
+      loadSession: jest.fn(async () => stored),
+      getCurrentUser,
+    });
+
+    await h.lifecycle.start();
+    h.lifecycle.setConnectivityPhase('online');
+    await flushMicrotasks();
+
+    expect(h.clearSession).not.toHaveBeenCalled();
+    expect(h.lifecycle.getSnapshot()).toEqual({
+      session: stored,
+      isLoading: false,
+      sessionExpired: false,
+    });
+
+    h.lifecycle.setConnectivityPhase('offline');
+    h.lifecycle.setConnectivityPhase('online');
+    await flushMicrotasks();
+
+    expect(h.clearSession).not.toHaveBeenCalled();
+    expect(h.lifecycle.getSnapshot()).toEqual({
+      session: stored,
+      isLoading: false,
+      sessionExpired: false,
+    });
+
+    h.lifecycle.setConnectivityPhase('offline');
+    h.lifecycle.setConnectivityPhase('online');
+    await flushMicrotasks();
+
+    expect(getCurrentUser).toHaveBeenCalledTimes(3);
+    expect(h.lifecycle.getSnapshot().session?.user.role).toBe('starosta');
+  });
+
+  test('minimal backend getCurrentUser preserves local name, field, and groups while updating role', async () => {
+    const stored = makeSession();
+    const getCurrentUser = jest
+      .fn<(token: string) => Promise<CurrentUserResult>>()
+      .mockResolvedValue({
+        ok: true,
+        profileSource: 'minimal',
+        user: {
+          id: stored.user.id,
+          email: stored.user.email,
+          role: 'starosta',
+          name: 'Anna K',
+          field: null,
+          groups: null,
+        },
+      });
+    const h = createHarness({
+      loadSession: jest.fn(async () => stored),
+      getCurrentUser,
+    });
+
+    await h.lifecycle.start();
+    h.lifecycle.setConnectivityPhase('online');
+    await flushMicrotasks();
+
+    const expectedUser = makeUser({ role: 'starosta' });
+    expect(h.saveSession).toHaveBeenCalledTimes(1);
+    expect(h.saveSession).toHaveBeenCalledWith({ token: stored.token, user: expectedUser });
+    expect(h.lifecycle.getSnapshot().session?.user).toEqual(expectedUser);
+
+    h.lifecycle.setConnectivityPhase('offline');
+    h.lifecycle.setConnectivityPhase('online');
+    await flushMicrotasks();
+
+    expect(h.saveSession).toHaveBeenCalledTimes(1);
+  });
+
+  test('mergeRefreshedUser keeps local name on empty incoming name and never leaks fields across user ids', () => {
+    const current = makeUser();
+    expect(
+      mergeRefreshedUser(current, {
+        ok: true,
+        user: { ...current, name: '   ', field: null, groups: null },
+      }),
+    ).toEqual(current);
+
+    const differentUser: AuthUser = {
+      id: 'u-other',
+      role: 'lecturer',
+      name: 'Dr Nowak',
+      email: 'nowak@pk.edu.pl',
+      field: null,
+      groups: null,
+    };
+    expect(mergeRefreshedUser(current, { ok: true, user: differentUser })).toEqual(differentUser);
   });
 
   test('network error during getCurrentUser preserves the session and retries on next reconnect', async () => {

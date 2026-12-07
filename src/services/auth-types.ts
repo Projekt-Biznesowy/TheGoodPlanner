@@ -10,6 +10,8 @@ export type UserRole = 'student' | 'starosta' | 'lecturer' | 'admin';
 
 export type VerificationPurpose = 'email-verify' | 'password-reset';
 
+export type AuthTransportError = 'network-error' | 'server-error';
+
 export interface AuthUser {
   id: string;
   role: UserRole;
@@ -26,11 +28,17 @@ export interface AuthSession {
   user: AuthUser;
 }
 
-export type SignInError = 'invalid-credentials' | 'unverified' | 'too-many-attempts' | 'invalid-input';
+export type SignInError =
+  | 'invalid-credentials'
+  | 'unverified'
+  | 'too-many-attempts'
+  | 'invalid-input'
+  | AuthTransportError;
 
 export type SignInResult =
   | { ok: true; session: AuthSession }
-  | { ok: false; error: SignInError };
+  | { ok: false; error: 'too-many-attempts'; retryAfterSeconds?: number }
+  | { ok: false; error: Exclude<SignInError, 'too-many-attempts'> };
 
 /** Alias kept for backward compatibility with existing sign-in callers. */
 export type AuthResult = SignInResult;
@@ -42,7 +50,12 @@ export interface SignUpInput {
   field: string | null;
 }
 
-export type SignUpError = 'unsupported-domain' | 'email-taken' | 'invalid-input';
+export type SignUpError =
+  | 'unsupported-domain'
+  | 'email-taken'
+  | 'resend-cooldown'
+  | 'invalid-input'
+  | AuthTransportError;
 
 export type SignUpResult =
   | {
@@ -53,23 +66,35 @@ export type SignUpResult =
       expiresInSeconds: number;
       resendAfterSeconds: number;
     }
-  | { ok: false; error: SignUpError };
+  | { ok: false; error: 'resend-cooldown'; retryAfterSeconds: number }
+  | { ok: false; error: Exclude<SignUpError, 'resend-cooldown'> };
 
 export interface VerifyEmailInput {
   email: string;
   code: string;
+  /** Sign-up password required by backend POST /auth/verify-email; optional until SCRUM-56.3 wires verify-email.tsx. */
+  password?: string;
 }
 
-export type CodeVerifyError = 'invalid-code' | 'code-expired' | 'code-blocked' | 'invalid-input';
+export type CodeVerifyError =
+  | 'invalid-code'
+  | 'code-expired'
+  | 'code-blocked'
+  | 'too-many-attempts'
+  | 'invalid-input'
+  | AuthTransportError;
 
 export type VerifyEmailResult =
   | { ok: true; session: AuthSession }
-  | { ok: false; error: CodeVerifyError };
+  | { ok: false; error: 'too-many-attempts'; retryAfterSeconds?: number }
+  | { ok: false; error: Exclude<CodeVerifyError, 'too-many-attempts'> };
 
 export interface ResendCodeInput {
   email: string;
   purpose: VerificationPurpose;
 }
+
+export type CodeDispatchError = 'invalid-input' | 'resend-cooldown' | AuthTransportError;
 
 export type CodeDispatchResult =
   | {
@@ -78,8 +103,8 @@ export type CodeDispatchResult =
       expiresInSeconds: number;
       resendAfterSeconds: number;
     }
-  | { ok: false; error: 'invalid-input' }
-  | { ok: false; error: 'resend-cooldown'; retryAfterSeconds: number };
+  | { ok: false; error: 'resend-cooldown'; retryAfterSeconds: number }
+  | { ok: false; error: Exclude<CodeDispatchError, 'resend-cooldown'> };
 
 export interface ConfirmPasswordResetInput {
   email: string;
@@ -89,11 +114,20 @@ export interface ConfirmPasswordResetInput {
 
 export type ConfirmPasswordResetResult =
   | { ok: true }
-  | { ok: false; error: CodeVerifyError };
+  | { ok: false; error: 'too-many-attempts'; retryAfterSeconds?: number }
+  | { ok: false; error: Exclude<CodeVerifyError, 'too-many-attempts'> };
+
+export type CurrentUserError = 'unauthorized' | AuthTransportError;
 
 export type CurrentUserResult =
-  | { ok: true; user: AuthUser }
-  | { ok: false; error: 'unauthorized' };
+  | { ok: true; user: AuthUser; profileSource?: 'full' | 'minimal' }
+  | { ok: false; error: CurrentUserError };
+
+export type SignOutError = 'unauthorized' | AuthTransportError;
+
+export type SignOutResult =
+  | { ok: true }
+  | { ok: false; error: SignOutError };
 
 export interface AuthService {
   signIn(email: string, password: string): Promise<SignInResult>;
@@ -102,7 +136,7 @@ export interface AuthService {
   signUp(input: SignUpInput): Promise<SignUpResult>;
   verifyEmail(input: VerifyEmailInput): Promise<VerifyEmailResult>;
   resendCode(input: ResendCodeInput): Promise<CodeDispatchResult>;
-  signOut(token: string): Promise<void>;
+  signOut(token: string): Promise<SignOutResult>;
   getCurrentUser(token: string): Promise<CurrentUserResult>;
   requestPasswordReset(email: string): Promise<CodeDispatchResult>;
   confirmPasswordReset(input: ConfirmPasswordResetInput): Promise<ConfirmPasswordResetResult>;

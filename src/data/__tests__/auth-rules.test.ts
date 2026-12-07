@@ -1,6 +1,12 @@
 import { describe, expect, test } from '@jest/globals';
 
-import { AUTH_ERRORS, REQUEST_FAILED, resendCooldownMessage } from '@/data/auth-messages';
+import {
+  AUTH_ERRORS,
+  formatWaitDuration,
+  REQUEST_FAILED,
+  resendCooldownMessage,
+  tooManyAttemptsMessage,
+} from '@/data/auth-messages';
 import {
   CODE_TTL_SECONDS,
   EMAIL_DOMAIN_ROLES,
@@ -182,11 +188,34 @@ describe('auth Polish copy', () => {
     expect(AUTH_ERRORS.unsupportedDomain).toContain('doktorant.pk.edu.pl');
     expect(AUTH_ERRORS.unverified).toContain('6-cyfrowy kod');
     expect(AUTH_ERRORS.tooManyAttempts).toBeTruthy();
+    expect(AUTH_ERRORS.tooManyCodeAttempts).toBeTruthy();
     expect(AUTH_ERRORS.resendCooldown).toBeTruthy();
+    expect(AUTH_ERRORS.networkError).toBeTruthy();
+    expect(AUTH_ERRORS.serverError).toBeTruthy();
     expect(resendCooldownMessage(42)).toBe('Nowy kod możesz wysłać za 42 s.');
     expect(resendCooldownMessage(0)).toBe('Nowy kod możesz wysłać za 0 s.');
+    expect(resendCooldownMessage(-5)).toBe('Nowy kod możesz wysłać za 0 s.');
+    expect(resendCooldownMessage(Number.NaN)).toBe('Nowy kod możesz wysłać za 0 s.');
+    expect(resendCooldownMessage(60)).toBe('Nowy kod możesz wysłać za 60 s.');
+    expect(resendCooldownMessage(61)).toBe('Nowy kod możesz wysłać za 1 min 1 s.');
+    expect(resendCooldownMessage(120)).toBe('Nowy kod możesz wysłać za 2 min.');
+    expect(resendCooldownMessage(3599)).toBe('Nowy kod możesz wysłać za 59 min 59 s.');
+    expect(resendCooldownMessage(3600)).toBe('Nowy kod możesz wysłać za 1 godz.');
+    expect(resendCooldownMessage(5400)).toBe('Nowy kod możesz wysłać za 1 godz. 30 min.');
+    expect(resendCooldownMessage(7199)).toBe('Nowy kod możesz wysłać za 2 godz.');
+    expect(resendCooldownMessage(86400)).toBe('Nowy kod możesz wysłać za 24 godz.');
+    expect(formatWaitDuration(90)).toBe('1 min 30 s');
+    expect(tooManyAttemptsMessage(undefined, 'sign-in')).toBe(AUTH_ERRORS.tooManyAttempts);
+    expect(tooManyAttemptsMessage(undefined, 'code')).toBe(AUTH_ERRORS.tooManyCodeAttempts);
+    expect(tooManyAttemptsMessage(180, 'code')).toBe('Za dużo nieudanych prób. Spróbuj ponownie za 3 min.');
 
-    const allMessages = [...Object.values(REQUEST_FAILED), ...Object.values(AUTH_ERRORS), resendCooldownMessage(15)];
+    const allMessages = [
+      ...Object.values(REQUEST_FAILED),
+      ...Object.values(AUTH_ERRORS),
+      resendCooldownMessage(15),
+      resendCooldownMessage(86400),
+      tooManyAttemptsMessage(120, 'sign-in'),
+    ];
     for (const message of allMessages) {
       expect(message.toLowerCase()).not.toContain('link');
     }
