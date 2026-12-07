@@ -4,7 +4,7 @@ Epic: SCRUM-35 Plan import · Created 2026-11-24 by the bootstrap conversation �
 Sources: SCRUM-35, SCRUM-39, SCRUM-40, SCRUM-33, SCRUM-89, SCRUM-90, SCRUM-93; ROADMAP J5; `contract/openapi.yaml`; Figma "AdminImport"; Confluence "Plany zajęć na PK", "28.10".
 
 ## Current state
-Ticket in progress: SCRUM-93 · Branch: feat/SCRUM-93-admin-import-screen-backend · Next step: SCRUM-93.1 (all blocking open questions decided 2026-12-08)
+Ticket in progress: SCRUM-93 · Branch: feat/SCRUM-93-admin-import-screen-backend · Next step: SCRUM-93.2
 
 ~~Ticket in progress: SCRUM-40 · Branch: spike/SCRUM-40-ocr-spike (created 2026-11-24 from main) · Next step: ~~SCRUM-40.10~~ (done 2026-11-24) none in SCRUM-40; next action is the user's: paste findings.md into Jira, open the PR, decide open questions; then SCRUM-39 bootstrap~~ (2026-12-08: superseded; SCRUM-90 merged to main and SCRUM-93 started)
 
@@ -88,7 +88,7 @@ Group creation and subgroup hierarchy (`student_group`) are handled during SCRUM
 Epic `SCRUM-89` · Depends on `SCRUM-90` · ROADMAP `J5` · Figma "AdminImport".
 Replaces client-side parsing on the admin import screen with upload to `POST /imports/xlsx`, progress feedback, per-row backend report rendering, and retryable error handling (AC1–AC3).
 
-- [ ] SCRUM-93.1 Align 10 MB upload limit and add plan-import API client (`POST /imports/xlsx`) (AC1, AC3)
+- [x] SCRUM-93.1 Align 10 MB upload limit and add plan-import API client (`POST /imports/xlsx`) (AC1, AC3)
   - Files: `src/data/import-file.ts`, `src/data/__tests__/import-file.test.ts`, `src/services/plan-import-types.ts`, `src/services/plan-import-http.ts`, `src/services/plan-import.ts`, `src/services/__tests__/plan-import-http.test.ts`
   - Done when: `MAX_PLAN_FILE_SIZE_BYTES` in `src/data/import-file.ts` is aligned to `10 * 1024 * 1024` (10 MB, matching backend `MAX_XLSX_UPLOAD_BYTES` and `contract/openapi.yaml`); `plan-import-types.ts` models `XlsxImportResponse`, upload/processing progress callbacks, and typed `PlanImportResult` unions; `plan-import-http.ts` reads the target cohort UUID from `EXPO_PUBLIC_DEFAULT_COHORT_ID` (returning typed `'cohort-not-configured'` or `'api-not-configured'` errors when missing/invalid UUID), sends `multipart/form-data` (`cohortId` + `file`, cross-platform for web `File` and native `{ uri, name, type }`, without hardcoding `Content-Type` so the boundary is generated automatically) with `Authorization: Bearer <token>` to `POST ${EXPO_PUBLIC_API_URL}/imports/xlsx`, reports upload progress and switches to server-processing phase once bytes are sent, and maps `201` plus `400`/`401`/`403`/`404`/`413`/`422`/`5xx`/network/abort failures to typed error codes; `plan-import.ts` is the single service entry point; unit tests cover every response/error path and `npx expo lint`, `npx tsc --noEmit`, and `npm test` pass.
   - Depends on: none
@@ -209,3 +209,8 @@ Replaces client-side parsing on the admin import screen with upload to `POST /im
 - Done: recorded user decisions on all 5 `SCRUM-93` open questions (`EXPO_PUBLIC_DEFAULT_COHORT_ID` config for target cohort; two-step `"Zastąp plan semestru"` upload confirmation + partial-error `201 COMPLETED` report handling; third summary tile switched to `ostrzeżeń` with `planVersion` in the status card; unit/mocked-HTTP tests + manual backend smoke test without pulling C6 login into `SCRUM-93`; legacy `plan-parser.ts`/`plan-storage.ts`/`xlsx` left untouched for follow-up cleanup) and unblocked `SCRUM-93.1`–`SCRUM-93.4`. No production code written.
 - Next conversation needs to know: all blocking decisions for `SCRUM-93` are resolved; ready to start `SCRUM-93.1` on branch `feat/SCRUM-93-admin-import-screen-backend`.
 - Fragile / not covered: none beyond notes in the previous handoff entry (`EXPO_PUBLIC_API_URL` + `EXPO_PUBLIC_DEFAULT_COHORT_ID` must be documented clearly in `docs/sections/plan-import/architecture.md` in `SCRUM-93.4`).
+
+### 2026-12-08 · SCRUM-93.1
+- Done: aligned `MAX_PLAN_FILE_SIZE_BYTES` to `10 * 1024 * 1024` (10 MB) in `src/data/import-file.ts` and updated `src/data/__tests__/import-file.test.ts`; added `src/services/plan-import-types.ts`, `src/services/plan-import-http.ts` (`createPlanImportHttpClient` sending `multipart/form-data` with `cohortId` + `file`, Bearer auth, no manual `Content-Type`, XHR upload/processing progress, `AbortSignal` cancellation, and typed `201`/`400`/`401`/`403`/`404`/`413`/`422`/`5xx`/network error mapping), `src/services/plan-import.ts` entry point, and `src/services/__tests__/plan-import-http.test.ts`. Verified with `npx expo lint` (with `EXPO_NO_TELEMETRY=1`), `npx tsc --noEmit`, and `npm test` (50 suites, 622 tests passing).
+- Next conversation needs to know: proceed to `SCRUM-93.2` on branch `feat/SCRUM-93-admin-import-screen-backend` to add the backend report adapter (`XlsxImportResponse` → summary tiles `poprawnych` / `błędów` / `ostrzeżeń`, `planVersion`, row-error parsing for `report.errors` and `report.warnings`) and Polish error copy for `PlanImportError` in `src/data/import-report.ts` + `src/data/__tests__/import-report.test.ts`.
+- Fragile / not covered: `plan-import-http.ts` is verified with fake XHR/FormData unit tests in Jest; real multipart upload against Fastify (`POST /imports/xlsx`) on web/native will be exercised in `SCRUM-93.4`.
