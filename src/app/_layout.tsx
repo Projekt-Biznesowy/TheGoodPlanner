@@ -15,6 +15,7 @@ import { Colors } from '@/constants/theme';
 import { redirectTargetFor, routeAccessFor } from '@/state/home-route';
 import { NotificationsProvider } from '@/state/notifications';
 import { PlanPersonalizationProvider } from '@/state/plan-personalization';
+import { PlanRepositoryProvider } from '@/state/plan-repository';
 import { PreferencesProvider } from '@/state/preferences';
 import { RoomProposalsProvider } from '@/state/room-proposals';
 import { ScheduleProvider } from '@/state/schedule-store';
@@ -106,11 +107,13 @@ export default function RootLayout() {
         <SessionProvider>
           <PreferencesProvider>
             <NotificationsProvider>
-              <RoomProposalsProvider>
-                <PlanPersonalizationProvider>
-                  <RootNavigator fontsReady={fontsReady} />
-                </PlanPersonalizationProvider>
-              </RoomProposalsProvider>
+              <PlanPersonalizationProvider>
+                <PlanRepositoryProvider>
+                  <RoomProposalsProvider>
+                    <RootNavigator fontsReady={fontsReady} />
+                  </RoomProposalsProvider>
+                </PlanRepositoryProvider>
+              </PlanPersonalizationProvider>
             </NotificationsProvider>
           </PreferencesProvider>
         </SessionProvider>
