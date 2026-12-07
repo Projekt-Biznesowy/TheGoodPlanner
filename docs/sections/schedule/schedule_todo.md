@@ -4,7 +4,7 @@ Epics: SCRUM-58 Role screens: every app screen working on mock data · SCRUM-82 
 Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes contract); Figma "Student · Moja grupa i zmiana grupy" and "Student · Przeglądarka planu"; `StudentGrupy.dc.html`, `StarostaGrupa.dc.html` and `StudentFiltry.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`); `docs/sections/schedule/architecture.md` (personalization never changes the official plan); SCRUM-87 (ROADMAP C3, C4); SCRUM-83 (`origin/feat/SCRUM-83-plan-api-contract:contract/openapi.yaml`); SCRUM-56 (`feat/SCRUM-56-http-client-and-auth-integration:src/services/http-client.ts`, `src/services/auth.ts`); SCRUM-95 (`origin/feat/SCRUM-95-week-day-plan-real-data:src/hooks/use-my-plan.ts`); Confluence "atrybuty jakosciowe" 1.1, 1.3, 3.1.
 
 ## Current state
-Ticket in progress: SCRUM-87 (SCRUM-87.1 done; depends on unmerged SCRUM-56 and SCRUM-83 PRs) · Branch: feat/SCRUM-87-plan-repository-offline-copy · Next step: SCRUM-87.2
+Ticket in progress: SCRUM-87 (SCRUM-87.1, SCRUM-87.2 done; depends on unmerged SCRUM-56 and SCRUM-83 PRs) · Branch: feat/SCRUM-87-plan-repository-offline-copy · Next step: SCRUM-87.3
 
 ## Steps
 
@@ -121,7 +121,7 @@ Creates one plan repository used by every plan screen, loads from backend on sta
   - Files: `src/services/plan-types.ts`, `src/data/plan-mapper.ts`, `src/data/__tests__/plan-mapper.test.ts`
   - Done when: `plan-types.ts` mirrors `SCRUM-83` `contract/openapi.yaml` (`GET /plans/version`, `GET /plans/my`, `GET /plans/lecturer`, `PlanOccurrence`, `SemesterCalendar`, `PlanError`, `PlanService`); `plan-mapper.ts` maps all 9 OpenAPI `ClassType` values to `ClassKind`, `DeliveryMode`/`OccurrenceStatus`/`ChangeKind`/`Recurrence`/`teamsLink`/`SemesterCalendar` into `ScheduleDay[]` + `SemesterCalendar` + `groupsLabel` while retaining `seriesId`, applies user personalization (`addedClasses`, `hiddenClassIds` matched by both `seriesId` and `id`, saved `tabs`) on top of any reloaded plan without mutating the official plan (AC3), and derives repository view/stale states; unit tests and root DoD pass.
   - Depends on: `SCRUM-83` (`contract/openapi.yaml`)
-- [ ] SCRUM-87.2 Versioned offline device plan cache (native file storage and web localStorage)
+- [x] SCRUM-87.2 Versioned offline device plan cache (native file storage and web localStorage)
   - Files: `src/services/plan-cache-parse.ts`, `src/services/plan-cache.ts`, `src/services/plan-cache.web.ts`, `src/services/__tests__/plan-cache.test.ts`
   - Done when: after verifying Expo SDK 58 `expo-file-system` docs (`File`, `Directory`, `Paths.document`), native storage writes/reads/clears a versioned JSON envelope (`PLAN_CACHE_SCHEMA_VERSION = 1`: `userKey`, `role`, `planVersion`, `planHash`, `savedAt`, `lastSyncedAt`, `plan`) per `personalizationKey(user)` without touching `SCRUM-39`'s `src/services/plan-storage.ts`, `.web.ts` mirrors it on SSR-safe `localStorage`, and tests cover atomic whole-plan replacement, per-user isolation, malformed/old-schema rejection returning `null` (clean re-download), and non-throwing storage error handling; root DoD passes.
   - Depends on: SCRUM-87.1
@@ -233,5 +233,13 @@ Creates one plan repository used by every plan screen, loads from backend on sta
   - `PlanScheduleClassItem` extends `ScheduleClassItem` with optional `seriesId?: string` so `PlanScheduleDay[]` is mutually assignable with `ScheduleDay[]`; use `hiddenIdsForDay(day, effectiveHiddenIds)` when calling `dayContent` so hiding by `seriesId` also triggers "Wszystkie zajęcia tego dnia ukryte".
   - `mapClassType` maps `SEMINAR`, `PE` -> `'exercise'`, and `LECTURE_LAB`, `LECTURE_EXERCISE` -> `'lecture'` (matching `SCRUM-95` `w/c` / `w+l` convention).
 - Fragile / not covered: `src/services/plan-types.ts` and `src/data/plan-mapper.ts` are not wired into `plan-cache*`, `plan-http.ts`, or screens yet (`SCRUM-87.2`–`SCRUM-87.5`); `SCRUM-95` (`useMyPlan`) merge coordination remains open.
+
+### 2026-12-07 · SCRUM-87.2
+- Done: verified Expo SDK 58 (`~58.0.14`) `expo-file-system` API (`Directory`, `File`, `Paths.document`, `File.move(..., { overwrite: true })`); created `src/services/plan-cache-parse.ts` (`PLAN_CACHE_SCHEMA_VERSION = 1` envelope with `schemaVersion`, `userKey`, `role`, `planVersion`, `planHash`, `savedAt`, `lastSyncedAt`, `plan`, strict validator rejecting malformed/old-schema/cross-user payloads and malformed occurrences, plus filesystem-safe `planCacheFileName` and `planCacheWebKey`), `src/services/plan-cache.ts` (atomic write via `.tmp` file + `move(..., { overwrite: true })` under `Paths.document/plan-cache`), `src/services/plan-cache.web.ts` (SSR-safe `localStorage` mirror), and `src/services/__tests__/plan-cache.test.ts` (round-trip for student/starosta/lecturer, atomic replacement and failed write/move preservation, per-user isolation, malformed/old-schema rejection, and non-throwing error handling); left `SCRUM-39`'s `src/services/plan-storage.ts` untouched.
+- Next conversation needs to know:
+  - `loadCachedPlan(userOrKey)` and `clearCachedPlan(userOrKey)` accept either `{ id, email }` or `personalizationKey(user)`; `saveCachedPlan(input)` validates the envelope before writing and defaults `schemaVersion` to `1`.
+  - When `SCRUM-87.3` updates `http-client.ts` for `304 Not Modified` and `X-Plan-Version`, `SCRUM-87.4` should preserve `savedAt` and `plan` on `304` while updating `lastSyncedAt` via `saveCachedPlan`.
+  - `SCRUM-87.3` depends on unmerged `feat/SCRUM-56-http-client-and-auth-integration` (`src/services/http-client.ts`) and `origin/feat/SCRUM-83-plan-api-contract` (`contract/openapi.yaml`).
+- Fragile / not covered: native `expo-file-system` behavior is unit-tested against an in-memory `File`/`Directory`/`Paths.document` mock (real device/Expo Go offline persistence check waits for `SCRUM-87.5`/`SCRUM-87.6` once screens read from `PlanRepository`); `SCRUM-95` (`useMyPlan`) merge coordination remains open.
 
 
