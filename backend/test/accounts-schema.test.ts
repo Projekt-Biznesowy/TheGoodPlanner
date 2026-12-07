@@ -192,13 +192,14 @@ test('migration 0004 supports down and up round-trip cleanly', async (t) => {
     dir: DEFAULT_MIGRATIONS_DIR,
     migrationsTable: MIGRATIONS_TABLE,
     direction: 'down',
-    count: 3,
+    count: 4,
     checkOrder: true,
     singleTransaction: true,
     ignorePattern: '(?!.*\\.sql$).*',
     logger: silentMigrationLogger,
   });
   assert.deepEqual(down.map((m) => m.name), [
+    '0007_changes_notifications',
     '0006_groups',
     '0005_university_schedule',
     '0004_users_schema_completion',
@@ -220,6 +221,7 @@ test('migration 0004 supports down and up round-trip cleanly', async (t) => {
     '0004_users_schema_completion',
     '0005_university_schedule',
     '0006_groups',
+    '0007_changes_notifications',
   ]);
 
   const upCols = await pool.query<{ column_name: string }>(
