@@ -4,38 +4,41 @@
 
 Users sign in with their own account and get one of four roles. Each role can see and change only what the permission matrix allows, and the API rejects everything else (SCRUM-36).
 
-## Current state (frontend, on the mock)
+## Current state (frontend, mock fallback + HTTP auth integration in SCRUM-56)
 
 ```
 screens (index, sign-up, verify-email, group-choice)
-   │ useRequest (busy / failed), useCountdown (resend cooldown)
+   │ useRequest (busy / failed), useCountdown (resend cooldown), pending-verification.ts (in-memory password)
    ▼
 SessionProvider (src/state/session.tsx) ◄── useNetworkStatus (offline / online)
    │ ── createSessionLifecycle (src/state/session-lifecycle.ts)
    │ ── loadSession / saveSession / clearSession
    │    (session-storage.ts: expo-secure-store, session-storage.web.ts: localStorage)
    ▼
-authService (src/services/auth.ts) ──► auth-mock.ts   (later: HTTP client)
+authService (src/services/auth.ts)
    │  └─ isMockAuth / isDemoSignInAvailable (gates "KONTA DEMO")
-   │  └─ auth-rules.ts (EMAIL_DOMAIN_ROLES, roleForEmail, 6-digit code validators)
+   │  ├─ EXPO_PUBLIC_API_URL unset/blank ──► auth-mock.ts
+   │  └─ EXPO_PUBLIC_API_URL configured  ──► auth-http.ts ──► http-client.ts ──► Fastify /auth/*
+   └─ auth-rules.ts (EMAIL_DOMAIN_ROLES, roleForEmail, 6-digit code validators)
    ▼
 routeAccessFor / homeFor (src/state/home-route.ts) ──► <Stack.Protected> in src/app/_layout.tsx
 ```
 
-- **Contract `AuthService` (`src/services/auth-types.ts`, updated in SCRUM-54):**
+- **Contract `AuthService` (`src/services/auth-types.ts`, updated in SCRUM-54 and SCRUM-56):**
   - Methods: `signIn`, optional `signInDemo?`, `signUp`, `verifyEmail`, `resendCode`, `signOut`, `getCurrentUser`, `requestPasswordReset`, `confirmPasswordReset`, `saveGroupChoice`.
-  - Sign-up (`SignUpInput` has no `role` field): `signUp` returns `{ ok: true, status: 'pending-verification', email, role, expiresInSeconds, resendAfterSeconds }` without issuing a session; errors are `'unsupported-domain' | 'email-taken' | 'invalid-input'`.
-  - Verification and password reset (`VerificationPurpose = 'email-verify' | 'password-reset'`): `verifyEmail` returns `VerifyEmailResult` (issues `AuthSession` on success), `requestPasswordReset` and `resendCode` return `CodeDispatchResult` (`'invalid-input' | 'resend-cooldown'` with `retryAfterSeconds`), and `confirmPasswordReset` revokes active tokens and returns `ConfirmPasswordResetResult`. Code confirmation errors (`CodeVerifyError`) are `'invalid-code' | 'code-expired' | 'code-blocked' | 'invalid-input'`.
-  - Sign-in & "who am I": `signIn` returns `SignInResult` (with `AuthResult` kept as a backward-compatible alias); `SignInError` is `'invalid-credentials' | 'unverified' | 'too-many-attempts' | 'invalid-input'`. `getCurrentUser(token)` returns `{ ok: true, user }` or `{ ok: false, error: 'unauthorized' }`.
-  - **Team note on `src/services/auth-types.ts` (SCRUM-54):** `AuthUser`, `UserRole`, and `AuthSession` remain backward-compatible so existing domain modules (`group-changes`, `group-messages`, `notifications`, `room-proposals`, `account`, `settings`, `session-storage*`, `home-route`) keep compiling unchanged. Callers of `signUp` now receive pending verification instead of an immediate session, `signInDemo` is optional and mock-only, and SCRUM-52 / C6 HTTP integration will align final backend endpoint paths and payload fields with these types.
+  - Transport & server errors: `AuthTransportError = 'network-error' | 'server-error'` is part of every auth result union (`SignInResult`, `SignUpResult`, `VerifyEmailResult`, `CodeDispatchResult`, `ConfirmPasswordResetResult`, `CurrentUserResult`, `SignOutResult`) so screens never rely on thrown exceptions.
+  - Sign-up (`SignUpInput` sends only `{ email, password }` to `POST /auth/sign-up`): `signUp` returns `{ ok: true, status: 'pending-verification', email, role, expiresInSeconds, resendAfterSeconds }` without issuing a session; errors are `'unsupported-domain' | 'email-taken' | 'resend-cooldown' | 'invalid-input' | AuthTransportError` (`resend-cooldown` includes `retryAfterSeconds`).
+  - Verification and password reset (`VerificationPurpose = 'email-verify' | 'password-reset'`): `VerifyEmailInput` includes `password` (supplied from `src/state/pending-verification.ts` in memory or via the fallback `"Hasło do konta"` field in `verify-email.tsx`). `verifyEmail` returns `VerifyEmailResult` (issues `AuthSession` on success), `requestPasswordReset` and `resendCode` return `CodeDispatchResult` (`'invalid-input' | 'resend-cooldown'` with `retryAfterSeconds`), and `confirmPasswordReset` revokes active sessions and returns `ConfirmPasswordResetResult`. Code confirmation errors (`CodeVerifyError`) are `'invalid-code' | 'code-expired' | 'code-blocked' | 'too-many-attempts' | 'invalid-input' | AuthTransportError`. `formatWaitDuration` / `resendCooldownMessage` in `src/data/auth-messages.ts` format waits above 60 s (up to 86 400 s = 24 h) in minutes and hours.
+  - Sign-in, sign-out & "who am I": `signIn` returns `SignInResult` (with `AuthResult` kept as a backward-compatible alias); `SignInError` is `'invalid-credentials' | 'unverified' | 'too-many-attempts' | 'invalid-input' | AuthTransportError`. `getCurrentUser(token)` returns `{ ok: true, user, profileSource? }` or `{ ok: false, error: 'unauthorized' | AuthTransportError }`. `signOut(token)` returns `SignOutResult` (`{ ok: true } | { ok: false, error: 'unauthorized' | AuthTransportError }`).
+  - **Team note on `src/services/auth-types.ts` (SCRUM-56):** `AuthUser`, `UserRole`, and `AuthSession` stay backward-compatible across domain modules (`group-changes`, `group-messages`, `notifications`, `room-proposals`, `account`, `settings`, `session-storage*`, `home-route`). Because backend responses return minimal `{ id, email, role }`, `auth-http.ts` hydrates `name` from `pending-verification.ts`, interim per-user profile storage, or `deriveNameFromEmail(email)`, returns `profileSource: 'minimal'` on `GET /auth/me` so `mergeRefreshedUser` in `session-lifecycle.ts` preserves local `name`/`field`/`groups`, and persists `saveGroupChoice` locally until C6 groups integration.
 - **Domain-derived roles (`src/data/auth-rules.ts`):** `EMAIL_DOMAIN_ROLES` maps `student.pk.edu.pl` -> `student`, `doktorant.pk.edu.pl` -> `student`, `pk.edu.pl` -> `lecturer`. `roleForEmail(email)` rejects non-PK and look-alike domains; `sign-up.tsx` shows `"Kierunek i rocznik"` only when `roleForEmail` resolves to `student` and never lets the user choose a role. ~~(Note: backend `backend/src/accounts/email-domains.ts` from SCRUM-42.4 does not yet include `doktorant.pk.edu.pl`; align in SCRUM-52 / C6.)~~ (2026-12-02: stale; the domains live in the `email_domain_role` table, which includes `doktorant.pk.edu.pl`, and sign-up is tested on it.)
 - **Verification & reset UX (`src/app/verify-email.tsx`, `src/app/index.tsx`):** Both flows use 6-digit codes (`VERIFICATION_CODE_LENGTH = 6`, 15-minute TTL / `CODE_TTL_SECONDS = 900`, 60 s resend cooldown / `RESEND_COOLDOWN_SECONDS = 60` via `useCountdown`, and a 5-attempt lockout / `MAX_CODE_ATTEMPTS = 5` returning `code-blocked`). `/verify-email` sits inside `<Stack.Protected guard={access.auth}>` and signs the user in via `signInWithSession`, routing new students to `/group-choice`.
-- **Mock-only demo gate (`src/services/auth.ts`):** `isMockAuth()` and `isDemoSignInAvailable()` return `false` whenever `EXPO_PUBLIC_API_URL` is configured or `authService.signInDemo` is omitted. `SessionProvider` exposes `demoSignInAvailable` so `index.tsx` hides the `"KONTA DEMO"` box and demo buttons in backend builds.
+- **Mock-only demo gate (`src/services/auth.ts`):** `isMockAuth()` and `isDemoSignInAvailable()` return `false` whenever `EXPO_PUBLIC_API_URL` is configured or `authService.signInDemo` is omitted (`auth-http.ts` omits it). `SessionProvider` exposes `demoSignInAvailable` so `index.tsx` hides the `"KONTA DEMO"` box and demo buttons in backend builds.
 - **`UserRole` and routing:** `student`, `starosta`, `lecturer`, `admin`. Home per role: student and starosta → `/student/plan` (starosta also gets `/starosta`), lecturer → `/lecturer`, admin → `/admin`. A student or starosta without groups goes to `/group-choice` first.
 - **Offline-first session, 401 handling, and reconnect `"who am I"` (`src/state/session-lifecycle.ts`):**
   - On startup, a stored session restores from secure storage without flashing the login screen; when offline, the restored session stays active.
-  - When starting online with a stored token or returning online (`offline` -> `online` via `useNetworkStatus`), `createSessionLifecycle` calls `authService.getCurrentUser(token)`: a 200 updates `user` in storage only if fields changed, stale in-flight responses are discarded via generation/sequence counters, and transient network errors preserve the stored session.
-  - Any 401 / `unauthorized` result clears only auth session storage (`clearSession()`, returning to `/` via `<Stack.Protected>`) and sets a one-shot `sessionExpired` banner on `index.tsx`, while leaving stored plan, personalization, and preferences (`planStorageService`, `ScheduleProvider`, `PlanPersonalizationProvider`, `PreferencesProvider`) intact on the device.
+  - When starting online with a stored token or returning online (`offline` -> `online` via `useNetworkStatus`), `createSessionLifecycle` calls `authService.getCurrentUser(token)`: a 200 merges `{ id, email, role }` with locally known `name`/`field`/`groups` (`mergeRefreshedUser`) and updates storage only if fields changed, stale in-flight responses are discarded via generation/sequence counters, and transient `network-error`/`server-error` results preserve the stored session (backend-down fallback).
+  - Only an explicit `unauthorized` (401) result clears auth session storage (`clearSession()`, returning to `/` via `<Stack.Protected>`) and sets a one-shot `sessionExpired` banner on `index.tsx`, while leaving stored plan, personalization, and preferences (`planStorageService`, `ScheduleProvider`, `PlanPersonalizationProvider`, `PreferencesProvider`) intact on the device.
 
 ## Target (backend, SCRUM-41 and SCRUM-42)
 
@@ -269,7 +272,7 @@ Already existing and unchanged by SCRUM-52: `POST /auth/sign-in` (`signIn`), `GE
 
 ### Contract note for C6 and Kacper Korpacki
 
-Differences between the backend and `src/services/auth-types.ts`. Nothing in `src/` was changed by SCRUM-52; the HTTP client behind `auth.ts` (C6) maps them, or the contract changes together with the team.
+Differences between the backend and `src/services/auth-types.ts`. ~~Nothing in `src/` was changed by SCRUM-52; the HTTP client behind `auth.ts` (C6) maps them, or the contract changes together with the team.~~ (2026-12-07, `SCRUM-56`: items `1`–`8`, `10`, `11`, and `13` below are now aligned in `src/services/auth-types.ts`, `src/services/http-client.ts`, `src/services/auth-http.ts`, `src/state/pending-verification.ts`, `src/state/session-lifecycle.ts`, and `src/data/auth-messages.ts`; item `3` / `saveGroupChoice` uses interim local hydration/persistence until C6 groups integration, while items `9`/`12` stay tracked for a future team decision.)
 
 1. **No `ok` field.** Success bodies of sign-up, verify-email, resend-code and password-reset/request carry no `ok`; the client adds `ok: true` (and wraps `{ token, user }` into `{ ok: true, session }`). The confirm body is `{ ok: true }` and matches. Errors are `{ error }` and the client adds `ok: false`.
 2. **`VerifyEmailInput` gains `password`.** The endpoint needs the sign-up password (decision 2026-12-01: a code alone never verifies an account, which closes squatting on a pending address). The app must keep the password from sign-up until the code is entered, or ask for it again, for example when the user returns to the verify screen after a restart.
