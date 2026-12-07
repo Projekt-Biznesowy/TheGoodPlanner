@@ -5,7 +5,7 @@ Sources: SCRUM-56, SCRUM-54, SCRUM-53, SCRUM-52, SCRUM-50, SCRUM-49, SCRUM-48, S
 
 ## Current state
 
-Ticket in progress: SCRUM-56 (todo plan prepared on branch) · Branch: `feat/SCRUM-56-http-client-and-auth-integration` (from `main` at `0d4f137`, with SCRUM-42, SCRUM-52, SCRUM-53, SCRUM-54 merged) · Next step: SCRUM-56.1 (shared HTTP client)
+Ticket in progress: SCRUM-56 · Branch: `feat/SCRUM-56-http-client-and-auth-integration` (from `main` at `0d4f137`, with SCRUM-42, SCRUM-52, SCRUM-53, SCRUM-54 merged) · Next step: SCRUM-56.2 (auth contract alignment, mock parity, Polish copy, and safe session lifecycle)
 
 ~~Ticket in progress: SCRUM-50 (all steps complete; ready for PR) · Branch: `feat/SCRUM-50-university-schedule-groups-schema` · Next step: PR & merge to `main`, then API contract (ticket TBD)~~ (2026-12-07: PR #22 merged to main)
 
@@ -88,14 +88,16 @@ Steps will be added once the Jira ticket key for the OpenAPI 3.1 contract (`cont
 ~~Steps will be added when those tickets start. During C6 login integration, update frontend `EMAIL_DOMAINS` in `src/data/auth-rules.ts` to accept `doktorant.pk.edu.pl` (already supported on the backend in `email_domain_role`, intentionally left out of backend `SCRUM-49`).~~ (2026-12-07: `doktorant.pk.edu.pl` → `student` was already added to `EMAIL_DOMAIN_ROLES` in `src/data/auth-rules.ts` during SCRUM-54; login integration steps are now tracked below under SCRUM-56.)
 
 ### SCRUM-56 App: HTTP client and sign-in switched from the mock to the backend
+
 Epic `SCRUM-36` (Jira) / ROADMAP `C1` & `C6` (owned by `contract-integration`, handoff with `accounts`). All dependencies (`SCRUM-42`, `SCRUM-52` PR #33/#39, `SCRUM-54` PR #25) are merged on `main` (`0d4f137`). Backend exposes all auth endpoints (`POST /auth/sign-up`, `POST /auth/verify-email`, `POST /auth/resend-code`, `POST /auth/password-reset/request`, `POST /auth/password-reset/confirm`, `POST /auth/sign-in`, `GET /auth/me`, `POST /auth/sign-out`) plus the local Mailpit inbox (`http://127.0.0.1:54332`, SMTP `127.0.0.1:54331`); see `docs/sections/accounts/architecture.md#contract-note-for-c6-and-kacper-korpacki`. First feature of the C6 integration order (`login → plan → groups → change notices → push → export`).
 
 Acceptance criteria:
+
 - (AC1) Given `EXPO_PUBLIC_API_URL` pointing to a local backend, when a user signs up, enters the code from the local inbox, signs in and signs out, then the whole flow works end to end.
 - (AC2) Given no API URL, when the app starts, then it uses the mock as before.
 - (AC3) Given any backend error, when a screen receives it, then it is a typed result, not a thrown exception.
 
-- [ ] SCRUM-56.1 Shared HTTP client and typed error mapping (AC3, ROADMAP C1)
+- [x] SCRUM-56.1 Shared HTTP client and typed error mapping (AC3, ROADMAP C1)
   - Files: `src/services/http-client.ts`, `src/services/__tests__/http-client.test.ts`
   - Done when: `createHttpClient` / `normalizeApiBaseUrl` reads `process.env.EXPO_PUBLIC_API_URL` directly (Expo Babel inline requirement), validates `http(s)` base URLs without crashing import when unset, attaches `Authorization: Bearer <token>` when given, sends `Content-Type: application/json` ONLY when a JSON body is present (never on `GET` or bodyless `POST` such as `/auth/sign-out`, which Fastify rejects with `400 invalid-input`), supports `AbortController` timeouts, handles `204 No Content`, parses `Retry-After` (seconds/HTTP-date) and `ETag`/plan-hash headers, exposes an optional `onUnauthorized` seam, and returns a typed discriminated union `HttpResult<T>` for every failure (network error, timeout, 5xx/`internal`, malformed/non-JSON body, 4xx `{ error }`) without ever throwing; unit tests with fake `fetch` and `npx expo lint`, `npx tsc --noEmit`, `npm test` pass.
   - Depends on: none
@@ -240,6 +242,12 @@ Acceptance criteria:
 - Fragile / not covered: `db:seed` seeds `app_meta` and demo accounts, while the demo plan seed runs via `db:seed-plan`; `db:seed` / `db:seed-plan` integration can be unified later if needed.
 
 ### 2026-12-07 · SCRUM-56 todo preparation
+
 - Done: audited `main` (`0d4f137`, including merged `SCRUM-52` PR #33/#39 with `320fe2e` separate `resetAttemptLimiter` and Mailpit on `127.0.0.1:54332`) on branch `feat/SCRUM-56-http-client-and-auth-integration`; updated `Current state`, struck through outdated `SCRUM-50` state and `EMAIL_DOMAINS` note, added `SCRUM-56.1`–`SCRUM-56.6` and 4 open questions. Zero production code written.
 - Next conversation needs to know: all backend dependencies (`SCRUM-42`, `SCRUM-52`, `SCRUM-53`, `SCRUM-54`) are merged — no blockers remain once the open questions for `SCRUM-56.2`/`SCRUM-56.4` are confirmed; start with `SCRUM-56.1` (`src/services/http-client.ts`). Remember: Expo requires direct `process.env.EXPO_PUBLIC_API_URL` dot-access; Fastify rejects empty bodies with `Content-Type: application/json` (`POST /auth/sign-out`); `session-lifecycle.ts` currently expires the session on ANY `!result.ok` from `getCurrentUser` and must check `result.error === 'unauthorized'`; `POST /auth/verify-email` requires `password` (keep in memory only, never URL params); Mailpit inbox is at `http://127.0.0.1:54332` and Expo web needs `CORS_ORIGINS=http://localhost:8081` in `backend/.env`.
 - Fragile / not covered: other domains (`plan-sync`, `group-changes`, `notifications`, etc.) remain on mocks during `SCRUM-56` and still depend on `AuthUser.name`/`field`/`groups`; backend has no `saveGroupChoice` endpoint until C6 groups integration.
+
+### 2026-12-07 · SCRUM-56.1
+- Done: created `src/services/http-client.ts` (`normalizeApiBaseUrl`, `parseRetryAfter`, `createHttpClient`, `HttpResult<T>`, `HttpFailure`) and `src/services/__tests__/http-client.test.ts`; reads `process.env.EXPO_PUBLIC_API_URL` directly without throwing when unset, validates `http(s)` base URLs without query/hash/credentials, attaches `Authorization: Bearer <token>` when given, sends `Content-Type: application/json` only when a JSON body is present (omitted on `GET` and bodyless `POST` such as `/auth/sign-out`), handles `204 No Content`, parses `Retry-After` (integer seconds and HTTP-date, with JSON body fallback on 429) and `ETag` / `X-Plan-Hash` headers, aborts timed-out requests with `AbortController`, exposes a safe `onUnauthorized` hook (fired on 401 with `token` or `error === 'unauthorized'`, skipped on `invalid-credentials`), and maps network, timeout, 5xx, malformed/non-JSON, and 4xx `{ error }` failures into typed `HttpResult<T>` unions without throwing; verified `npx expo lint`, `npx tsc --noEmit`, and `npm test` (50 suites, 611 tests passing).
+- Next conversation needs to know: proceed with `SCRUM-56.2` (`src/services/auth-types.ts`, `auth-mock.ts`, `auth-messages.ts`, `session-lifecycle.ts`, `session.tsx`) and resolve the `SCRUM-56.2` open questions in this file. Note `HttpResult<T>` uses discriminated `kind` (`'api-error' | 'server-error' | 'network-error' | 'timeout' | 'invalid-response'`) so `auth-http.ts` (`SCRUM-56.4`) can map `'timeout'` / `'network-error'` to `'network-error'` and `'server-error'` / `'invalid-response'` to `'server-error'`.
+- Fragile / not covered: real backend HTTP calls (`auth-http.ts`) and screen wiring are not implemented yet (`SCRUM-56.2`–`SCRUM-56.5`). On Windows, `npx expo lint` required running outside the sandbox because `@expo/cli` writes telemetry to `%USERPROFILE%\.expo`.
