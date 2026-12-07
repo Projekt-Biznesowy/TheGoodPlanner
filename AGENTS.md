@@ -64,6 +64,8 @@ backend/
   test/         unit and PostgreSQL integration tests (node:test)
   docker-compose.yml  local PostgreSQL 17 service (127.0.0.1:54330)
   README.md     setup, env vars, and backend workflow
+contract/
+  openapi.yaml  OpenAPI 3.1 API contract with example payloads (SCRUM-83)
 .github/
   workflows/ci.yml    GitHub Actions CI for app and backend
 assets/         images, icons, fonts

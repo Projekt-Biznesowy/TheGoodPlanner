@@ -30,7 +30,7 @@ screen ──► state provider ──► src/services/<domain>.ts (entry point)
 | Error format | one shape for all endpoints | this section |
 | Fixtures | real PK XLSX plans | plan-import (SCRUM-39) |
 
-The contract format is **OpenAPI 3.1** (`contract/openapi.yaml`, ticket key TBD under epic `SCRUM-45`; `SCRUM-49` covers the initial users database and sign-in integration), paired with manual TypeScript contract types (`src/services/*-types.ts`) in the Expo app (decided in SCRUM-46).
+The contract format is **OpenAPI 3.1** (`contract/openapi.yaml`, `SCRUM-83` under epic `SCRUM-82` / Phase 0 `SCRUM-45`; `SCRUM-49` covers the initial users database and sign-in integration), paired with manual TypeScript contract types (`src/services/*-types.ts`) in the Expo app (decided in SCRUM-46).
 
 ## Backend & infrastructure decisions (SCRUM-46, SCRUM-48, SCRUM-49)
 
