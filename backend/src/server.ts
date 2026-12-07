@@ -4,6 +4,7 @@ import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { createPool } from './db.ts';
 import { loadLocalEnv } from './env.ts';
+import { createPlanImportRepo } from './imports/import-repo.ts';
 import { createPgSessionStore } from './session/pg-session-store.ts';
 
 loadLocalEnv();
@@ -22,6 +23,7 @@ const app = buildApp({
   db: pool,
   sessionStore: createPgSessionStore(pool),
   accounts: createAccountsRepo(pool),
+  planImports: createPlanImportRepo(pool),
   corsOrigins: config.corsOrigins,
   logger: true,
 });
