@@ -5,6 +5,8 @@ import { buildApp } from '../src/app.ts';
 import { createPgSessionStore } from '../src/session/pg-session-store.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 import { createMigratedTestDatabase, type CleanupContext } from './support/test-db.ts';
+import { createMemoryMailer } from './support/memory-mailer.ts';
+import { createTestVerification } from './support/test-verification.ts';
 
 const PASSWORD = 'correct-horse-battery';
 const JAN = 'jan@student.pk.edu.pl';
@@ -19,7 +21,7 @@ const PAYLOADS = [
 async function setup(t: CleanupContext) {
   const { pool } = await createMigratedTestDatabase(t);
   const accounts = createAccountsRepo(pool);
-  const app = buildApp({ db: pool, accounts, sessionStore: createMemorySessionStore() });
+  const app = buildApp({ mailer: createMemoryMailer(), db: pool, accounts, verification: createTestVerification(pool), sessionStore: createMemorySessionStore() });
   t.after(() => app.close());
   const signUp = (email: string, password = PASSWORD) =>
     app.inject({ method: 'POST', url: '/auth/sign-up', payload: { email, password } });
@@ -29,7 +31,8 @@ async function setup(t: CleanupContext) {
     (await pool.query('SELECT id, email, password_hash, base_role, email_verified_at FROM app_user ORDER BY email')).rows;
   const createAdmin = async () => {
     const created = await signUp('admin@pk.edu.pl');
-    const id: string = created.json().id;
+    assert.equal(created.statusCode, 201);
+    const id: string = (await pool.query('SELECT id FROM app_user WHERE email = $1', ['admin@pk.edu.pl'])).rows[0].id;
     await pool.query('UPDATE app_user SET email_verified_at = now() WHERE id = $1', [id]);
     await pool.query("INSERT INTO role_assignment (user_id, role) VALUES ($1, 'admin')", [id]);
     const response = await signIn('admin@pk.edu.pl', PASSWORD);
@@ -95,6 +98,8 @@ test('the account repository treats injection payloads as plain values and match
     assert.equal(await accounts.findByEmail(payload), undefined, payload);
     assert.equal(await accounts.findPrincipalById(payload), undefined, payload);
     assert.equal(await accounts.findDomainRole(payload), undefined, payload);
+    assert.equal(await accounts.findByPkEmail({ email: payload, domain: payload }), undefined, payload);
+    assert.equal(await accounts.findByPkEmail({ email: JAN, domain: payload }), undefined, payload);
   }
   assert.deepEqual(await snapshot(), before);
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM email_domain_role')).rows[0].n, 3);
@@ -134,7 +139,7 @@ test('the account repository stores payload e-mails literally and keeps the tabl
     "a' or '1'='1@student.pk.edu.pl",
   ];
   for (const email of emails) {
-    const result = await accounts.createAccount({ email, passwordHash: 'h', baseRole: 'student' });
+    const result = await accounts.registerPending({ email, passwordHash: 'h', baseRole: 'student' }, async () => {});
     assert.equal(result.ok, true, email);
   }
   const { rows } = await pool.query<{ email: string }>('SELECT email FROM app_user ORDER BY email');

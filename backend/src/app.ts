@@ -5,8 +5,12 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyServerOpt
 import type { AccountsRepo } from './accounts/accounts-repo.ts';
 import type { AttemptLimiter } from './accounts/attempt-limiter.ts';
 import type { PasswordVerifier } from './accounts/password.ts';
+import { createDispatchTracker, type DispatchTracker } from './accounts/dispatch-tracker.ts';
+import type { ResendLimiter } from './accounts/resend-limiter.ts';
 import { accountRoutes } from './accounts/routes.ts';
 import { registerGuard, type CallerFactsLoader } from './auth/guard.ts';
+import type { VerificationRepo } from './accounts/verification-repo.ts';
+import type { Mailer } from './mail/mailer.ts';
 import { checkDatabaseConnection, type Queryable } from './db.ts';
 import type { PlanImportRepo } from './imports/import-repo.ts';
 import { importRoutes, MAX_XLSX_UPLOAD_BYTES } from './imports/routes.ts';
@@ -17,14 +21,20 @@ export interface AppDeps {
   sessionStore: SessionStore;
   accounts: AccountsRepo;
   planImports?: PlanImportRepo;
+  mailer: Mailer;
+  verification: VerificationRepo;
   verifyPassword?: PasswordVerifier;
+  hashPassword?: (password: string) => Promise<string>;
+  resendLimiter?: ResendLimiter;
+  dispatches?: DispatchTracker;
   attemptLimiter?: AttemptLimiter;
+  resetAttemptLimiter?: AttemptLimiter;
   callerFacts?: CallerFactsLoader;
   corsOrigins?: readonly string[];
   logger?: boolean | { stream?: Writable; level?: LogLevel };
 }
 
-const CENSOR = '[Redacted]';
+export const CENSOR = '[Redacted]';
 const REDACT_KEYS = [
   'body',
   'password',
@@ -35,8 +45,10 @@ const REDACT_KEYS = [
   'authorization',
   'cookie',
 ];
-const REDACT = [
+const REDACT_BODY_KEYS = ['code', 'newPassword'];
+export const REDACT = [
   ...REDACT_KEYS.flatMap((key) => [key, `*.${key}`, `*.*.${key}`]),
+  ...REDACT_BODY_KEYS.flatMap((key) => [`body.${key}`, `*.body.${key}`, `*.*.body.${key}`]),
   'headers.authorization',
   '*.headers.authorization',
   '*.*.headers.authorization',
@@ -45,7 +57,8 @@ const REDACT = [
   '*.*.headers.cookie',
 ];
 
-const SECRET_KEYS = 'password|password_hash|passwordHash|token|sessionToken|session_token|authorization|cookie';
+const SECRET_KEYS =
+  'password|password_hash|passwordHash|newPassword|new_password|token|sessionToken|session_token|authorization|cookie';
 const BEARER = /\bBearer\s+[\w\-.~+/]+=*/gi;
 const ARGON2 = /\$argon2[a-z]*\$[^\s"',}]+/g;
 const KEY_VALUE = new RegExp(
@@ -202,7 +215,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }
     return reply.code(200).send({ status: 'ok', database: 'ok' });
   });
-  accountRoutes(app, deps);
+  const dispatches = deps.dispatches ?? createDispatchTracker();
+  app.addHook('onClose', async () => {
+    await dispatches.settled();
+  });
+  accountRoutes(app, { ...deps, dispatches });
   if (deps.planImports) {
     app.register(multipart, {
       limits: {

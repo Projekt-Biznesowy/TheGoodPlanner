@@ -10,6 +10,7 @@ import { hashPassword } from '../src/accounts/password.ts';
 import { buildApp } from '../src/app.ts';
 import { createPlanImportRepo } from '../src/imports/import-repo.ts';
 import { createPgSessionStore } from '../src/session/pg-session-store.ts';
+import { stubAccountDeps } from './support/app-stubs.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -99,17 +100,21 @@ async function createUserWithToken(
   }
 
   const sessionStore = createPgSessionStore(pool);
-  const token = await sessionStore.issue(userId);
+  const token = await sessionStore.issue(userId, { passwordHash });
+  if (!token) throw new Error('Failed to issue test session token');
   return { userId, token };
 }
 
 test('POST /imports/xlsx returns 401 without token and 403 for student, starosta and lecturer', async (t) => {
   const { pool } = await createMigratedTestDatabase(t);
   const cohortId = await seedCohort(pool);
+  const { mailer, verification } = stubAccountDeps();
   const app = buildApp({
     db: pool,
     sessionStore: createPgSessionStore(pool),
     accounts: createAccountsRepo(pool),
+    mailer,
+    verification,
     planImports: createPlanImportRepo(pool),
   });
   t.after(() => app.close());
@@ -163,10 +168,13 @@ test('POST /imports/xlsx imports Informatyka XLSX for admin and saves plan, grou
   const { pool } = await createMigratedTestDatabase(t);
   const cohortId = await seedCohort(pool);
   const admin = await createUserWithToken(pool, 'admin1@pk.edu.pl', 'lecturer', 'admin');
+  const { mailer, verification } = stubAccountDeps();
   const app = buildApp({
     db: pool,
     sessionStore: createPgSessionStore(pool),
     accounts: createAccountsRepo(pool),
+    mailer,
+    verification,
     planImports: createPlanImportRepo(pool),
   });
   t.after(() => app.close());
@@ -224,10 +232,13 @@ test('POST /imports/xlsx imports Matematyka XLS files in MAT format', async (t) 
   const { pool } = await createMigratedTestDatabase(t);
   const cohortId = await seedCohort(pool);
   const admin = await createUserWithToken(pool, 'admin2@pk.edu.pl', 'lecturer', 'admin');
+  const { mailer, verification } = stubAccountDeps();
   const app = buildApp({
     db: pool,
     sessionStore: createPgSessionStore(pool),
     accounts: createAccountsRepo(pool),
+    mailer,
+    verification,
     planImports: createPlanImportRepo(pool),
   });
   t.after(() => app.close());
@@ -265,10 +276,13 @@ test('POST /imports/xlsx saves valid rows and reports row errors when a file has
   const { pool } = await createMigratedTestDatabase(t);
   const cohortId = await seedCohort(pool);
   const admin = await createUserWithToken(pool, 'admin3@pk.edu.pl', 'lecturer', 'admin');
+  const { mailer, verification } = stubAccountDeps();
   const app = buildApp({
     db: pool,
     sessionStore: createPgSessionStore(pool),
     accounts: createAccountsRepo(pool),
+    mailer,
+    verification,
     planImports: createPlanImportRepo(pool),
   });
   t.after(() => app.close());
@@ -328,10 +342,13 @@ test('POST /imports/xlsx replaces the old plan on a second import of the same co
   const { pool } = await createMigratedTestDatabase(t);
   const cohortId = await seedCohort(pool);
   const admin = await createUserWithToken(pool, 'admin4@pk.edu.pl', 'lecturer', 'admin');
+  const { mailer, verification } = stubAccountDeps();
   const app = buildApp({
     db: pool,
     sessionStore: createPgSessionStore(pool),
     accounts: createAccountsRepo(pool),
+    mailer,
+    verification,
     planImports: createPlanImportRepo(pool),
   });
   t.after(() => app.close());
@@ -409,10 +426,13 @@ test('POST /imports/xlsx returns 400, 404, and 422 for invalid inputs', async (t
   const { pool } = await createMigratedTestDatabase(t);
   const cohortId = await seedCohort(pool);
   const admin = await createUserWithToken(pool, 'admin5@pk.edu.pl', 'lecturer', 'admin');
+  const { mailer, verification } = stubAccountDeps();
   const app = buildApp({
     db: pool,
     sessionStore: createPgSessionStore(pool),
     accounts: createAccountsRepo(pool),
+    mailer,
+    verification,
     planImports: createPlanImportRepo(pool),
   });
   t.after(() => app.close());
