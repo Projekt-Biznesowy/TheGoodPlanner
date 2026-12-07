@@ -1,10 +1,10 @@
 # schedule todo
 
-Epic: SCRUM-58 Role screens: every app screen working on mock data · Created 2026-11-30.
-Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes contract); Figma "Student · Moja grupa i zmiana grupy" and "Student · Przeglądarka planu"; `StudentGrupy.dc.html`, `StarostaGrupa.dc.html` and `StudentFiltry.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`); `docs/sections/schedule/architecture.md` (personalization never changes the official plan).
+Epics: SCRUM-58 Role screens: every app screen working on mock data · SCRUM-82 Plan from backend and offline sync · Created 2026-11-30.
+Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes contract); Figma "Student · Moja grupa i zmiana grupy" and "Student · Przeglądarka planu"; `StudentGrupy.dc.html`, `StarostaGrupa.dc.html` and `StudentFiltry.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`); `docs/sections/schedule/architecture.md` (personalization never changes the official plan); SCRUM-87 (ROADMAP C3, C4); SCRUM-83 (`origin/feat/SCRUM-83-plan-api-contract:contract/openapi.yaml`); SCRUM-56 (`feat/SCRUM-56-http-client-and-auth-integration:src/services/http-client.ts`, `src/services/auth.ts`); SCRUM-95 (`origin/feat/SCRUM-95-week-day-plan-real-data:src/hooks/use-my-plan.ts`); Confluence "atrybuty jakosciowe" 1.1, 1.3, 3.1.
 
 ## Current state
-Ticket in progress: SCRUM-60 (all steps done, pull request pending; SCRUM-61, SCRUM-62, SCRUM-63 and SCRUM-72 merged) · Branch: feat/SCRUM-60-day-plan · Next step: none in SCRUM-60
+Ticket in progress: SCRUM-87 (todo plan ready; SCRUM-60, SCRUM-61, SCRUM-62, SCRUM-63 and SCRUM-72 merged to main; depends on unmerged SCRUM-56 and SCRUM-83 PRs) · Branch: feat/SCRUM-87-plan-repository-offline-copy (proposed) · Next step: SCRUM-87.1
 
 ## Steps
 
@@ -113,10 +113,44 @@ Ticket in progress: SCRUM-60 (all steps done, pull request pending; SCRUM-61, SC
   - Done when: the flows are checked in the browser in light and dark mode and the handoff entry is written.
   - Depends on: SCRUM-60.2
 
+### SCRUM-87 App: plan from the backend with an offline copy on the phone
+Epic `SCRUM-82` (ROADMAP C3, C4). Depends on `SCRUM-83` (`contract/openapi.yaml`) and `SCRUM-56` (`src/services/http-client.ts`); consumed by `SCRUM-95` and `SCRUM-96`.
+Creates one plan repository used by every plan screen, loads from backend on start and pull-to-refresh, keeps an atomic per-user offline copy on the device, shows `OfflineBanner` with the last update time when offline, overlays personalization (tabs, hidden and added classes), and falls back to the contract mock when `EXPO_PUBLIC_API_URL` is unset.
+
+- [ ] SCRUM-87.1 Plan API contract types, OpenAPI-to-UI mapper and personalization overlay
+  - Files: `src/services/plan-types.ts`, `src/data/plan-mapper.ts`, `src/data/__tests__/plan-mapper.test.ts`
+  - Done when: `plan-types.ts` mirrors `SCRUM-83` `contract/openapi.yaml` (`GET /plans/version`, `GET /plans/my`, `GET /plans/lecturer`, `PlanOccurrence`, `SemesterCalendar`, `PlanError`, `PlanService`); `plan-mapper.ts` maps all 9 OpenAPI `ClassType` values to `ClassKind`, `DeliveryMode`/`OccurrenceStatus`/`ChangeKind`/`Recurrence`/`teamsLink`/`SemesterCalendar` into `ScheduleDay[]` + `SemesterCalendar` + `groupsLabel` while retaining `seriesId`, applies user personalization (`addedClasses`, `hiddenClassIds` matched by both `seriesId` and `id`, saved `tabs`) on top of any reloaded plan without mutating the official plan (AC3), and derives repository view/stale states; unit tests and root DoD pass.
+  - Depends on: `SCRUM-83` (`contract/openapi.yaml`)
+- [ ] SCRUM-87.2 Versioned offline device plan cache (native file storage and web localStorage)
+  - Files: `src/services/plan-cache-parse.ts`, `src/services/plan-cache.ts`, `src/services/plan-cache.web.ts`, `src/services/__tests__/plan-cache.test.ts`
+  - Done when: after verifying Expo SDK 58 `expo-file-system` docs (`File`, `Directory`, `Paths.document`), native storage writes/reads/clears a versioned JSON envelope (`PLAN_CACHE_SCHEMA_VERSION = 1`: `userKey`, `role`, `planVersion`, `planHash`, `savedAt`, `lastSyncedAt`, `plan`) per `personalizationKey(user)` without touching `SCRUM-39`'s `src/services/plan-storage.ts`, `.web.ts` mirrors it on SSR-safe `localStorage`, and tests cover atomic whole-plan replacement, per-user isolation, malformed/old-schema rejection returning `null` (clean re-download), and non-throwing storage error handling; root DoD passes.
+  - Depends on: SCRUM-87.1
+- [ ] SCRUM-87.3 Contract mock, HTTP plan service on shared client, and one-line entrypoint
+  - Files: `src/services/http-client.ts`, `src/services/__tests__/http-client.test.ts`, `src/services/plan-mock.ts`, `src/services/plan-http.ts`, `src/services/plan.ts`, `src/services/__tests__/plan-mock.test.ts`, `src/services/__tests__/plan-http.test.ts`, `src/services/__tests__/plan.test.ts`
+  - Done when: `http-client.ts` (from `SCRUM-56`) handles `304 Not Modified` as a typed success and exposes `planVersion` from `X-Plan-Version` alongside `etag` and `planHash`; `plan-mock.ts` implements `PlanService` per `SCRUM-83` on existing demo data (supporting `If-None-Match` → `not-modified` and `EXPO_PUBLIC_PLAN_SCENARIO=loading|first-offline|error`, ready to plug in `SCRUM-95`'s `MOCK_PLAN_CLASSES`); `plan-http.ts` uses `createHttpClient()` (never direct `fetch`) for `GET /plans/version`, `GET /plans/my` (`If-None-Match`, `304`, `401`, `403`, `409 groups-not-chosen`, `503`), and `GET /plans/lecturer` (`404 lecturer-not-linked`); `plan.ts` switches mock vs HTTP in one line via `EXPO_PUBLIC_API_URL` (AC4, never falling back to mock on invalid non-blank URL); unit tests and root DoD pass.
+  - Depends on: SCRUM-87.1, `SCRUM-56` (`src/services/http-client.ts`), `SCRUM-83`
+- [ ] SCRUM-87.4 Single PlanRepository lifecycle and React provider
+  - Files: `src/state/plan-repository-lifecycle.ts`, `src/state/plan-repository.tsx`, `src/state/__tests__/plan-repository-lifecycle.test.ts`, `src/app/_layout.tsx`
+  - Done when: pure `createPlanRepositoryLifecycle` loads the cached plan immediately on mount/user change (local-first), refreshes on app start, pull-to-refresh, and offline→online reconnect (AC1), replaces the whole device copy atomically when `planVersion`/`planHash` changes, keeps the cached copy with `savedAt`/`lastSyncedAt` when offline or on server error (AC2), triggers `handleUnauthorized` on `401` while keeping the cached plan, and clears only the current user's cache via `clearCachedPlan`; `PlanRepositoryProvider` mounts inside `SessionProvider` + `PlanPersonalizationProvider` (above `RoomProposalsProvider`) in `src/app/_layout.tsx`, overlays `PlanPersonalizationProvider` (tabs, hidden and added classes) on every reload (AC3), and keeps mock-mode `applyChange`/`setTeamsUrl` working; lifecycle tests and root DoD pass.
+  - Depends on: SCRUM-87.2, SCRUM-87.3
+- [ ] SCRUM-87.5 Wire every plan screen, pull-to-refresh, offline banner, export and account deletion
+  - Files: `src/app/student/plan.tsx`, `src/app/lecturer/(tabs)/index.tsx`, `src/app/lecturer/change.tsx`, `src/components/export-sheet.tsx`, `src/hooks/use-field-plan.ts`, `src/state/room-proposals.tsx`, `src/components/settings-screen.tsx`, `src/hooks/use-plan-sync.ts`, `src/services/plan-sync.ts`, `src/services/plan-sync-mock.ts`, `src/services/plan-sync-types.ts`, `src/services/__tests__/plan-sync-mock.test.ts`, `src/state/schedule-store.tsx`
+  - Done when: `student/plan.tsx` and `lecturer/(tabs)/index.tsx` read from `usePlanRepository()`, support pull-to-refresh via `RefreshControl` (AC1), show `OfflineBanner` with the last update time when offline (AC2), and preserve hidden/added classes and tabs on reload (AC3); `export-sheet.tsx`, `use-field-plan.ts`, `lecturer/change.tsx`, and `room-proposals.tsx` all read from `usePlanRepository()`; `settings-screen.tsx` calls `clearCachedPlan()` on permanent account deletion; superseded `plan-sync*` / `use-plan-sync` (and `schedule-store` once unreferenced) are removed cleanly; root DoD passes.
+  - Depends on: SCRUM-87.4
+- [ ] SCRUM-87.6 Airplane-mode verification, architecture docs and PR readiness
+  - Files: `docs/sections/schedule/architecture.md`, `docs/sections/schedule/schedule_todo.md`, `AGENTS.md`
+  - Done when: root DoD (`npx expo lint`, `npx tsc --noEmit`, `npm test`) is green; manual checks verify mock boot without `EXPO_PUBLIC_API_URL` (AC4), pull-to-refresh saving to phone (AC1), airplane-mode/offline restart showing cached plan + `OfflineBanner` with last update time (AC2), hidden/added classes surviving reload (AC3), HTTP `200`/`304` + offline fallback against local backend/stub, and light/dark mode; `docs/sections/schedule/architecture.md` records the `expo-file-system` + `localStorage` storage choice and v1 cache shape for C5 reminders handoff; `AGENTS.md` updates "Exists vs planned"; handoff log and PR/Jira summary drafts are written.
+  - Depends on: SCRUM-87.5
+
 ## Open questions
 - [ ] PDF export of the week ("Jako PDF (ten tydzień)"): waits for the team's decision D10; the sheet offers only .ics until then
 - [ ] A table for group change requests is missing from the ERD draft; proposed `prosba_zmiany_grupy` (team: SCRUM-47)
 - [ ] Where personalization lives long term: device only (now) or synced to the account (team, with the backend)
+- [ ] Device storage module for `SCRUM-87` (`expo-file-system` `File`/`Paths.document` + `localStorage` on web vs `expo-sqlite`): recommend `expo-file-system` (already installed `~58.0.14`, used in `src/services/plan-export.ts`, no new native dependency) + `.web.ts` `localStorage` (team/user, `SCRUM-87`; blocks `SCRUM-87.2`)
+- [ ] Unmerged PR dependencies (`SCRUM-56` `feat/SCRUM-56-http-client-and-auth-integration` and `SCRUM-83` `origin/feat/SCRUM-83-plan-api-contract`) and `http-client.ts` gap (`304 Not Modified` currently falls through to `invalid-response` and `X-Plan-Version` header is not parsed yet): decide whether to fold the `304` + `X-Plan-Version` update into `SCRUM-56` before merge or include it in `SCRUM-87.3`, and confirm branch base (`main` after `SCRUM-56` + `SCRUM-83` merge vs branching off `SCRUM-56`) (team/Kacper Korpacki, `SCRUM-87` / `SCRUM-56`; blocks `SCRUM-87.3`)
+- [ ] Coordination with unmerged `SCRUM-95` (`origin/feat/SCRUM-95-week-day-plan-real-data`): `SCRUM-95` introduces `src/hooks/use-my-plan.ts` and edits `src/app/student/plan.tsx` and `src/components/export-sheet.tsx`; confirm that whichever merges second integrates `MOCK_PLAN_CLASSES` / `studentPlanTemplate` behind `plan-mock.ts` / `usePlanRepository()` instead of keeping two parallel plan hooks (team, `SCRUM-87` / `SCRUM-95`)
+- [ ] OpenAPI `ClassType` (9 values) → UI `ClassKind` (5 values) mapping and `304` timestamp display: confirm mapping `SEMINAR`/`PE`/`LECTURE_LAB`/`LECTURE_EXERCISE` onto existing `ClassKind` tokens (vs expanding `src/constants/theme.ts`) and displaying `lastSyncedAt` (updated on `200` and `304`) in `OfflineBanner` while keeping server `savedAt` in the cache envelope (team, `SCRUM-87` / `SCRUM-83`)
+- [ ] Server vs local personalization (`MyPlanResponse.personalization.addedSeriesIds` / `hiddenSeriesIds`): keep local `PlanPersonalizationProvider` authoritative for tabs/added/hidden classes (unioning server-provided `hiddenSeriesIds` non-destructively) until backend personalization write endpoints exist (team, `SCRUM-87`)
 
 ## Handoff log
 ### 2026-11-30 · SCRUM-62.1–SCRUM-62.4
@@ -184,4 +218,12 @@ Ticket in progress: SCRUM-60 (all steps done, pull request pending; SCRUM-61, SC
   - The change banner only hides for the visit ("Zamknij"); it does not mark the notification as read.
   - "Ukryj u mnie" is a button under the card; the shared `ClassCard` is unchanged.
 - Fragile / not covered: the loading and first-start-offline states were checked in unit tests, not in the browser; real push notifications are out of scope.
+
+### 2026-12-07 · SCRUM-87 todo preparation
+- Done: audited `main` (`0d4f137`) and unmerged PR branches `feat/SCRUM-56-http-client-and-auth-integration` (`cd81660`), `origin/feat/SCRUM-83-plan-api-contract` (`e34def1`), `origin/feat/SCRUM-95-week-day-plan-real-data` (`096b3d6`), and `origin/feat/SCRUM-97-group-choice-on-real-groups` (`569f0b9`); added steps `SCRUM-87.1`–`SCRUM-87.6`, open questions, and current-state header to `docs/sections/schedule/schedule_todo.md` with no production code or git changes.
+- Next conversation needs to know:
+  - Confirm the `SCRUM-87` open questions (storage choice `expo-file-system` + `.web.ts` `localStorage`, branch base vs `SCRUM-56`/`SCRUM-83`, `http-client.ts` `304` + `X-Plan-Version` handling, `SCRUM-95` `useMyPlan` convergence, `ClassType` → `ClassKind` mapping), create branch `feat/SCRUM-87-plan-repository-offline-copy`, and start `SCRUM-87.1`.
+  - Keep `SCRUM-39`'s `src/services/plan-storage.ts` untouched (admin XLSX import storage); `SCRUM-87` uses a separate `plan-cache*` module for the user's offline plan copy.
+- Fragile / not covered: `feat/SCRUM-56-http-client-and-auth-integration`'s `src/services/http-client.ts` currently returns `invalid-response` on HTTP `304` and does not parse `X-Plan-Version`, both needed by `SCRUM-83`'s `GET /plans/my` and `GET /plans/version`; `origin/feat/SCRUM-95-week-day-plan-real-data` also edits `src/app/student/plan.tsx` and `src/components/export-sheet.tsx` via `useMyPlan`, so merge coordination is required.
+
 
