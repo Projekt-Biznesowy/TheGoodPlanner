@@ -6,7 +6,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '@/components/icon';
 import { Button, FormError, StepHeader, TextField } from '@/components/ui';
 import { font, MaxContentWidth, Radius } from '@/constants/theme';
-import { AUTH_ERRORS, REQUEST_FAILED, resendCooldownMessage } from '@/data/auth-messages';
+import {
+  AUTH_ERRORS,
+  formatWaitDuration,
+  REQUEST_FAILED,
+  resendCooldownMessage,
+  tooManyAttemptsMessage,
+} from '@/data/auth-messages';
 import {
   CODE_TTL_SECONDS,
   normalizeEmail,
@@ -18,6 +24,7 @@ import { useCountdown } from '@/hooks/use-countdown';
 import { useRequest } from '@/hooks/use-request';
 import { useTheme } from '@/hooks/use-theme';
 import { authService } from '@/services/auth';
+import { clearPendingVerification, getPendingVerification } from '@/state/pending-verification';
 import { useSession } from '@/state/session';
 
 function firstParam(value: string | string[] | undefined): string {
@@ -50,8 +57,11 @@ export default function VerifyEmailScreen() {
 
   const [emailInput, setEmailInput] = useState(paramEmail);
   const [code, setCode] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [serverCodeError, setServerCodeError] = useState<string | null>(null);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [resendError, setResendError] = useState<string | null>(null);
   const [codeBlocked, setCodeBlocked] = useState(false);
   const [resentNotice, setResentNotice] = useState(false);
   const [ttlMinutes, setTtlMinutes] = useState(() => Math.max(1, Math.round(initialTtlSeconds / 60)));
@@ -61,11 +71,23 @@ export default function VerifyEmailScreen() {
   const resendRequest = useRequest();
 
   const targetEmail = paramEmail || normalizeEmail(emailInput);
+  const pendingEntry = targetEmail ? getPendingVerification(targetEmail) : null;
+  const inMemoryPassword = pendingEntry?.password ?? null;
+  const effectivePassword = inMemoryPassword ?? passwordInput;
+
   const emailError = !paramEmail && submitted ? validateResetEmail(targetEmail) : undefined;
   const codeValidationError = submitted ? validateVerificationCode(code) : undefined;
   const codeError = codeBlocked ? undefined : (codeValidationError ?? serverCodeError ?? undefined);
+  const passwordError =
+    !inMemoryPassword && submitted && !passwordInput ? 'Podaj hasło użyte podczas rejestracji' : undefined;
 
   const back = () => {
+    if (targetEmail) {
+      clearPendingVerification(targetEmail);
+    }
+    if (paramEmail && paramEmail !== targetEmail) {
+      clearPendingVerification(paramEmail);
+    }
     if (router.canGoBack()) {
       router.back();
     } else {
@@ -79,7 +101,10 @@ export default function VerifyEmailScreen() {
     if (changed) {
       setCodeBlocked(false);
       setServerCodeError(null);
+      setVerifyError(null);
+      setResendError(null);
       setResentNotice(false);
+      setPasswordInput('');
       countdown.reset();
     }
   };
@@ -87,6 +112,13 @@ export default function VerifyEmailScreen() {
   const editCode = (value: string) => {
     setCode(value);
     setServerCodeError(null);
+    setVerifyError(null);
+  };
+
+  const editPassword = (value: string) => {
+    setPasswordInput(value);
+    setServerCodeError(null);
+    setVerifyError(null);
   };
 
   const submit = () => {
@@ -95,32 +127,48 @@ export default function VerifyEmailScreen() {
     }
     setSubmitted(true);
     setServerCodeError(null);
-    if (validateResetEmail(targetEmail) || validateVerificationCode(code)) {
+    setVerifyError(null);
+    if (validateResetEmail(targetEmail) || validateVerificationCode(code) || !effectivePassword) {
       return;
     }
     verifyRequest.run(async () => {
       const result = await authService.verifyEmail({
         email: targetEmail,
         code: normalizeVerificationCode(code),
+        password: effectivePassword,
       });
       if (result.ok) {
+        clearPendingVerification(targetEmail);
+        if (paramEmail && paramEmail !== targetEmail) {
+          clearPendingVerification(paramEmail);
+        }
         await signInWithSession(result.session);
         return;
       }
-      if (result.error === 'code-blocked') {
-        setCodeBlocked(true);
-        setServerCodeError(AUTH_ERRORS.codeBlocked);
-        return;
+      switch (result.error) {
+        case 'code-blocked':
+          setCodeBlocked(true);
+          setServerCodeError(AUTH_ERRORS.codeBlocked);
+          return;
+        case 'code-expired':
+          setServerCodeError(AUTH_ERRORS.codeExpired);
+          return;
+        case 'invalid-code':
+          setServerCodeError(AUTH_ERRORS.invalidCode);
+          return;
+        case 'too-many-attempts':
+          setVerifyError(tooManyAttemptsMessage(result.retryAfterSeconds, 'code'));
+          return;
+        case 'invalid-input':
+          setVerifyError(AUTH_ERRORS.invalidInput);
+          return;
+        case 'network-error':
+          setVerifyError(AUTH_ERRORS.networkError);
+          return;
+        case 'server-error':
+          setVerifyError(AUTH_ERRORS.serverError);
+          return;
       }
-      if (result.error === 'code-expired') {
-        setServerCodeError(AUTH_ERRORS.codeExpired);
-        return;
-      }
-      if (result.error === 'invalid-code') {
-        setServerCodeError(AUTH_ERRORS.invalidCode);
-        return;
-      }
-      setServerCodeError(AUTH_ERRORS.invalidInput);
     });
   };
 
@@ -129,6 +177,7 @@ export default function VerifyEmailScreen() {
       return;
     }
     setResentNotice(false);
+    setResendError(null);
     if (validateResetEmail(targetEmail)) {
       setSubmitted(true);
       return;
@@ -141,6 +190,7 @@ export default function VerifyEmailScreen() {
       if (result.ok) {
         setCodeBlocked(false);
         setServerCodeError(null);
+        setVerifyError(null);
         setCode('');
         setSubmitted(false);
         setResentNotice(true);
@@ -148,11 +198,24 @@ export default function VerifyEmailScreen() {
         countdown.start(result.resendAfterSeconds);
         return;
       }
-      if (result.error === 'resend-cooldown') {
-        countdown.start(result.retryAfterSeconds);
-        return;
+      switch (result.error) {
+        case 'resend-cooldown':
+          if (result.retryAfterSeconds > 0) {
+            countdown.start(result.retryAfterSeconds);
+          } else {
+            setResendError(AUTH_ERRORS.resendCooldown);
+          }
+          return;
+        case 'invalid-input':
+          setResendError(AUTH_ERRORS.invalidInput);
+          return;
+        case 'network-error':
+          setResendError(AUTH_ERRORS.networkError);
+          return;
+        case 'server-error':
+          setResendError(AUTH_ERRORS.serverError);
+          return;
       }
-      return false;
     });
   };
 
@@ -211,12 +274,29 @@ export default function VerifyEmailScreen() {
           autoComplete="one-time-code"
           maxLength={12}
           editable={!codeBlocked}
-          returnKeyType="done"
-          onSubmitEditing={submit}
+          returnKeyType={inMemoryPassword ? 'done' : 'next'}
+          onSubmitEditing={inMemoryPassword ? submit : undefined}
           hint={codeBlocked ? undefined : 'Wpisz 6 cyfr z otrzymanego e-maila.'}
           error={codeError}
           inputStyle={codeBlocked ? { borderColor: theme.danger } : undefined}
         />
+
+        {!inMemoryPassword ? (
+          <TextField
+            label="Hasło do konta"
+            value={passwordInput}
+            onChangeText={editPassword}
+            placeholder="Hasło podane przy rejestracji"
+            secureTextEntry
+            autoCapitalize="none"
+            autoComplete="current-password"
+            editable={!codeBlocked}
+            returnKeyType="done"
+            onSubmitEditing={submit}
+            hint="Potwierdzenie e-maila wymaga hasła użytego przy rejestracji."
+            error={passwordError}
+          />
+        ) : null}
 
         {codeBlocked ? <FormError message={AUTH_ERRORS.codeBlocked} /> : null}
 
@@ -231,7 +311,7 @@ export default function VerifyEmailScreen() {
           <Button
             label={
               countdown.isActive
-                ? `Wyślij kod ponownie (${countdown.secondsLeft} s)`
+                ? `Wyślij kod ponownie (${formatWaitDuration(countdown.secondsLeft)})`
                 : 'Wyślij nowy kod'
             }
             variant="secondary"
@@ -247,12 +327,14 @@ export default function VerifyEmailScreen() {
               {resendCooldownMessage(countdown.secondsLeft)}
             </Text>
           ) : null}
+          {resendError ? <FormError message={resendError} /> : null}
           {resendRequest.failed ? <FormError message={REQUEST_FAILED.resendCode} /> : null}
         </View>
       </ScrollView>
 
       <View style={[styles.footer, { borderTopColor: theme.border, backgroundColor: theme.background }]}>
         <View style={[styles.shellWidth, styles.footerContent]}>
+          {verifyError ? <FormError message={verifyError} /> : null}
           {verifyRequest.failed ? <FormError message={REQUEST_FAILED.verifyEmail} /> : null}
           <Button
             label="Potwierdź kod"

@@ -5,7 +5,13 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '@/components/icon';
 import { Button, FormError, TextField } from '@/components/ui';
 import { font, MaxContentWidth, Radius, Type } from '@/constants/theme';
-import { AUTH_ERRORS, REQUEST_FAILED, resendCooldownMessage } from '@/data/auth-messages';
+import {
+  AUTH_ERRORS,
+  formatWaitDuration,
+  REQUEST_FAILED,
+  resendCooldownMessage,
+  tooManyAttemptsMessage,
+} from '@/data/auth-messages';
 import {
   CODE_TTL_SECONDS,
   normalizeEmail,
@@ -18,6 +24,7 @@ import { useCountdown } from '@/hooks/use-countdown';
 import { useRequest } from '@/hooks/use-request';
 import { useTheme } from '@/hooks/use-theme';
 import { authService, type UserRole } from '@/services/auth';
+import { clearPendingVerification, setPendingVerification } from '@/state/pending-verification';
 import { useSession } from '@/state/session';
 
 const DEMO_ACCOUNTS: { role: UserRole; label: string }[] = [
@@ -53,14 +60,17 @@ export default function LoginScreen() {
   const [resetEmail, setResetEmail] = useState('');
   const [resetSubmitted, setResetSubmitted] = useState(false);
   const [resetRequestError, setResetRequestError] = useState<string | null>(null);
+  const [resetFormError, setResetFormError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState('');
   const [resetTtlMinutes, setResetTtlMinutes] = useState(() => ttlMinutesFromSeconds(CODE_TTL_SECONDS));
   const [resetCode, setResetCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmSubmitted, setConfirmSubmitted] = useState(false);
   const [confirmServerCodeError, setConfirmServerCodeError] = useState<string | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const [resetCodeBlocked, setResetCodeBlocked] = useState(false);
   const [resetResentNotice, setResetResentNotice] = useState(false);
+  const [resendResetError, setResendResetError] = useState<string | null>(null);
 
   const resetCountdown = useCountdown();
   const loginRequest = useRequest();
@@ -89,19 +99,29 @@ export default function LoginScreen() {
         await signInWithSession(result.session);
         return;
       }
-      if (result.error === 'invalid-credentials') {
-        setAuthFailed(true);
-        return;
+      switch (result.error) {
+        case 'invalid-credentials':
+          setAuthFailed(true);
+          return;
+        case 'unverified': {
+          const normalized = normalizeEmail(email);
+          setPendingVerification(normalized, { password });
+          setUnverifiedEmail(normalized);
+          return;
+        }
+        case 'too-many-attempts':
+          setSignInError(tooManyAttemptsMessage(result.retryAfterSeconds, 'sign-in'));
+          return;
+        case 'invalid-input':
+          setSignInError(AUTH_ERRORS.invalidInput);
+          return;
+        case 'network-error':
+          setSignInError(AUTH_ERRORS.networkError);
+          return;
+        case 'server-error':
+          setSignInError(AUTH_ERRORS.serverError);
+          return;
       }
-      if (result.error === 'unverified') {
-        setUnverifiedEmail(normalizeEmail(email));
-        return;
-      }
-      if (result.error === 'too-many-attempts') {
-        setSignInError(AUTH_ERRORS.tooManyAttempts);
-        return;
-      }
-      setSignInError(AUTH_ERRORS.invalidInput);
     });
   };
 
@@ -120,10 +140,16 @@ export default function LoginScreen() {
     setResetEmail(email.trim());
     setResetSubmitted(false);
     setResetRequestError(null);
+    setResetFormError(null);
+    setResendResetError(null);
+    setConfirmError(null);
     setView('reset');
   };
 
   const backToLogin = () => {
+    setResetFormError(null);
+    setResendResetError(null);
+    setConfirmError(null);
     setView('login');
   };
 
@@ -146,7 +172,9 @@ export default function LoginScreen() {
     }
     setConfirmSubmitted(false);
     setConfirmServerCodeError(null);
+    setConfirmError(null);
     setResetResentNotice(false);
+    setResendResetError(null);
     resetCountdown.start(resendAfterSeconds);
     setView('reset-confirm');
   };
@@ -154,6 +182,7 @@ export default function LoginScreen() {
   const sendReset = () => {
     setResetSubmitted(true);
     setResetRequestError(null);
+    setResetFormError(null);
     if (validateResetEmail(resetEmail)) {
       return;
     }
@@ -163,13 +192,22 @@ export default function LoginScreen() {
         openResetConfirmView(result.email, result.resendAfterSeconds, { ttlSeconds: result.expiresInSeconds });
         return;
       }
-      if (result.error === 'resend-cooldown') {
-        openResetConfirmView(normalizeEmail(resetEmail), result.retryAfterSeconds, {
-          preserveExistingCodeState: true,
-        });
-        return;
+      switch (result.error) {
+        case 'resend-cooldown':
+          openResetConfirmView(normalizeEmail(resetEmail), result.retryAfterSeconds, {
+            preserveExistingCodeState: true,
+          });
+          return;
+        case 'invalid-input':
+          setResetRequestError(AUTH_ERRORS.invalidInput);
+          return;
+        case 'network-error':
+          setResetFormError(AUTH_ERRORS.networkError);
+          return;
+        case 'server-error':
+          setResetFormError(AUTH_ERRORS.serverError);
+          return;
       }
-      setResetRequestError(AUTH_ERRORS.invalidInput);
     });
   };
 
@@ -178,6 +216,7 @@ export default function LoginScreen() {
       return;
     }
     setResetResentNotice(false);
+    setResendResetError(null);
     resendResetRequest.run(async () => {
       const result = await authService.resendCode({
         email: sentTo,
@@ -186,6 +225,7 @@ export default function LoginScreen() {
       if (result.ok) {
         setResetCodeBlocked(false);
         setConfirmServerCodeError(null);
+        setConfirmError(null);
         setResetCode('');
         setConfirmSubmitted(false);
         setResetResentNotice(true);
@@ -193,11 +233,24 @@ export default function LoginScreen() {
         resetCountdown.start(result.resendAfterSeconds);
         return;
       }
-      if (result.error === 'resend-cooldown') {
-        resetCountdown.start(result.retryAfterSeconds);
-        return;
+      switch (result.error) {
+        case 'resend-cooldown':
+          if (result.retryAfterSeconds > 0) {
+            resetCountdown.start(result.retryAfterSeconds);
+          } else {
+            setResendResetError(AUTH_ERRORS.resendCooldown);
+          }
+          return;
+        case 'invalid-input':
+          setResendResetError(AUTH_ERRORS.invalidInput);
+          return;
+        case 'network-error':
+          setResendResetError(AUTH_ERRORS.networkError);
+          return;
+        case 'server-error':
+          setResendResetError(AUTH_ERRORS.serverError);
+          return;
       }
-      return false;
     });
   };
 
@@ -207,6 +260,7 @@ export default function LoginScreen() {
     }
     setConfirmSubmitted(true);
     setConfirmServerCodeError(null);
+    setConfirmError(null);
     if (Object.keys(validatePasswordResetConfirm({ code: resetCode, newPassword })).length > 0) {
       return;
     }
@@ -217,30 +271,43 @@ export default function LoginScreen() {
         newPassword,
       });
       if (result.ok) {
+        clearPendingVerification(sentTo);
         setEmail(sentTo);
         setPassword('');
         setSubmitted(false);
         setAuthFailed(false);
         setSignInError(null);
         setUnverifiedEmail(null);
+        setConfirmError(null);
+        setResendResetError(null);
         resetCountdown.reset();
         setView('reset-done');
         return;
       }
-      if (result.error === 'code-blocked') {
-        setResetCodeBlocked(true);
-        setConfirmServerCodeError(AUTH_ERRORS.codeBlocked);
-        return;
+      switch (result.error) {
+        case 'code-blocked':
+          setResetCodeBlocked(true);
+          setConfirmServerCodeError(AUTH_ERRORS.codeBlocked);
+          return;
+        case 'code-expired':
+          setConfirmServerCodeError(AUTH_ERRORS.codeExpired);
+          return;
+        case 'invalid-code':
+          setConfirmServerCodeError(AUTH_ERRORS.invalidCode);
+          return;
+        case 'too-many-attempts':
+          setConfirmError(tooManyAttemptsMessage(result.retryAfterSeconds, 'code'));
+          return;
+        case 'invalid-input':
+          setConfirmError(AUTH_ERRORS.invalidInput);
+          return;
+        case 'network-error':
+          setConfirmError(AUTH_ERRORS.networkError);
+          return;
+        case 'server-error':
+          setConfirmError(AUTH_ERRORS.serverError);
+          return;
       }
-      if (result.error === 'code-expired') {
-        setConfirmServerCodeError(AUTH_ERRORS.codeExpired);
-        return;
-      }
-      if (result.error === 'invalid-code') {
-        setConfirmServerCodeError(AUTH_ERRORS.invalidCode);
-        return;
-      }
-      setConfirmServerCodeError(AUTH_ERRORS.invalidInput);
     });
   };
 
@@ -261,15 +328,18 @@ export default function LoginScreen() {
   const editResetEmail = (value: string) => {
     setResetEmail(value);
     setResetRequestError(null);
+    setResetFormError(null);
   };
 
   const editResetCode = (value: string) => {
     setResetCode(value);
     setConfirmServerCodeError(null);
+    setConfirmError(null);
   };
 
   const editNewPassword = (value: string) => {
     setNewPassword(value);
+    setConfirmError(null);
   };
 
   return (
@@ -443,6 +513,7 @@ export default function LoginScreen() {
             onSubmitEditing={sendReset}
             error={resetError}
           />
+          {resetFormError ? <FormError message={resetFormError} /> : null}
           {resetRequest.failed ? <FormError message={REQUEST_FAILED.passwordReset} /> : null}
           <Button label="Wyślij kod" height={50} loading={resetRequest.busy} onPress={sendReset} />
           <Text style={[styles.note, { color: theme.textSecondary }]}>
@@ -512,7 +583,7 @@ export default function LoginScreen() {
             <Button
               label={
                 resetCountdown.isActive
-                  ? `Wyślij kod ponownie (${resetCountdown.secondsLeft} s)`
+                  ? `Wyślij kod ponownie (${formatWaitDuration(resetCountdown.secondsLeft)})`
                   : 'Wyślij nowy kod'
               }
               variant="secondary"
@@ -528,9 +599,11 @@ export default function LoginScreen() {
                 {resendCooldownMessage(resetCountdown.secondsLeft)}
               </Text>
             ) : null}
+            {resendResetError ? <FormError message={resendResetError} /> : null}
             {resendResetRequest.failed ? <FormError message={REQUEST_FAILED.resendCode} /> : null}
           </View>
 
+          {confirmError ? <FormError message={confirmError} /> : null}
           {confirmRequest.failed ? <FormError message={REQUEST_FAILED.passwordResetConfirm} /> : null}
 
           <Button
