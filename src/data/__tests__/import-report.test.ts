@@ -1,16 +1,26 @@
 import { describe, expect, test } from '@jest/globals';
 
 import {
+  adaptBackendImportReport,
   buildImportReport,
   buildProgressSteps,
   canReplaceSemesterPlan,
+  formatBackendReportItem,
+  formatBackendSummaryTiles,
   formatImportProgress,
   formatImportRowError,
+  formatPlanUploadProgress,
   formatSummaryTiles,
+  getPlanImportErrorCopy,
+  getPlanImportProgressPresentation,
   IMPORT_REPORT_COPY,
+  parseBackendReportItems,
+  parseBackendReportMessage,
+  PLAN_IMPORT_ERROR_COPY,
   resolveImportResultActions,
 } from '@/data/import-report';
 import type { StructuredPlan } from '@/data/plan-parser';
+import type { PlanImportError, XlsxImportResponse } from '@/services/plan-import-types';
 
 function makePlan(overrides?: Partial<StructuredPlan['wydzial']['oferty'][number]['plan'][number]['zajecia'][number]>): StructuredPlan {
   const entry = {
@@ -211,5 +221,413 @@ describe('buildImportReport from real 2D spreadsheet rows', () => {
     const report = buildImportReport(null, rows);
     expect(report.summary).toEqual({ validCount: 2, errorCount: 0, groupCount: 2 });
     expect(canReplaceSemesterPlan(report, false, false)).toBe(true);
+  });
+});
+
+function makeBackendResponse(overrides?: Partial<XlsxImportResponse>): XlsxImportResponse {
+  return {
+    importId: '22222222-2222-4222-8222-222222222201',
+    cohortId: '11111111-1111-4111-8111-111111111101',
+    status: 'COMPLETED',
+    fileName: 'plan_informatyka_sem3_2026.xlsx',
+    fileSize: 48210,
+    fileSha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
+    newCount: 14,
+    changedCount: 0,
+    conflictCount: 0,
+    planVersion: 4,
+    planHash: 'sha256:4a7f9c2e1b8d0f3a',
+    report: {
+      warnings: [],
+      errors: [],
+    },
+    completedAt: '2026-12-08T10:15:00.000Z',
+    ...overrides,
+  };
+}
+
+describe('parseBackendReportMessage, parseBackendReportItems, and formatBackendReportItem', () => {
+  test('parses standard 3-part backend error string and formats identically', () => {
+    const raw = 'w. 214 · Brak sali · Kolumna „Sala” jest pusta';
+    const item = parseBackendReportMessage(raw, 'error', 0);
+
+    expect(item).toEqual({
+      id: 'error-0-r214',
+      severity: 'error',
+      row: 214,
+      problem: 'Brak sali',
+      column: 'Kolumna „Sala” jest pusta',
+      raw,
+    });
+    expect(formatBackendReportItem(item)).toBe(raw);
+  });
+
+  test('parses 2-part backend message with null column and formats without trailing separator', () => {
+    const raw = 'w. 14 · Brak sali';
+    const item = parseBackendReportMessage(raw, 'warning', 2);
+
+    expect(item).toEqual({
+      id: 'warning-2-r14',
+      severity: 'warning',
+      row: 14,
+      problem: 'Brak sali',
+      column: null,
+      raw,
+    });
+    expect(formatBackendReportItem(item)).toBe('w. 14 · Brak sali');
+  });
+
+  test('preserves extra middle-dot characters inside the column segment', () => {
+    const raw = 'w. 18 · Nieczytelny wpis zajęć · Komórka grupy GL1 · Kolumna C';
+    const item = parseBackendReportMessage(raw, 'error', 1);
+
+    expect(item).toEqual({
+      id: 'error-1-r18',
+      severity: 'error',
+      row: 18,
+      problem: 'Nieczytelny wpis zajęć',
+      column: 'Komórka grupy GL1 · Kolumna C',
+      raw,
+    });
+    expect(formatBackendReportItem(item)).toBe(raw);
+  });
+
+  test('falls back gracefully for unstructured raw strings and non-positive row numbers', () => {
+    const rawPlain = 'Błąd ogólny parsera';
+    const plainItem = parseBackendReportMessage(rawPlain, 'error', 0);
+    expect(plainItem).toEqual({
+      id: 'error-0',
+      severity: 'error',
+      row: null,
+      problem: 'Błąd ogólny parsera',
+      column: null,
+      raw: rawPlain,
+    });
+    expect(formatBackendReportItem(plainItem)).toBe('Błąd ogólny parsera');
+
+    const rawZeroRow = 'w. 0 · Niepoprawny wiersz · Kolumna A';
+    const zeroRowItem = parseBackendReportMessage(rawZeroRow, 'error', 1);
+    expect(zeroRowItem).toEqual({
+      id: 'error-1',
+      severity: 'error',
+      row: null,
+      problem: rawZeroRow,
+      column: null,
+      raw: rawZeroRow,
+    });
+  });
+
+  test('preserves blank or whitespace strings with a Polish fallback instead of dropping them', () => {
+    const blankError = parseBackendReportMessage('   ', 'error', 0);
+    const blankWarning = parseBackendReportMessage('', 'warning', 1);
+
+    expect(blankError).toEqual({
+      id: 'error-0',
+      severity: 'error',
+      row: null,
+      problem: 'Nieznany błąd w pliku',
+      column: null,
+      raw: '   ',
+    });
+    expect(blankWarning).toEqual({
+      id: 'warning-1',
+      severity: 'warning',
+      row: null,
+      problem: 'Nieznane ostrzeżenie w pliku',
+      column: null,
+      raw: '',
+    });
+  });
+
+  test('assigns unique ids when multiple errors or warnings share the same row', () => {
+    const items = parseBackendReportItems(
+      [
+        'w. 7 · Brak sali · Kolumna „Sala” jest pusta',
+        'w. 7 · Brak grupy · Kolumna „Grupa” jest pusta',
+      ],
+      'error',
+    );
+
+    expect(items).toHaveLength(2);
+    expect(items[0].id).not.toBe(items[1].id);
+    expect(items.every((item) => item.row === 7)).toBe(true);
+  });
+});
+
+describe('adaptBackendImportReport and formatBackendSummaryTiles', () => {
+  test('adapts clean COMPLETED response with pluralized entry counts and v{planVersion}', () => {
+    const singleReport = adaptBackendImportReport(makeBackendResponse({ newCount: 1, planVersion: 1 }));
+    expect(singleReport.statusCard.description).toContain('1 wpis zajęć w wersji v1.');
+
+    const fewReport = adaptBackendImportReport(makeBackendResponse({ newCount: 3, planVersion: 2 }));
+    expect(fewReport.statusCard.description).toContain('3 wpisy zajęć w wersji v2.');
+
+    const report = adaptBackendImportReport(makeBackendResponse({ newCount: 14, planVersion: 4 }));
+    expect(report.outcome).toBe('completed');
+    expect(report.planReplaced).toBe(true);
+    expect(report.primaryAction).toBe('done');
+    expect(report.fixAndReuploadNote).toBeNull();
+    expect(report.planVersionLabel).toBe('v4');
+    expect(report.tiles).toEqual([
+      { value: '14', label: 'poprawnych', tone: 'default' },
+      { value: '0', label: 'błędów', tone: 'success' },
+      { value: '0', label: 'ostrzeżeń', tone: 'default' },
+    ]);
+    expect(report.statusCard).toEqual({
+      tone: 'success',
+      title: 'Plan semestru został zastąpiony',
+      description: 'Zapisano 14 wpisów zajęć w wersji v4. Wybory grup studentów zostały zachowane.',
+      versionLabel: 'v4',
+    });
+  });
+
+  test('adapts clean COMPLETED response with warnings into warning tile and warning items', () => {
+    const report = adaptBackendImportReport(
+      makeBackendResponse({
+        newCount: 12,
+        planVersion: 5,
+        report: {
+          warnings: [
+            'w. 9 · Brak prowadzącego · Kolumna „Prowadzący” jest pusta',
+            'w. 15 · Nieznany rodzaj zajęć, przyjęto wykład · Kolumna „Przedmiot”',
+          ],
+          errors: [],
+        },
+      }),
+    );
+
+    expect(report.outcome).toBe('completed');
+    expect(report.planReplaced).toBe(true);
+    expect(report.primaryAction).toBe('done');
+    expect(report.tiles).toEqual([
+      { value: '12', label: 'poprawnych', tone: 'default' },
+      { value: '0', label: 'błędów', tone: 'success' },
+      { value: '2', label: 'ostrzeżeń', tone: 'warning' },
+    ]);
+    expect(report.warnings).toHaveLength(2);
+    expect(report.warnings[0].row).toBe(9);
+    expect(report.statusCard.tone).toBe('success');
+    expect(report.statusCard.description).toContain('w wersji v5');
+    expect(report.statusCard.description).toContain('2 do weryfikacji w ostrzeżeniach');
+  });
+
+  test('adapts partial-error COMPLETED response as replaced with reupload prompt and error rows', () => {
+    const report = adaptBackendImportReport(
+      makeBackendResponse({
+        status: 'COMPLETED',
+        newCount: 10,
+        planVersion: 6,
+        report: {
+          warnings: ['w. 11 · Brak prowadzącego · Kolumna „Prowadzący” jest pusta'],
+          errors: ['w. 7 · Brak sali · Kolumna „Sala” jest pusta'],
+        },
+      }),
+    );
+
+    expect(report.outcome).toBe('completed-with-errors');
+    expect(report.planReplaced).toBe(true);
+    expect(report.primaryAction).toBe('reupload-corrected');
+    expect(report.fixAndReuploadNote).toBe(IMPORT_REPORT_COPY.partialFixAndReuploadNote);
+    expect(report.tiles).toEqual([
+      { value: '10', label: 'poprawnych', tone: 'default' },
+      { value: '1', label: 'błędów', tone: 'danger' },
+      { value: '1', label: 'ostrzeżeń', tone: 'warning' },
+    ]);
+    expect(report.errors).toHaveLength(1);
+    expect(report.errors[0].row).toBe(7);
+    expect(report.statusCard).toEqual({
+      tone: 'warning',
+      title: 'Plan zaktualizowany z błędami',
+      description:
+        'Zapisano 10 wpisów zajęć w wersji v6, ale część wierszy została pominięta. Wybory grup studentów zostały zachowane.',
+      versionLabel: 'v6',
+    });
+  });
+
+  test('adapts ERROR response keeping existing plan untouched', () => {
+    const report = adaptBackendImportReport(
+      makeBackendResponse({
+        status: 'ERROR',
+        newCount: 0,
+        planVersion: 3,
+        report: {
+          warnings: [],
+          errors: ['w. 12 · Niepoprawne godziny zajęć · Kolumna „Godziny” ma błędny zakres'],
+        },
+      }),
+    );
+
+    expect(report.outcome).toBe('error');
+    expect(report.planReplaced).toBe(false);
+    expect(report.primaryAction).toBe('reupload-corrected');
+    expect(report.fixAndReuploadNote).toBe(IMPORT_REPORT_COPY.fixAndReuploadNote);
+    expect(report.tiles).toEqual([
+      { value: '0', label: 'poprawnych', tone: 'default' },
+      { value: '1', label: 'błędów', tone: 'danger' },
+      { value: '0', label: 'ostrzeżeń', tone: 'default' },
+    ]);
+    expect(report.statusCard).toEqual({
+      tone: 'danger',
+      title: 'Import nie zastąpił obecnego planu',
+      description: 'Nie udało się zapisać żadnych zajęć z pliku. Obecny plan (v3) działa bez zmian.',
+      versionLabel: 'v3',
+    });
+  });
+
+  test('maps unexpected IN_PROGRESS status safely to non-replacing error outcome', () => {
+    const report = adaptBackendImportReport(
+      makeBackendResponse({
+        status: 'IN_PROGRESS',
+        newCount: 0,
+        planVersion: 2,
+      }),
+    );
+
+    expect(report.outcome).toBe('error');
+    expect(report.planReplaced).toBe(false);
+    expect(formatBackendSummaryTiles({ validCount: 0, errorCount: 0, warningCount: 0 })[1].tone).toBe('success');
+  });
+});
+
+describe('formatPlanUploadProgress and getPlanImportProgressPresentation', () => {
+  test('returns initial indeterminate uploading presentation for null progress', () => {
+    expect(getPlanImportProgressPresentation(null)).toEqual({
+      phase: 'uploading',
+      title: IMPORT_REPORT_COPY.uploadingTitle,
+      subtitle: IMPORT_REPORT_COPY.uploadingSubtitle,
+      label: IMPORT_REPORT_COPY.startingUploadLabel,
+      percent: 0,
+      indeterminate: true,
+    });
+  });
+
+  test('formats uploading phase with computable percent and clamps out-of-range values', () => {
+    const presentation = getPlanImportProgressPresentation({
+      phase: 'uploading',
+      loadedBytes: 512,
+      totalBytes: 1024,
+      percent: 50,
+    });
+
+    expect(presentation).toEqual({
+      phase: 'uploading',
+      title: IMPORT_REPORT_COPY.uploadingTitle,
+      subtitle: IMPORT_REPORT_COPY.uploadingSubtitle,
+      label: 'Wysyłanie pliku… 50%',
+      percent: 50,
+      indeterminate: false,
+    });
+
+    expect(
+      formatPlanUploadProgress({
+        phase: 'uploading',
+        loadedBytes: 1200,
+        totalBytes: 1000,
+        percent: 140,
+      }),
+    ).toBe('Wysyłanie pliku… 100%');
+    expect(
+      getPlanImportProgressPresentation({
+        phase: 'uploading',
+        loadedBytes: 0,
+        totalBytes: 1000,
+        percent: -10,
+      }).percent,
+    ).toBe(0);
+  });
+
+  test('formats uploading phase without computable total using loaded bytes or plain label', () => {
+    expect(
+      getPlanImportProgressPresentation({
+        phase: 'uploading',
+        loadedBytes: 256 * 1024,
+        totalBytes: null,
+        percent: null,
+      }),
+    ).toEqual({
+      phase: 'uploading',
+      title: IMPORT_REPORT_COPY.uploadingTitle,
+      subtitle: IMPORT_REPORT_COPY.uploadingSubtitle,
+      label: 'Wysyłanie pliku… (256 KB)',
+      percent: 0,
+      indeterminate: true,
+    });
+
+    expect(
+      formatPlanUploadProgress({
+        phase: 'uploading',
+        loadedBytes: 0,
+        totalBytes: null,
+        percent: null,
+      }),
+    ).toBe('Wysyłanie pliku…');
+  });
+
+  test('switches presentation to server processing phase', () => {
+    expect(
+      getPlanImportProgressPresentation({
+        phase: 'processing',
+        loadedBytes: 4096,
+        totalBytes: 4096,
+        percent: 100,
+      }),
+    ).toEqual({
+      phase: 'processing',
+      title: IMPORT_REPORT_COPY.processingTitle,
+      subtitle: IMPORT_REPORT_COPY.processingSubtitle,
+      label: IMPORT_REPORT_COPY.processingLabel,
+      percent: 100,
+      indeterminate: true,
+    });
+  });
+});
+
+describe('PLAN_IMPORT_ERROR_COPY and getPlanImportErrorCopy', () => {
+  const allErrorCodes: PlanImportError[] = [
+    'api-not-configured',
+    'cohort-not-configured',
+    'invalid-input',
+    'unauthorized',
+    'forbidden',
+    'not-found',
+    'file-too-large',
+    'invalid-xlsx',
+    'server-error',
+    'network-error',
+    'aborted',
+  ];
+
+  test('provides non-empty Polish copy for every PlanImportError code', () => {
+    expect(Object.keys(PLAN_IMPORT_ERROR_COPY).sort()).toEqual([...allErrorCodes].sort());
+
+    for (const code of allErrorCodes) {
+      const copy = getPlanImportErrorCopy(code);
+      expect(copy.code).toBe(code);
+      expect(copy.title.trim().length).toBeGreaterThan(0);
+      expect(copy.description.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  test('marks retryable vs non-retryable errors and requiresSignIn accurately', () => {
+    const retryableCodes: PlanImportError[] = ['network-error', 'server-error', 'not-found', 'aborted'];
+    const nonRetryableCodes: PlanImportError[] = [
+      'api-not-configured',
+      'cohort-not-configured',
+      'invalid-input',
+      'unauthorized',
+      'forbidden',
+      'file-too-large',
+      'invalid-xlsx',
+    ];
+
+    for (const code of retryableCodes) {
+      expect(getPlanImportErrorCopy(code).retryable).toBe(true);
+    }
+    for (const code of nonRetryableCodes) {
+      expect(getPlanImportErrorCopy(code).retryable).toBe(false);
+    }
+    for (const code of allErrorCodes) {
+      expect(getPlanImportErrorCopy(code).requiresSignIn).toBe(code === 'unauthorized');
+    }
   });
 });
