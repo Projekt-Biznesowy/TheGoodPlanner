@@ -9,16 +9,21 @@ Frontend and backend are built in parallel by different people. One agreed contr
 ```
 screen ──► state provider ──► src/services/<domain>.ts (entry point)
                                    │ exports one implementation of the contract
-                                   ├── <domain>-mock.ts        (today)
-                                   └── <domain>-http.ts        (after C6 for that domain)
+                                   ├── <domain>-mock.ts        (remaining domains + auth fallback when EXPO_PUBLIC_API_URL is unset)
+                                   └── <domain>-http.ts        (auth: src/services/auth-http.ts via EXPO_PUBLIC_API_URL)
                                             │
-                                     shared HTTP client: base URL, session token,
-                                     error format → typed result, plan hash header
+                                     src/services/http-client.ts:
+                                     EXPO_PUBLIC_API_URL, bearer token, conditional Content-Type,
+                                     AbortController timeout, Retry-After / ETag / X-Plan-Hash,
+                                     onUnauthorized hook, typed HttpResult<T> (never throws)
 ```
 
-- `auth.ts` → `auth-mock.ts` is the existing example: screens import only `authService` and its types.
-- The shared HTTP client is the only place that knows the base URL, attaches the token and maps the error format. Domains do not call `fetch` themselves.
-- Results are typed unions (`{ ok: true, ... } | { ok: false, error }`), as `AuthResult` does, so screens handle failures explicitly.
+- `auth.ts` → `isMockAuth() ? mockAuthService : httpAuthService`: screens and state import only `authService`, `isDemoSignInAvailable`, and `auth-types.ts`. When `EXPO_PUBLIC_API_URL` is unset or blank, the app runs on `auth-mock.ts` with `"KONTA DEMO"` enabled (`AC2`); when configured, it uses `auth-http.ts` with `signInDemo` omitted (`AC1`).
+- The shared HTTP client (`src/services/http-client.ts`) is the only place that reads `process.env.EXPO_PUBLIC_API_URL`, attaches `Authorization: Bearer <token>`, omits `Content-Type: application/json` on `GET` and bodyless `POST` requests (such as `POST /auth/sign-out`, which Fastify rejects with `400 invalid-input` if `Content-Type: application/json` is sent without a body), parses `Retry-After` / `ETag` / `X-Plan-Hash`, and maps network, timeout, 5xx, malformed-JSON, and 4xx `{ error }` failures into `HttpResult<T>` without throwing.
+- `src/services/auth-http.ts` (`createAuthHttp`) implements `AuthService` against `/auth/sign-up`, `/auth/verify-email`, `/auth/resend-code`, `/auth/sign-in`, `/auth/me`, `/auth/sign-out`, `/auth/password-reset/request`, and `/auth/password-reset/confirm`, maps `{ token, user }` and bare `/auth/me` `{ id, email, role }` (`profileSource: 'minimal'`) to `AuthSession` / `AuthUser`, hydrates `name` and `field` from in-memory `src/state/pending-verification.ts` or the e-mail local part (`deriveNameFromEmail`), and persists `saveGroupChoice` locally until C6 groups integration.
+- Results are typed unions (`{ ok: true, ... } | { ok: false, error }`), including `AuthTransportError = 'network-error' | 'server-error'`, so screens handle every failure explicitly without uncaught exceptions (`AC3`).
+- **Backend-down fallback:** When the backend is unreachable or returns 5xx, auth screens display Polish `AUTH_ERRORS.networkError` / `AUTH_ERRORS.serverError` messages (`src/data/auth-messages.ts`) without crashing. An already signed-in session restored from device storage stays active (`src/state/session-lifecycle.ts` expires the session only on `result.error === 'unauthorized'`, never on `network-error`/`server-error`), keeping the offline schedule readable.
+- **Local setup for web/app testing:** Copy `backend/.env.example` to `backend/.env` and set `CODE_HMAC_KEY`, `SMTP_URL`, `MAIL_FROM`, and `CORS_ORIGINS=http://localhost:8081`, install backend dependencies (`npm --prefix backend install`), start PostgreSQL 17 and Mailpit (`docker compose -f backend/docker-compose.yml up -d --wait`), apply migrations (`npm --prefix backend run db:migrate`), run `npm --prefix backend run dev`, and start Expo with `EXPO_PUBLIC_API_URL=http://localhost:3000` (see [SETUP.md](../../../SETUP.md) for the complete walkthrough). Read 6-digit verification and password-reset codes from Mailpit at `http://127.0.0.1:54332`. Note: `http-client.ts` requires `https://` for requests carrying passwords or tokens in production builds and restricts cleartext HTTP credentials in dev builds to loopback (`localhost`, `127.0.0.1`, `::1`) and `http://192.168.x.x:3000`.
 
 ## Phase 0 contract
 
@@ -45,7 +50,7 @@ The contract format is **OpenAPI 3.1** (`contract/openapi.yaml`, `SCRUM-83` unde
 
 ## Integration order (C6)
 
-login → plan → groups → change notices → push → export. Each switch happens only when both sides of that feature are merged.
+login (done, `SCRUM-56`) → plan → groups → change notices → push → export. Each switch happens only when both sides of that feature are merged.
 
 ## Open questions
 

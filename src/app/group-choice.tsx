@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '@/components/icon';
 import { Button, FormError, SelectField, StepHeader } from '@/components/ui';
 import { font, MaxContentWidth, Radius } from '@/constants/theme';
-import { REQUEST_FAILED } from '@/data/auth-messages';
+import { AUTH_ERRORS, REQUEST_FAILED } from '@/data/auth-messages';
 import {
   choiceSummary,
   DEAN_GROUPS,
@@ -32,17 +32,46 @@ export default function GroupChoiceScreen() {
     ...INITIAL_CHOICE,
     field: initialGroupField(user?.field),
   }));
+  const [saveError, setSaveError] = useState<string | null>(null);
   const request = useRequest();
 
   if (!user) {
     return null;
   }
 
-  const save = () =>
-    request.run(async () => {
-      const updated = await authService.saveGroupChoice(user.id, choice);
-      await updateUser(updated);
+  const updateChoice = (updater: (current: GroupChoice) => GroupChoice) => {
+    setSaveError(null);
+    setChoice(updater);
+  };
+
+  const save = () => {
+    setSaveError(null);
+    void request.run(async () => {
+      try {
+        const updated = await authService.saveGroupChoice(user.id, choice);
+        await updateUser(updated);
+      } catch (error) {
+        const code =
+          error && typeof error === 'object' && 'error' in error ? (error as { error?: unknown }).error : undefined;
+        switch (code) {
+          case 'network-error':
+            setSaveError(AUTH_ERRORS.networkError);
+            return;
+          case 'server-error':
+            setSaveError(AUTH_ERRORS.serverError);
+            return;
+          case 'too-many-attempts':
+            setSaveError(AUTH_ERRORS.tooManyAttempts);
+            return;
+          case 'resend-cooldown':
+            setSaveError(AUTH_ERRORS.resendCooldown);
+            return;
+          default:
+            return false;
+        }
+      }
     });
+  };
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
@@ -62,7 +91,7 @@ export default function GroupChoiceScreen() {
           label="Kierunek i rocznik"
           value={choice.field}
           options={FIELD_OPTIONS}
-          onChange={(field) => setChoice((current) => ({ ...current, field }))}
+          onChange={(field) => updateChoice((current) => ({ ...current, field }))}
         />
 
         <ChoiceSection
@@ -70,21 +99,21 @@ export default function GroupChoiceScreen() {
           codes={DEAN_GROUPS}
           columns={3}
           value={choice.deanGroup}
-          onPick={(deanGroup) => setChoice((current) => selectDeanGroup(current, deanGroup))}
+          onPick={(deanGroup) => updateChoice((current) => selectDeanGroup(current, deanGroup))}
         />
         <ChoiceSection
           title={`Podgrupa laboratoryjna w ${choice.deanGroup}`}
           codes={labCodes(choice.deanGroup)}
           columns={4}
           value={choice.lab}
-          onPick={(lab) => setChoice((current) => ({ ...current, lab }))}
+          onPick={(lab) => updateChoice((current) => ({ ...current, lab }))}
         />
         <ChoiceSection
           title="Ćwiczenia"
           codes={exerciseCodes(choice.deanGroup)}
           columns={2}
           value={choice.exercise}
-          onPick={(exercise) => setChoice((current) => ({ ...current, exercise }))}
+          onPick={(exercise) => updateChoice((current) => ({ ...current, exercise }))}
         />
 
         <View style={[styles.note, { backgroundColor: theme.warningSoft }]}>
@@ -97,6 +126,7 @@ export default function GroupChoiceScreen() {
 
       <View style={[styles.footer, { borderTopColor: theme.border, backgroundColor: theme.background }]}>
         <View style={[styles.shellWidth, styles.footerContent]}>
+          {saveError ? <FormError message={saveError} /> : null}
           {request.failed ? <FormError message={REQUEST_FAILED.saveGroups} /> : null}
           <Button label={`Zapisz wybór: ${choiceSummary(choice)}`} height={50} loading={request.busy} onPress={save} />
         </View>
