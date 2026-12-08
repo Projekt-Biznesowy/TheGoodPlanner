@@ -235,12 +235,12 @@ test('saveMyGroups persists group_membership rows matching plan queries and hand
   await insertSeries(seeded.c2Id, 'EXERCISE', 'C2');
 
   const saveRes = await repo.saveMyGroups({
-    userId: studentId,
+    userId: studentId.toUpperCase(),
     role: 'student',
-    cohortId: seeded.cohortId,
-    deanGroupId: seeded.gl1Id,
-    labGroupId: seeded.l3Id,
-    exerciseGroupId: seeded.c2Id,
+    cohortId: seeded.cohortId.toUpperCase(),
+    deanGroupId: seeded.gl1Id.toUpperCase(),
+    labGroupId: seeded.l3Id.toUpperCase(),
+    exerciseGroupId: seeded.c2Id.toUpperCase(),
     languageGroupId: null,
   });
 
@@ -255,6 +255,20 @@ test('saveMyGroups persists group_membership rows matching plan queries and hand
     planVersion: 4,
     planHash: 'sha256:testplanhash',
   });
+
+  const uppercaseListRes = await repo.listGroups({
+    callerUserId: studentId.toUpperCase(),
+    cohortId: seeded.cohortId.toUpperCase(),
+    parentGroupId: seeded.gl1Id.toUpperCase(),
+  });
+  assert.equal(uppercaseListRes.ok, true);
+  if (uppercaseListRes.ok) {
+    assert.equal(uppercaseListRes.cohortId, seeded.cohortId);
+    assert.deepEqual(
+      uppercaseListRes.groups.map((g) => g.code),
+      ['C2', 'L1', 'L3'],
+    );
+  }
 
   const { rows: matchedSeries } = await pool.query<{ source_key: string }>(
     `SELECT DISTINCT cs.source_key

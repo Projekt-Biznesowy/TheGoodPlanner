@@ -111,7 +111,7 @@ export function createGroupsRepo(pool: Pool): GroupsRepo {
 
       let resolvedCohortId: string;
       if (hasCohortParam) {
-        const requestedCohortId = query.cohortId as string;
+        const requestedCohortId = (query.cohortId as string).toLowerCase();
         const cohortCheck = await pool.query<{ id: string }>(
           'SELECT id FROM cohort WHERE id = $1',
           [requestedCohortId],
@@ -119,7 +119,7 @@ export function createGroupsRepo(pool: Pool): GroupsRepo {
         if (cohortCheck.rows.length === 0) {
           return { ok: false, error: 'not-found' };
         }
-        resolvedCohortId = requestedCohortId;
+        resolvedCohortId = cohortCheck.rows[0].id;
       } else {
         if (!isUuid(query.callerUserId)) {
           return { ok: false, error: 'invalid-input' };
@@ -130,7 +130,7 @@ export function createGroupsRepo(pool: Pool): GroupsRepo {
            WHERE user_id = $1
            ORDER BY created_at ASC
            LIMIT 1`,
-          [query.callerUserId],
+          [query.callerUserId.toLowerCase()],
         );
         if (membershipCohort.rows.length === 0) {
           return { ok: false, error: 'invalid-input' };
@@ -139,7 +139,9 @@ export function createGroupsRepo(pool: Pool): GroupsRepo {
       }
 
       const kindFilter: GroupKind | null = hasKindParam ? (query.kind as GroupKind) : null;
-      const parentFilter: string | null = hasParentParam ? (query.parentGroupId as string) : null;
+      const parentFilter: string | null = hasParentParam
+        ? (query.parentGroupId as string).toLowerCase()
+        : null;
 
       const { rows } = await pool.query<GroupListRow>(
         `SELECT
@@ -191,117 +193,131 @@ export function createGroupsRepo(pool: Pool): GroupsRepo {
     },
 
     async saveMyGroups(input) {
-      const labGroupId = input.labGroupId ?? null;
-      const exerciseGroupId = input.exerciseGroupId ?? null;
-      const languageGroupId = input.languageGroupId ?? null;
+      const rawLabGroupId = input.labGroupId ?? null;
+      const rawExerciseGroupId = input.exerciseGroupId ?? null;
+      const rawLanguageGroupId = input.languageGroupId ?? null;
 
       if (
         !isUuid(input.userId) ||
         !isUuid(input.cohortId) ||
         !isUuid(input.deanGroupId) ||
-        (labGroupId !== null && !isUuid(labGroupId)) ||
-        (exerciseGroupId !== null && !isUuid(exerciseGroupId)) ||
-        (languageGroupId !== null && !isUuid(languageGroupId))
+        (rawLabGroupId !== null && !isUuid(rawLabGroupId)) ||
+        (rawExerciseGroupId !== null && !isUuid(rawExerciseGroupId)) ||
+        (rawLanguageGroupId !== null && !isUuid(rawLanguageGroupId))
       ) {
         return { ok: false, error: 'invalid-input' };
       }
 
-      return inTransaction(pool, async (client) => {
-        const userResult = await client.query<{ id: string }>(
-          'SELECT id FROM app_user WHERE id = $1 FOR UPDATE',
-          [input.userId],
-        );
-        if (userResult.rows.length === 0) {
-          return { ok: false, error: 'not-found' };
-        }
+      const userId = input.userId.toLowerCase();
+      const cohortId = input.cohortId.toLowerCase();
+      const deanGroupId = input.deanGroupId.toLowerCase();
+      const labGroupId = rawLabGroupId !== null ? rawLabGroupId.toLowerCase() : null;
+      const exerciseGroupId = rawExerciseGroupId !== null ? rawExerciseGroupId.toLowerCase() : null;
+      const languageGroupId = rawLanguageGroupId !== null ? rawLanguageGroupId.toLowerCase() : null;
 
-        const existingMemberships = await client.query(
-          'SELECT 1 FROM group_membership WHERE user_id = $1 LIMIT 1',
-          [input.userId],
-        );
-        const hasChosenGroups = existingMemberships.rows.length > 0;
-        const allowed = can(
-          { userId: input.userId, role: input.role, hasChosenGroups },
-          'choose-own-groups',
-          { target: { userId: input.userId } },
-        );
-        if (!allowed) {
-          if (input.role !== 'student' && input.role !== 'starosta') {
-            return { ok: false, error: 'forbidden' };
+      try {
+        return await inTransaction(pool, async (client) => {
+          const userResult = await client.query<{ id: string }>(
+            'SELECT id FROM app_user WHERE id = $1 FOR UPDATE',
+            [userId],
+          );
+          if (userResult.rows.length === 0) {
+            return { ok: false, error: 'not-found' };
           }
+
+          const existingMemberships = await client.query(
+            'SELECT 1 FROM group_membership WHERE user_id = $1 LIMIT 1',
+            [userId],
+          );
+          const hasChosenGroups = existingMemberships.rows.length > 0;
+          const allowed = can(
+            { userId, role: input.role, hasChosenGroups },
+            'choose-own-groups',
+            { target: { userId } },
+          );
+          if (!allowed) {
+            if (input.role !== 'student' && input.role !== 'starosta') {
+              return { ok: false, error: 'forbidden' };
+            }
+            return { ok: false, error: 'already-chosen' };
+          }
+
+          const cohortResult = await client.query<{
+            id: string;
+            plan_version: number;
+            plan_hash: string | null;
+          }>(
+            'SELECT id, plan_version, plan_hash FROM cohort WHERE id = $1 FOR SHARE',
+            [cohortId],
+          );
+          if (cohortResult.rows.length === 0) {
+            return { ok: false, error: 'not-found' };
+          }
+          const cohort = cohortResult.rows[0];
+
+          const requestedIds = [
+            ...new Set(
+              [deanGroupId, labGroupId, exerciseGroupId, languageGroupId].filter(
+                (id): id is string => id !== null,
+              ),
+            ),
+          ];
+
+          const groupRows = await client.query<StudentGroupRow>(
+            `SELECT id, cohort_id, parent_group_id, code, kind
+             FROM student_group
+             WHERE id = ANY($1::uuid[])`,
+            [requestedIds],
+          );
+          const groupsById = new Map<string, StudentGroupRecord>();
+          for (const row of groupRows.rows) {
+            groupsById.set(row.id, {
+              id: row.id,
+              cohortId: row.cohort_id,
+              parentGroupId: row.parent_group_id,
+              code: row.code,
+              kind: row.kind,
+            });
+          }
+
+          const validation = validateGroupSelection(
+            {
+              cohortId,
+              deanGroupId,
+              labGroupId,
+              exerciseGroupId,
+              languageGroupId,
+            },
+            groupsById,
+          );
+          if (!validation.ok) {
+            return validation;
+          }
+
+          const groupIds = validation.memberships.map((m) => m.studentGroupId);
+          const cohortIds = validation.memberships.map((m) => m.cohortId);
+          const groupKinds = validation.memberships.map((m) => m.groupKind);
+
+          await client.query(
+            `INSERT INTO group_membership (user_id, student_group_id, cohort_id, group_kind)
+             SELECT $1, u.student_group_id, u.cohort_id, u.group_kind::group_kind
+             FROM unnest($2::uuid[], $3::uuid[], $4::text[]) AS u(student_group_id, cohort_id, group_kind)`,
+            [userId, groupIds, cohortIds, groupKinds],
+          );
+
+          return {
+            ok: true,
+            choice: validation.choice,
+            planVersion: cohort.plan_version,
+            planHash: cohort.plan_hash ?? 'sha256:empty',
+          };
+        });
+      } catch (error) {
+        if ((error as { code?: unknown } | null)?.code === '23505') {
           return { ok: false, error: 'already-chosen' };
         }
-
-        const cohortResult = await client.query<{
-          id: string;
-          plan_version: number;
-          plan_hash: string | null;
-        }>(
-          'SELECT id, plan_version, plan_hash FROM cohort WHERE id = $1',
-          [input.cohortId],
-        );
-        if (cohortResult.rows.length === 0) {
-          return { ok: false, error: 'not-found' };
-        }
-        const cohort = cohortResult.rows[0];
-
-        const requestedIds = [
-          ...new Set(
-            [input.deanGroupId, labGroupId, exerciseGroupId, languageGroupId].filter(
-              (id): id is string => id !== null,
-            ),
-          ),
-        ];
-
-        const groupRows = await client.query<StudentGroupRow>(
-          `SELECT id, cohort_id, parent_group_id, code, kind
-           FROM student_group
-           WHERE id = ANY($1::uuid[])`,
-          [requestedIds],
-        );
-        const groupsById = new Map<string, StudentGroupRecord>();
-        for (const row of groupRows.rows) {
-          groupsById.set(row.id, {
-            id: row.id,
-            cohortId: row.cohort_id,
-            parentGroupId: row.parent_group_id,
-            code: row.code,
-            kind: row.kind,
-          });
-        }
-
-        const validation = validateGroupSelection(
-          {
-            cohortId: input.cohortId,
-            deanGroupId: input.deanGroupId,
-            labGroupId,
-            exerciseGroupId,
-            languageGroupId,
-          },
-          groupsById,
-        );
-        if (!validation.ok) {
-          return validation;
-        }
-
-        const groupIds = validation.memberships.map((m) => m.studentGroupId);
-        const cohortIds = validation.memberships.map((m) => m.cohortId);
-        const groupKinds = validation.memberships.map((m) => m.groupKind);
-
-        await client.query(
-          `INSERT INTO group_membership (user_id, student_group_id, cohort_id, group_kind)
-           SELECT $1, u.student_group_id, u.cohort_id, u.group_kind::group_kind
-           FROM unnest($2::uuid[], $3::uuid[], $4::text[]) AS u(student_group_id, cohort_id, group_kind)`,
-          [input.userId, groupIds, cohortIds, groupKinds],
-        );
-
-        return {
-          ok: true,
-          choice: validation.choice,
-          planVersion: cohort.plan_version,
-          planHash: cohort.plan_hash ?? 'sha256:empty',
-        };
-      });
+        throw error;
+      }
     },
   };
 }

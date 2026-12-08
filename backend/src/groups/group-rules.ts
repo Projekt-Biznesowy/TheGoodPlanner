@@ -136,28 +136,41 @@ export function toGroupInfo(row: {
   };
 }
 
+function lookupGroup(
+  groupsById: ReadonlyMap<string, StudentGroupRecord>,
+  id: string,
+): StudentGroupRecord | undefined {
+  return groupsById.get(id) ?? groupsById.get(id.toLowerCase());
+}
+
 export function validateGroupSelection(
   selection: SaveGroupsSelection,
   groupsById: ReadonlyMap<string, StudentGroupRecord>,
 ): ValidateGroupSelectionResult {
-  const labGroupId = selection.labGroupId ?? null;
-  const exerciseGroupId = selection.exerciseGroupId ?? null;
-  const languageGroupId = selection.languageGroupId ?? null;
+  const rawLabGroupId = selection.labGroupId ?? null;
+  const rawExerciseGroupId = selection.exerciseGroupId ?? null;
+  const rawLanguageGroupId = selection.languageGroupId ?? null;
 
   if (
     !isUuid(selection.cohortId) ||
     !isUuid(selection.deanGroupId) ||
-    (labGroupId !== null && !isUuid(labGroupId)) ||
-    (exerciseGroupId !== null && !isUuid(exerciseGroupId)) ||
-    (languageGroupId !== null && !isUuid(languageGroupId))
+    (rawLabGroupId !== null && !isUuid(rawLabGroupId)) ||
+    (rawExerciseGroupId !== null && !isUuid(rawExerciseGroupId)) ||
+    (rawLanguageGroupId !== null && !isUuid(rawLanguageGroupId))
   ) {
     return { ok: false, error: 'invalid-input' };
   }
 
-  const deanGroup = groupsById.get(selection.deanGroupId);
-  const labGroup = labGroupId !== null ? groupsById.get(labGroupId) : null;
-  const exerciseGroup = exerciseGroupId !== null ? groupsById.get(exerciseGroupId) : null;
-  const languageGroup = languageGroupId !== null ? groupsById.get(languageGroupId) : null;
+  const cohortId = selection.cohortId.toLowerCase();
+  const deanGroupId = selection.deanGroupId.toLowerCase();
+  const labGroupId = rawLabGroupId !== null ? rawLabGroupId.toLowerCase() : null;
+  const exerciseGroupId = rawExerciseGroupId !== null ? rawExerciseGroupId.toLowerCase() : null;
+  const languageGroupId = rawLanguageGroupId !== null ? rawLanguageGroupId.toLowerCase() : null;
+
+  const deanGroup = lookupGroup(groupsById, deanGroupId);
+  const labGroup = labGroupId !== null ? lookupGroup(groupsById, labGroupId) : null;
+  const exerciseGroup = exerciseGroupId !== null ? lookupGroup(groupsById, exerciseGroupId) : null;
+  const languageGroup = languageGroupId !== null ? lookupGroup(groupsById, languageGroupId) : null;
 
   if (
     !deanGroup ||
@@ -168,10 +181,11 @@ export function validateGroupSelection(
     return { ok: false, error: 'not-found' };
   }
 
-  if (deanGroup.cohortId !== selection.cohortId || deanGroup.kind !== 'DEAN') {
+  if (deanGroup.cohortId.toLowerCase() !== cohortId || deanGroup.kind !== 'DEAN') {
     return { ok: false, error: 'invalid-input' };
   }
 
+  const normalizedDeanId = deanGroup.id.toLowerCase();
   const subgroupChecks: Array<{ slotKind: Exclude<GroupSlotKind, 'DEAN'>; group: StudentGroupRecord | null }> = [
     { slotKind: 'LAB', group: labGroup ?? null },
     { slotKind: 'EXERCISE', group: exerciseGroup ?? null },
@@ -180,10 +194,10 @@ export function validateGroupSelection(
 
   for (const { slotKind, group } of subgroupChecks) {
     if (!group) continue;
-    if (group.cohortId !== selection.cohortId || group.kind !== slotKind) {
+    if (group.cohortId.toLowerCase() !== cohortId || group.kind !== slotKind) {
       return { ok: false, error: 'invalid-input' };
     }
-    if (group.parentGroupId !== null && group.parentGroupId !== deanGroup.id) {
+    if (group.parentGroupId !== null && group.parentGroupId.toLowerCase() !== normalizedDeanId) {
       return { ok: false, error: 'invalid-input' };
     }
   }
@@ -191,7 +205,7 @@ export function validateGroupSelection(
   const memberships: ResolvedGroupMembership[] = [
     {
       studentGroupId: deanGroup.id,
-      cohortId: selection.cohortId,
+      cohortId: deanGroup.cohortId,
       groupKind: 'DEAN',
       code: deanGroup.code,
     },
@@ -200,7 +214,7 @@ export function validateGroupSelection(
   if (labGroup) {
     memberships.push({
       studentGroupId: labGroup.id,
-      cohortId: selection.cohortId,
+      cohortId: labGroup.cohortId,
       groupKind: 'LAB',
       code: labGroup.code,
     });
@@ -208,7 +222,7 @@ export function validateGroupSelection(
   if (exerciseGroup) {
     memberships.push({
       studentGroupId: exerciseGroup.id,
-      cohortId: selection.cohortId,
+      cohortId: exerciseGroup.cohortId,
       groupKind: 'EXERCISE',
       code: exerciseGroup.code,
     });
@@ -216,7 +230,7 @@ export function validateGroupSelection(
   if (languageGroup) {
     memberships.push({
       studentGroupId: languageGroup.id,
-      cohortId: selection.cohortId,
+      cohortId: languageGroup.cohortId,
       groupKind: 'LANGUAGE',
       code: languageGroup.code,
     });

@@ -11,12 +11,12 @@ import {
   type StudentGroupRecord,
 } from '../src/groups/group-rules.ts';
 
-const COHORT_A = '11111111-1111-4111-8111-111111111101';
-const COHORT_B = '11111111-1111-4111-8111-111111111102';
-const GL1_ID = '22222222-2222-4222-8222-222222222201';
-const GL2_ID = '22222222-2222-4222-8222-222222222202';
-const L3_ID = '22222222-2222-4222-8222-222222222203';
-const L5_GL2_ID = '22222222-2222-4222-8222-222222222204';
+const COHORT_A = 'aaaaaaaa-1111-4111-8111-111111111101';
+const COHORT_B = 'bbbbbbbb-1111-4111-8111-111111111102';
+const GL1_ID = 'cccccccc-2222-4222-8222-222222222201';
+const GL2_ID = 'dddddddd-2222-4222-8222-222222222202';
+const L3_ID = 'eeeeeeee-2222-4222-8222-222222222203';
+const L5_GL2_ID = 'ffffffff-2222-4222-8222-222222222204';
 const C2_ID = '22222222-2222-4222-8222-222222222205';
 const C_COMBINED_ID = '22222222-2222-4222-8222-222222222206';
 const J1_ID = '22222222-2222-4222-8222-222222222207';
@@ -165,6 +165,22 @@ test('validateGroupSelection accepts full selection, dean-only selection, and pa
     groups,
   );
   assert.equal(combinedExerciseResult.ok, true);
+
+  const uppercaseResult = validateGroupSelection(
+    {
+      cohortId: COHORT_A.toUpperCase(),
+      deanGroupId: GL1_ID.toUpperCase(),
+      labGroupId: L3_ID.toUpperCase(),
+      exerciseGroupId: C2_ID.toUpperCase(),
+      languageGroupId: J1_ID.toUpperCase(),
+    },
+    groups,
+  );
+  assert.equal(uppercaseResult.ok, true);
+  if (uppercaseResult.ok) {
+    assert.equal(uppercaseResult.memberships[0]?.cohortId, COHORT_A);
+    assert.equal(uppercaseResult.memberships[1]?.studentGroupId, L3_ID);
+  }
 });
 
 test('validateGroupSelection rejects malformed UUIDs, missing groups, wrong cohort, wrong kind, and wrong parent', () => {

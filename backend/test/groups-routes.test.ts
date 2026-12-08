@@ -6,8 +6,8 @@ import type { GroupsRepo, ListGroupsQuery, SaveMyGroupsInput } from '../src/grou
 import { stubAccountDeps } from './support/app-stubs.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 
-const COHORT_ID = '11111111-1111-4111-8111-111111111101';
-const DEAN_GROUP_ID = '66666666-6666-4666-8666-666666666601';
+const COHORT_ID = 'aaaaaaaa-1111-4111-8111-111111111101';
+const DEAN_GROUP_ID = 'bbbbbbbb-6666-4666-8666-666666666601';
 const LAB_GROUP_ID = '66666666-6666-4666-8666-666666666603';
 const EXERCISE_GROUP_ID = '66666666-6666-4666-8666-666666666604';
 const LANGUAGE_GROUP_ID = '66666666-6666-4666-8666-666666666605';
