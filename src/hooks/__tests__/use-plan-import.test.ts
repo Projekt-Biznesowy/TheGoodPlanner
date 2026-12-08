@@ -64,6 +64,7 @@ function setupController(options: {
       }
       return { ok: true, data: makeResponse() };
     }),
+    importPlanPdf: jest.fn(async (): Promise<PlanImportResult> => ({ ok: true, data: makeResponse() })),
   };
 
   const pickDocument = jest.fn(

@@ -6,10 +6,13 @@ import {
   convertXlsToXlsxBuffer,
   createStoredPlanRecord,
   formatFileSize,
+  isPdfFileName,
+  MAX_PDF_FILES_PER_LAYOUT,
   MAX_PLAN_FILE_SIZE_BYTES,
   parsePlanFileToJson,
   readPickedFileBytes,
   standardizePlanFileName,
+  validatePdfFiles,
   validatePlanFile,
 } from '@/data/import-file';
 
@@ -59,6 +62,62 @@ describe('validatePlanFile', () => {
     expect(res.valid).toBe(false);
     expect(res.error).toContain('przekracza dopuszczalny limit rozmiaru');
     expect(res.error).toContain('10 MB');
+  });
+});
+
+describe('validatePdfFiles', () => {
+  test('accepts one pdf for the grid layout and up to seven day files for the cards layout', () => {
+    expect(validatePdfFiles([{ name: 'imf-ft-1.pdf', size: 61234 }], 'grid')).toEqual({ valid: true });
+    const week = Array.from({ length: 7 }, (_, day) => ({ name: `inf-st-dzien-${day}.PDF`, size: 1024 }));
+    expect(validatePdfFiles(week, 'cards')).toEqual({ valid: true });
+  });
+
+  test('recognises the pdf extension regardless of letter case and surrounding spaces', () => {
+    expect(isPdfFileName(' plan.Pdf ')).toBe(true);
+    expect(isPdfFileName('plan.xlsx')).toBe(false);
+    expect(isPdfFileName('plan.pdf.zip')).toBe(false);
+  });
+
+  test('rejects a file without the pdf extension and names it in the message', () => {
+    expect(validatePdfFiles([{ name: 'a.pdf' }, { name: 'plan.xlsx' }], 'cards')).toEqual({
+      valid: false,
+      issue: 'not-pdf',
+      fileName: 'plan.xlsx',
+      error: 'Plik „plan.xlsx” nie jest plikiem PDF. Wybierz plik z rozszerzeniem .pdf.',
+    });
+  });
+
+  test('rejects a pdf over the 10 MB per-file limit and accepts one exactly at the limit', () => {
+    expect(validatePdfFiles([{ name: 'big.pdf', size: MAX_PLAN_FILE_SIZE_BYTES + 1 }], 'grid')).toEqual({
+      valid: false,
+      issue: 'file-too-large',
+      fileName: 'big.pdf',
+      error: 'Plik „big.pdf” przekracza limit 10 MB na plik.',
+    });
+    expect(validatePdfFiles([{ name: 'edge.pdf', size: MAX_PLAN_FILE_SIZE_BYTES }], 'grid')).toEqual({
+      valid: true,
+    });
+  });
+
+  test('rejects more than seven files for the cards layout', () => {
+    const files = Array.from({ length: MAX_PDF_FILES_PER_LAYOUT.cards + 1 }, (_, i) => ({ name: `d${i}.pdf` }));
+    const result = validatePdfFiles(files, 'cards');
+    expect(result.valid).toBe(false);
+    expect(result).toMatchObject({ issue: 'too-many-files' });
+    expect(result.valid === false && result.error).toContain('najwyżej 7 plików PDF');
+  });
+
+  test('rejects two files for the grid layout', () => {
+    const result = validatePdfFiles([{ name: 'a.pdf' }, { name: 'b.pdf' }], 'grid');
+    expect(result).toEqual({
+      valid: false,
+      issue: 'too-many-files',
+      error: 'Plan siatkowy IMF to jeden plik PDF. Wybierz dokładnie jeden plik.',
+    });
+  });
+
+  test('rejects an empty selection', () => {
+    expect(validatePdfFiles([], 'cards')).toMatchObject({ valid: false, issue: 'no-files' });
   });
 });
 

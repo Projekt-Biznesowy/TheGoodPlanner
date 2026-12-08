@@ -592,10 +592,30 @@ describe('PLAN_IMPORT_ERROR_COPY and getPlanImportErrorCopy', () => {
     'not-found',
     'file-too-large',
     'invalid-xlsx',
+    'invalid-pdf',
+    'pdf-no-text-layer',
+    'pdf-unknown-layout',
+    'pdf-reader-timeout',
     'server-error',
     'network-error',
     'aborted',
   ];
+
+  test('explains what is wrong with the file for every PDF reader rejection and keeps the current plan', () => {
+    expect(getPlanImportErrorCopy('invalid-pdf').description).toContain('.pdf');
+    expect(getPlanImportErrorCopy('pdf-no-text-layer').description).toBe(
+      'Ten PDF to skan bez warstwy tekstowej, więc nie da się z niego odczytać zajęć.',
+    );
+    expect(getPlanImportErrorCopy('pdf-no-text-layer').hint).toContain('Wgraj PDF z tekstem');
+    expect(getPlanImportErrorCopy('pdf-unknown-layout').description).toContain('siatka IMF albo karty FK Planer');
+    expect(getPlanImportErrorCopy('pdf-reader-timeout').description).toContain('limit czasu');
+
+    for (const code of ['invalid-pdf', 'pdf-no-text-layer', 'pdf-unknown-layout', 'pdf-reader-timeout'] as const) {
+      const copy = getPlanImportErrorCopy(code);
+      expect(copy.outcomeUncertain).toBe(false);
+      expect(copy.hint).toContain('Obecny plan działa bez zmian.');
+    }
+  });
 
   test('provides non-empty Polish copy for every PlanImportError code', () => {
     expect(Object.keys(PLAN_IMPORT_ERROR_COPY).sort()).toEqual([...allErrorCodes].sort());
@@ -609,7 +629,13 @@ describe('PLAN_IMPORT_ERROR_COPY and getPlanImportErrorCopy', () => {
   });
 
   test('marks retryable vs non-retryable errors and requiresSignIn accurately', () => {
-    const retryableCodes: PlanImportError[] = ['network-error', 'server-error', 'not-found', 'aborted'];
+    const retryableCodes: PlanImportError[] = [
+      'network-error',
+      'server-error',
+      'not-found',
+      'aborted',
+      'pdf-reader-timeout',
+    ];
     const nonRetryableCodes: PlanImportError[] = [
       'api-not-configured',
       'cohort-not-configured',
@@ -618,6 +644,9 @@ describe('PLAN_IMPORT_ERROR_COPY and getPlanImportErrorCopy', () => {
       'forbidden',
       'file-too-large',
       'invalid-xlsx',
+      'invalid-pdf',
+      'pdf-no-text-layer',
+      'pdf-unknown-layout',
     ];
 
     for (const code of retryableCodes) {
