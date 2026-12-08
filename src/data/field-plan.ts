@@ -29,8 +29,12 @@ function minutes(time: string): number {
   return hours * 60 + mins;
 }
 
+function dayPrefix(dayId: string): string {
+  return dayId.split('-')[0];
+}
+
 function dayIndex(dayId: string): number {
-  return DAY_ORDER.indexOf(dayId.split('-')[0]);
+  return DAY_ORDER.indexOf(dayPrefix(dayId));
 }
 
 function byDayAndTime(a: FieldClass, b: FieldClass): number {
@@ -141,7 +145,8 @@ export function tabCardMeta(item: FieldClass): string {
 }
 
 export function classesForDay(items: FieldClass[], dayId: string): FieldClass[] {
-  return items.filter((item) => item.dayId === dayId).sort(byDayAndTime);
+  const targetPrefix = dayPrefix(dayId);
+  return items.filter((item) => dayPrefix(item.dayId) === targetPrefix).sort(byDayAndTime);
 }
 
 function toPlanItem(item: FieldClass): ScheduleClassItem {

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import {
   createHttpClient,
   normalizeApiBaseUrl,
+  parsePlanVersion,
   parseRetryAfter,
   type HttpClientOptions,
   type HttpFetch,
@@ -83,6 +84,18 @@ describe('parseRetryAfter', () => {
     expect(parseRetryAfter('Mon, 07 Dec 2026 12:01:30 GMT', () => nowMs)).toBe(90);
     expect(parseRetryAfter('Mon, 07 Dec 2026 11:59:00 GMT', () => nowMs)).toBe(0);
     expect(parseRetryAfter('not-a-date', () => nowMs)).toBeUndefined();
+  });
+});
+
+describe('parsePlanVersion', () => {
+  test('parses non-negative integer versions including 0 and ignores invalid headers', () => {
+    expect(parsePlanVersion('0')).toBe(0);
+    expect(parsePlanVersion(' 42 ')).toBe(42);
+    expect(parsePlanVersion('-1')).toBeUndefined();
+    expect(parsePlanVersion('4.5')).toBeUndefined();
+    expect(parsePlanVersion('v4')).toBeUndefined();
+    expect(parsePlanVersion('')).toBeUndefined();
+    expect(parsePlanVersion(null)).toBeUndefined();
   });
 });
 
@@ -170,7 +183,7 @@ describe('createHttpClient', () => {
     expect(calls[3].init?.headers).toEqual({});
   });
 
-  test('handles 204 No Content and extracts ETag and X-Plan-Hash headers', async () => {
+  test('handles 204 No Content and extracts ETag, X-Plan-Version, and X-Plan-Hash headers', async () => {
     const fetchFn = jest
       .fn<HttpFetch>()
       .mockResolvedValueOnce(makeResponse({ status: 204 }))
@@ -178,7 +191,7 @@ describe('createHttpClient', () => {
         makeResponse({
           status: 200,
           body: JSON.stringify({ classes: [] }),
-          headers: { ETag: '"plan-v2"', 'X-Plan-Hash': 'sha256-abc' },
+          headers: { ETag: '"plan-v2"', 'X-Plan-Version': '2', 'X-Plan-Hash': 'sha256-abc' },
         }),
       );
     const client = createHttpClient({ baseUrl: 'http://localhost:3000', fetchFn });
@@ -192,8 +205,87 @@ describe('createHttpClient', () => {
       status: 200,
       data: { classes: [] },
       etag: '"plan-v2"',
+      planVersion: 2,
       planHash: 'sha256-abc',
     });
+  });
+
+  test('handles 304 Not Modified as typed success with ETag, X-Plan-Version, and X-Plan-Hash including version 0', async () => {
+    const fetchFn = jest
+      .fn<HttpFetch>()
+      .mockResolvedValueOnce(
+        makeResponse({
+          status: 304,
+          body: '',
+          headers: {
+            ETag: '"sha256:8c3d"',
+            'X-Plan-Version': '4',
+            'X-Plan-Hash': 'sha256:8c3d',
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeResponse({
+          status: 304,
+          body: '',
+          headers: {
+            ETag: '"sha256:000"',
+            'X-Plan-Version': '0',
+            'X-Plan-Hash': 'sha256:000',
+          },
+        }),
+      );
+    const client = createHttpClient({ baseUrl: 'http://localhost:3000', fetchFn });
+
+    const cachedResult = await client.get('/plans/my', {
+      token: 'tok-1',
+      headers: { 'If-None-Match': 'sha256:8c3d' },
+    });
+    expect(cachedResult).toEqual({
+      ok: true,
+      status: 304,
+      data: undefined,
+      etag: '"sha256:8c3d"',
+      planVersion: 4,
+      planHash: 'sha256:8c3d',
+    });
+
+    const zeroVersionResult = await client.get('/plans/my', {
+      token: 'tok-1',
+      headers: { 'If-None-Match': 'sha256:000' },
+    });
+    expect(fetchFn.mock.calls[1][1]?.headers).toEqual({
+      'If-None-Match': 'sha256:000',
+      Authorization: 'Bearer tok-1',
+    });
+    expect(zeroVersionResult).toEqual({
+      ok: true,
+      status: 304,
+      data: undefined,
+      etag: '"sha256:000"',
+      planVersion: 0,
+      planHash: 'sha256:000',
+    });
+  });
+
+  test('ignores malformed X-Plan-Version headers without failing the response', async () => {
+    const fetchFn = jest.fn<HttpFetch>().mockResolvedValueOnce(
+      makeResponse({
+        status: 200,
+        body: JSON.stringify({ ok: true }),
+        headers: { 'X-Plan-Version': 'invalid-version', 'X-Plan-Hash': 'sha256:ok' },
+      }),
+    );
+    const client = createHttpClient({ baseUrl: 'http://localhost:3000', fetchFn });
+
+    const result = await client.get<{ ok: boolean }>('/plans/my');
+    expect(result).toEqual({
+      ok: true,
+      status: 200,
+      data: { ok: true },
+      planHash: 'sha256:ok',
+    });
+    expect(result.ok && result.planVersion).toBeUndefined();
   });
 
   test('maps 4xx { error } and parses Retry-After header and body fallback', async () => {

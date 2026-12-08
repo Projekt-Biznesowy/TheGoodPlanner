@@ -1,6 +1,14 @@
 import { describe, expect, test } from '@jest/globals';
 
-import { dayContent, hiddenCountLabel, planChangeBanner, planViewState, shownSync } from '@/data/day-plan';
+import {
+  dayContent,
+  hiddenCountLabel,
+  initialPlanFetchErrorCopy,
+  isNonNetworkPlanError,
+  planChangeBanner,
+  planViewState,
+  shownSync,
+} from '@/data/day-plan';
 import { SCHEDULE_DAYS } from '@/data/mock-schedule';
 import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
 import type { AppNotification } from '@/services/notifications-types';
@@ -136,5 +144,25 @@ describe('shownSync', () => {
     expect(shownSync({ sync: 'failed', fromOffline: true }, true)).toBe('failed');
     expect(shownSync({ sync: 'failed', fromOffline: false }, false)).toBe('failed');
     expect(shownSync({ sync: 'ok', fromOffline: false }, false)).toBe('ok');
+  });
+});
+
+describe('initial plan fetch errors', () => {
+  test('treats non-network errors as server or access errors instead of missing internet', () => {
+    expect(isNonNetworkPlanError('server-error')).toBe(true);
+    expect(isNonNetworkPlanError('unavailable')).toBe(true);
+    expect(isNonNetworkPlanError('forbidden')).toBe(true);
+    expect(isNonNetworkPlanError('invalid-input')).toBe(true);
+    expect(isNonNetworkPlanError('unauthorized')).toBe(true);
+
+    expect(isNonNetworkPlanError('network-error')).toBe(false);
+    expect(isNonNetworkPlanError(null)).toBe(false);
+
+    expect(initialPlanFetchErrorCopy('server-error').title).toBe('Nie udało się pobrać planu');
+    expect(initialPlanFetchErrorCopy('forbidden')).toEqual({
+      title: 'Nie udało się pobrać planu',
+      description: 'Brak uprawnień do pobrania tego planu.',
+    });
+    expect(initialPlanFetchErrorCopy('invalid-input').description).toContain('Nieprawidłowe');
   });
 });
