@@ -1,33 +1,70 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 language: "pl-PL"
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
 
 reviews:
   profile: "assertive"
-  # Bot wystawia status "Request changes", gdy znajdzie błędy, i automatycznie zmienia na "Approve" po poprawkach
+  # false = bot wystawia komentarze z opinią, ale nie blokuje twardo merge'a statusem "Request changes"
+  # true = bot będzie blokował, ale też może zatwierdzić ci zmiany przez co sam możesz dać merge jak zmienisz lub po prostu dasz 'resolve'
   request_changes_workflow: true
-  # Jeśli review przerwie się błędem technicznym, status check zakończy się niepowodzeniem i zablokuje merge
-  fail_commit_status: true
+  # false = tryb na żądanie nie blokuje PR-ów bez wywołania bota
+  fail_commit_status: false
   high_level_summary: true
   collapse_walkthrough: false
+  review_status: false
+
+  finishing_touches:
+    autofix:
+      enabled: false
 
   auto_review:
-    # Wyłączamy start przed CI (zarówno przy otwarciu PR, jak i przy kolejnych pushach) —
-    # bota wywoła dopiero GitHub Actions po zielonych testach
+    # Wyłączone: review startuje wyłącznie ręcznie po wpisaniu @coderabbitai review
     enabled: false
     auto_incremental_review: false
     drafts: false
 
-  # Wasze wytyczne, względem których CodeRabbit sprawdza kod w każdym PR:
+  path_filters:
+    - "!**/package-lock.json"
+    - "!assets/**"
+    - "!expo-env.d.ts"
+
   path_instructions:
     - path: "**/*"
       instructions: |
-        Sprawdzaj kod w projekcie pod kątem:
-        1. Błędów logicznych, przypadków brzegowych (edge-cases) i braku obsługi wyjątków.
-        2. Bezpieczeństwa (brak kluczy API/haseł w kodzie, podatności SQL injection, XSS, błędów autoryzacji).
-        3. Czytelności kodu, sensownego nazewnictwa oraz braku martwego kodu (zakomentowane bloki, zbędne logi debugujące).
-        4. Zgodności z zasadami czystego kodu (brak duplikacji, krótkie i spójne funkcje).
-    - path: "tests/**"
+        Sprawdź, czy zmiany realizują opis PR / przekazane polecenie oraz oceń kod pod kątem:
+        1. Błędów logicznych, edge-case'ów i braku obsługi wyjątków.
+        2. Bezpieczeństwa (brak sekretów/kluczy/haseł w kodzie i wycieków .env, SQL injection, XSS, błędów autoryzacji).
+        3. Czytelności, nazewnictwa i braku martwego kodu (zakomentowane bloki, zbędne console.log).
+        4. Zasad czystego kodu (brak duplikacji, krótkie funkcje).
+
+        Podziel wszystkie swoje uwagi wyraźnie na dwie kategorie:
+        - [ZMIANA KONIECZNA] — błędy, luki bezpieczeństwa, niespełnienie celu PR / polecenia, naruszenie architektury projektu.
+        - [ZMIANA MOŻLIWA] — usprawnienia czytelności, refaktoryzacja, drobne sugestie stylistyczne (nieblokujące).
+
+    - path: "src/**"
       instructions: |
-        Sprawdź, czy testy zawierają rzeczywiste asercje i weryfikują scenariusze błędów, a nie tylko wywołują funkcje.
+        Reguły projektu (Expo / React Native):
+        - Brak bezpośredniego fetch lub wywołań mocków w src/app/, src/components/ i src/state/ (tylko przez src/services/<domain>.ts).
+        - Tokeny kolorów/odstępów/typografii wyłącznie z src/constants/theme.ts (light i dark mode).
+        - Teksty UI po polsku; kod, identyfikatory i komentarze po angielsku (`starosta` zostaje bez tłumaczenia).
+        - Zgodność z React Compilerem (brak synchronicznego setState w useEffect, brak mutacji props/state).
+
+    - path: "backend/**"
+      instructions: |
+        Reguły projektu (Fastify v5 + PostgreSQL):
+        - Każda trasa jawnie deklaruje dostęp (default deny) i sprawdza ownership zasobu.
+        - Brak hardcoded haseł/sekretów; zmiany schematu DB tylko przez numerowane migracje .sql w backend/migrations/.
+
+    - path: "src/**/__tests__/**"
+      instructions: |
+        Sprawdź, czy testy mają rzeczywiste asercje i scenariusze błędów, nazwy opisujące zachowanie oraz brak komentarzy/docstringów (reguła projektu).
+
+    - path: "backend/test/**"
+      instructions: |
+        Sprawdź, czy testy (node:test) mają rzeczywiste asercje i pokrywają przypadki błędów oraz autoryzacji.
 
 chat:
   auto_reply: true
