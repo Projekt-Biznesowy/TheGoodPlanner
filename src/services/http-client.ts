@@ -40,6 +40,7 @@ export type HttpSuccess<T> = {
   status: number;
   data: T;
   etag?: string;
+  planVersion?: number;
   planHash?: string;
 };
 
@@ -142,6 +143,18 @@ export function parseRetryAfter(
     return undefined;
   }
   return Math.max(0, Math.ceil((parsedMs - now()) / 1000));
+}
+
+/**
+ * Parses a non-negative integer `X-Plan-Version` header value.
+ */
+export function parsePlanVersion(value: string | null | undefined): number | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed || !/^\d+$/.test(trimmed)) {
+    return undefined;
+  }
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : undefined;
 }
 
 function readHeader(headers: HeaderSource, targetName: string): string | undefined {
@@ -338,8 +351,10 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
     options.baseUrl === undefined
       ? normalizeApiBaseUrl(process.env.EXPO_PUBLIC_API_URL)
       : normalizeApiBaseUrl(options.baseUrl ?? undefined);
+
   const parsedBaseUrl = baseUrl ? new URL(baseUrl) : null;
   const isProduction = options.isProduction ?? !isDevBuild();
+
   const defaultTimeoutMs = options.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS;
   const now = options.now ?? Date.now;
 
@@ -429,6 +444,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
 
     try {
       const headers = buildRequestHeaders(req.headers, req.token, hasJsonBody);
+
       if (
         parsedBaseUrl &&
         hasRequestCredentials(req, headers) &&
@@ -453,15 +469,17 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
 
       const headerSource = response.headers as unknown as HeaderSource;
       const etag = readHeader(headerSource, 'etag')?.trim() || undefined;
+      const planVersion = parsePlanVersion(readHeader(headerSource, 'x-plan-version'));
       const planHash = readHeader(headerSource, 'x-plan-hash')?.trim() || undefined;
       const retryAfterHeader = parseRetryAfter(readHeader(headerSource, 'retry-after'), now);
 
-      if (response.status === 204) {
+      if (response.status === 204 || response.status === 304) {
         return {
           ok: true,
-          status: 204,
+          status: response.status,
           data: undefined as T,
           ...(etag ? { etag } : {}),
+          ...(planVersion !== undefined ? { planVersion } : {}),
           ...(planHash ? { planHash } : {}),
         };
       }
@@ -481,6 +499,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
           status: response.status,
           data: parsed.value as T,
           ...(etag ? { etag } : {}),
+          ...(planVersion !== undefined ? { planVersion } : {}),
           ...(planHash ? { planHash } : {}),
         };
       }

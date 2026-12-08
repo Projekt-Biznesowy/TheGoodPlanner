@@ -14,7 +14,7 @@ import {
   type RoomProposalDecision,
   roomProposalsService,
 } from '@/services/room-proposals';
-import { useSchedule } from '@/state/schedule-store';
+import { usePlanRepository } from '@/state/plan-repository';
 import { useSession } from '@/state/session';
 
 export type RoomProposalsStatus = 'loading' | 'ready' | 'error';
@@ -45,7 +45,7 @@ const RoomProposalsContext = createContext<RoomProposalsValue | null>(null);
 /** Room change proposals of the signed-in user, shared by the lecturer plan, tab badge, proposals screen, and starosta form. */
 export function RoomProposalsProvider({ children }: { children: ReactNode }) {
   const { user } = useSession();
-  const { applyChange } = useSchedule();
+  const { applyChange } = usePlanRepository();
   const userId = user?.id ?? null;
   const role = user?.role ?? null;
   const userName = user?.name;

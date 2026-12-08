@@ -1,11 +1,13 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icon';
-import { ClassCard, ScreenHeader, TextField, TypeBadge } from '@/components/ui';
+import { ClassCard, ErrorState, LoadingState, OfflineBanner, ScreenHeader, TextField, TypeBadge } from '@/components/ui';
+import { formatOfflineTimestamp } from '@/components/ui/offline-banner';
 import { font, MaxContentWidth } from '@/constants/theme';
+import { initialPlanFetchErrorCopy, isNonNetworkPlanError } from '@/data/day-plan';
 import {
   bellAccessibilityLabel,
   canRemoveTeamsLink,
@@ -22,13 +24,14 @@ import { badgeFor } from '@/data/notifications';
 import { pendingProposalsSubtitle } from '@/data/room-proposals';
 import { useTheme } from '@/hooks/use-theme';
 import { useNotifications } from '@/state/notifications';
+import { usePlanRepository } from '@/state/plan-repository';
 import { useRoomProposals } from '@/state/room-proposals';
-import { useSchedule } from '@/state/schedule-store';
 
 /** Lecturer's plan from ProwadzacyPlan.dc.html (Figma "Prowadzący · Plan dnia i link Teams"). */
 export default function LecturerPlanScreen() {
   const theme = useTheme();
-  const { days, setTeamsUrl } = useSchedule();
+  const repo = usePlanRepository();
+  const { days, setTeamsUrl } = repo;
   const { unreadCount } = useNotifications();
   const { items: proposals, pendingCount } = useRoomProposals();
   const [teamsEditor, setTeamsEditor] = useState<TeamsEditorState | null>(null);
@@ -37,6 +40,12 @@ export default function LecturerPlanScreen() {
   const unreadBadge = badgeFor(unreadCount);
   const proposalsSubtitle = pendingProposalsSubtitle(proposals);
   const hasPendingProposals = pendingCount > 0;
+  const viewState = repo.viewState;
+  const showsPlan = (viewState === 'ready' || viewState === 'offline' || viewState === 'error') && days.length > 0;
+  const savedAtLabel = formatOfflineTimestamp(repo.bannerTimestamp);
+  const isVersionStale = repo.staleReason === 'version-mismatch';
+  const initialFetchError = initialPlanFetchErrorCopy(repo.errorCode);
+  const headerEyebrow = days.length > 0 ? lecturerHeader(days) : 'Plan prowadzącego · dr Anna Nowak';
 
   const handleSaveTeams = (classId: string | null) => {
     if (!teamsEditor) {
@@ -63,7 +72,7 @@ export default function LecturerPlanScreen() {
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <View style={styles.headerWrap}>
         <ScreenHeader
-          eyebrow={lecturerHeader(days)}
+          eyebrow={headerEyebrow}
           title="Mój plan"
           right={
             <Pressable
@@ -82,7 +91,77 @@ export default function LecturerPlanScreen() {
         />
       </View>
 
-      <ScrollView contentContainerStyle={styles.main} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.main}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={repo.isRefreshing}
+            onRefresh={() => void repo.refresh({ reason: 'manual', force: true })}
+            tintColor={theme.primary}
+            colors={[theme.primary]}
+          />
+        }>
+        {viewState === 'loading' ? (
+          <LoadingState
+            label="Pobieramy Twój plan…"
+            hint="Po pobraniu plan zapisze się na telefonie i będzie działał też bez internetu."
+          />
+        ) : null}
+        {viewState === 'no-network' ? (
+          repo.lecturerNotLinked ? (
+            <ErrorState
+              variant="screen"
+              title="Konto niepowiązane z planem"
+              description="Twoje konto prowadzącego nie jest jeszcze powiązane z planem zajęć. Skontaktuj się z administratorem."
+              onRetry={() => void repo.retry()}
+              retrying={repo.retrying}
+            />
+          ) : !repo.isOffline && isNonNetworkPlanError(repo.errorCode) ? (
+            <ErrorState
+              variant="screen"
+              title={initialFetchError.title}
+              description={initialFetchError.description}
+              onRetry={() => void repo.retry()}
+              retrying={repo.retrying}
+            />
+          ) : (
+            <ErrorState
+              variant="screen"
+              icon="wifioff"
+              title="Brak połączenia z internetem"
+              description="Pierwsze pobranie planu wymaga internetu. Potem plan zapisze się na telefonie i będzie działał też offline."
+              onRetry={() => void repo.retry()}
+              retrying={repo.retrying}
+            />
+          )
+        ) : null}
+        {viewState === 'offline' ? (
+          <OfflineBanner
+            title={isVersionStale ? 'Plan może być nieaktualny' : undefined}
+            storedAt={repo.bannerTimestamp}
+            message={
+              isVersionStale
+                ? `Plan na serwerze zmienił się od ostatniej aktualizacji${savedAtLabel ? ` (${savedAtLabel})` : ''}. Odśwież po połączeniu z internetem.`
+                : `Pokazujemy plan zapisany na telefonie${savedAtLabel ? ` (${savedAtLabel})` : ''}. Zmiany wyślesz po połączeniu z internetem.`
+            }
+          />
+        ) : null}
+        {viewState === 'error' ? (
+          <ErrorState
+            title={isVersionStale ? 'Plan może być nieaktualny' : 'Nie udało się odświeżyć planu'}
+            description={
+              isVersionStale
+                ? `Plan na serwerze zmienił się, ale nie udało się go pobrać. Pokazujemy zapisaną kopię${savedAtLabel ? ` (${savedAtLabel})` : ''}.`
+                : `Serwer nie odpowiada. Pokazujemy plan zapisany na telefonie${savedAtLabel ? ` (${savedAtLabel})` : ''}, więc może nie mieć najnowszych zmian.`
+            }
+            onRetry={() => void repo.retry()}
+            retrying={repo.retrying}
+          />
+        ) : null}
+
+        {showsPlan ? (
+          <>
         <Pressable
           accessibilityRole="link"
           accessibilityLabel={proposalsCardAccessibilityLabel(pendingCount)}
@@ -203,6 +282,8 @@ export default function LecturerPlanScreen() {
             </ClassCard>
           );
         })}
+          </>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
