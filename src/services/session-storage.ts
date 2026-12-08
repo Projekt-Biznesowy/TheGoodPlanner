@@ -1,12 +1,12 @@
 import * as SecureStore from 'expo-secure-store';
 
 import type { AuthSession } from '@/services/auth-types';
-import { parseSession, serializeSession, SESSION_STORAGE_KEY } from '@/services/session-storage-parse';
+import { getSessionStorageKey, parseSession, serializeSession } from '@/services/session-storage-parse';
 
 /** Reads the persisted session from device secure storage. */
 export async function loadSession(): Promise<AuthSession | null> {
   try {
-    const raw = await SecureStore.getItemAsync(SESSION_STORAGE_KEY);
+    const raw = await SecureStore.getItemAsync(getSessionStorageKey(process.env.EXPO_PUBLIC_API_URL));
     return parseSession(raw);
   } catch {
     return null;
@@ -15,10 +15,10 @@ export async function loadSession(): Promise<AuthSession | null> {
 
 /** Persists the current session in device secure storage. */
 export async function saveSession(session: AuthSession): Promise<void> {
-  await SecureStore.setItemAsync(SESSION_STORAGE_KEY, serializeSession(session));
+  await SecureStore.setItemAsync(getSessionStorageKey(process.env.EXPO_PUBLIC_API_URL), serializeSession(session));
 }
 
 /** Removes the persisted session from device secure storage. */
 export async function clearSession(): Promise<void> {
-  await SecureStore.deleteItemAsync(SESSION_STORAGE_KEY);
+  await SecureStore.deleteItemAsync(getSessionStorageKey(process.env.EXPO_PUBLIC_API_URL));
 }

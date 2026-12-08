@@ -144,6 +144,7 @@ test('email_verification sets expected defaults and enforces purpose, code_hash,
     "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'email_verification'",
   );
   assert.ok(indexes.rows.some((r) => r.indexname === 'email_verification_user_idx'));
+  assert.ok(indexes.rows.some((r) => r.indexname === 'email_verification_live_idx'));
 
   await rejects(pool, insertVerification, [userId, 'EMAIL_VERIFY', codeHash()], '23514');
   await rejects(pool, insertVerification, [userId, 'other', codeHash()], '23514');
@@ -192,13 +193,15 @@ test('migration 0004 supports down and up round-trip cleanly', async (t) => {
     dir: DEFAULT_MIGRATIONS_DIR,
     migrationsTable: MIGRATIONS_TABLE,
     direction: 'down',
-    count: 3,
+    count: 5,
     checkOrder: true,
     singleTransaction: true,
     ignorePattern: '(?!.*\\.sql$).*',
     logger: silentMigrationLogger,
   });
   assert.deepEqual(down.map((m) => m.name), [
+    '0008_changes_notifications',
+    '0007_email_verification_live_code',
     '0006_groups',
     '0005_university_schedule',
     '0004_users_schema_completion',
@@ -220,6 +223,8 @@ test('migration 0004 supports down and up round-trip cleanly', async (t) => {
     '0004_users_schema_completion',
     '0005_university_schedule',
     '0006_groups',
+    '0007_email_verification_live_code',
+    '0008_changes_notifications',
   ]);
 
   const upCols = await pool.query<{ column_name: string }>(
@@ -231,4 +236,28 @@ test('migration 0004 supports down and up round-trip cleanly', async (t) => {
   const domainRows = await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM email_domain_role');
   assert.equal(domainRows.rows[0]!.n, 3);
   await rejects(pool, insertUser, ['Upper@student.pk.edu.pl', 'h', 'student'], '23514');
+});
+
+test('email_verification allows one live code per user and purpose and any number of used ones', async (t) => {
+  const { pool } = await createMigratedTestDatabase(t);
+  const { rows: users } = await pool.query<{ id: string }>(insertUser, ['ola@student.pk.edu.pl', 'h', 'student']);
+  const userId = users[0]!.id;
+  const { rows: other } = await pool.query<{ id: string }>(insertUser, ['ewa@student.pk.edu.pl', 'h', 'student']);
+
+  await pool.query(insertVerification, [userId, 'email_verify', codeHash()]);
+  await rejects(pool, insertVerification, [userId, 'email_verify', codeHash()], '23505');
+  await pool.query(insertVerification, [userId, 'password_reset', codeHash()]);
+  await pool.query(insertVerification, [other[0]!.id, 'email_verify', codeHash()]);
+
+  await pool.query("UPDATE email_verification SET used_at = now() WHERE user_id = $1 AND purpose = 'email_verify'", [userId]);
+  await pool.query(insertVerification, [userId, 'email_verify', codeHash()]);
+  await pool.query("UPDATE email_verification SET used_at = now() WHERE user_id = $1 AND purpose = 'email_verify' AND used_at IS NULL", [userId]);
+  await pool.query(insertVerification, [userId, 'email_verify', codeHash()]);
+
+  const { rows } = await pool.query<{ live: number; used: number }>(
+    `SELECT count(*) FILTER (WHERE used_at IS NULL)::int AS live, count(*) FILTER (WHERE used_at IS NOT NULL)::int AS used
+       FROM email_verification WHERE user_id = $1 AND purpose = 'email_verify'`,
+    [userId],
+  );
+  assert.deepEqual(rows[0], { live: 1, used: 2 });
 });

@@ -1,0 +1,1566 @@
+openapi: 3.1.0
+info:
+  title: TheGoodPlanner Plan API
+  version: 0.1.0
+  description: |
+    Sprint 3 API contract for all plan-related endpoints of TheGoodPlanner (SCRUM-83, Epic SCRUM-82 / Phase 0 SCRUM-45).
+    Covers XLSX import, personal/lecturer/group/field plans, plan version checks, group listing, one-time group choice,
+    group change requests (student & starosta), and lecturer change notices.
+
+    Conventions:
+    - Authentication: `Authorization: Bearer <session-token>` (server-side session in PostgreSQL `session` table).
+    - Error payload: every 4xx/5xx error returns `{ "error": "<kebab-case-code>" }` (matching `backend/src/accounts/routes.ts`).
+    - Plan sync headers: plan-returning endpoints include `X-Plan-Version` and `X-Plan-Hash` so the mobile app can compare
+      with its device-stored copy and replace it atomically when the version changes.
+    - Contract change policy (post 2026-12-07): any change to an endpoint, schema, or error code must be announced to the team
+      and reflected in the example payloads in the same commit.
+
+servers:
+  - url: http://127.0.0.1:3000
+    description: Local Fastify development server
+  - url: https://api.thegoodplanner.example
+    description: Demo / staging server (Render)
+
+tags:
+  - name: Plan Import
+    description: Admin XLSX timetable import (`import-plan`).
+  - name: Plans
+    description: Effective plan, version check, lecturer plan, group plan, and field browser (`read-own-plan`).
+  - name: Groups
+    description: Group listing, one-time initial group choice (`choose-own-groups`), and group change requests (`request-group-change`, `decide-group-change`, `edit-group-assignments`).
+  - name: Change Notices
+    description: Lecturer schedule change notices (`submit-change-notice`).
+
+security:
+  - bearerAuth: []
+
+paths:
+  /imports/xlsx:
+    post:
+      tags: [Plan Import]
+      summary: Import a PK XLSX timetable for a cohort
+      description: |
+        Parses an uploaded Politechnika Krakowska `.xlsx` timetable, creates or updates `class_series` and `class_occurrence`
+        rows for the target `cohort`, bumps `cohort.plan_version` and `cohort.plan_hash`, and records a `plan_import` row.
+        **Allowed roles:** `admin` (`import-plan`).
+      x-roles: [admin]
+      x-permission-action: import-plan
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, cohortId]
+              properties:
+                cohortId:
+                  type: string
+                  format: uuid
+                  description: Target cohort UUID (`cohort.id`).
+                file:
+                  type: string
+                  format: binary
+                  description: PK timetable `.xlsx` file (max 10 MB).
+            encoding:
+              file:
+                contentType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+            example:
+              cohortId: 11111111-1111-4111-8111-111111111101
+              file: '<binary .xlsx bytes: plan_informatyka_sem3_2026.xlsx>'
+      responses:
+        '201':
+          description: XLSX imported and effective plan version bumped.
+          headers:
+            X-Plan-Version:
+              schema: { type: integer, minimum: 1 }
+            X-Plan-Hash:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/XlsxImportResponse'
+              example:
+                importId: 22222222-2222-4222-8222-222222222201
+                cohortId: 11111111-1111-4111-8111-111111111101
+                status: COMPLETED
+                fileName: plan_informatyka_sem3_2026.xlsx
+                fileSize: 48210
+                fileSha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+                newCount: 14
+                changedCount: 0
+                conflictCount: 0
+                planVersion: 1
+                planHash: sha256:4a7f9c2e1b8d0f3a
+                report:
+                  warnings: []
+                  errors: []
+                completedAt: '2026-12-07T10:15:00.000Z'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          description: Uploaded file exceeds the 10 MB limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: file-too-large
+        '422':
+          description: File is not a valid PK XLSX timetable or failed structural parsing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: invalid-xlsx
+
+  /plans/version:
+    get:
+      tags: [Plans]
+      summary: Check the current effective plan version and hash
+      description: |
+        Lightweight sync check called on app start, pull-to-refresh, or after a `plan changed` push notification.
+        The app compares `planVersion` / `planHash` against the copy stored on the device and only downloads `GET /plans/my`
+        when they differ.
+        **Allowed roles:** `student`, `starosta`, `lecturer`, `admin` (`read-own-plan`).
+      x-roles: [student, starosta, lecturer, admin]
+      x-permission-action: read-own-plan
+      responses:
+        '200':
+          description: Current version metadata for the caller's plan.
+          headers:
+            X-Plan-Version:
+              schema: { type: integer, minimum: 0 }
+            X-Plan-Hash:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanVersionResponse'
+              example:
+                cohortId: 11111111-1111-4111-8111-111111111101
+                planVersion: 4
+                planHash: sha256:8c3d1e9a7b2f4012
+                updatedAt: '2026-12-07T09:30:00.000Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/GroupsNotChosen'
+
+  /plans/my:
+    get:
+      tags: [Plans]
+      summary: Get the caller's complete effective plan
+      description: |
+        Returns the caller's official effective plan (base imported plan filtered by `group_membership`, with active
+        `change_notice` overrides already applied by the server), plus semester calendar metadata and server-stored
+        `plan_entry` personalization (`ADDED_CLASS`, `HIDDEN_CLASS`) if synced.
+        The mobile app replaces its device-stored copy as a whole whenever `planVersion` or `planHash` differs.
+        **Allowed roles:** `student`, `starosta`, `lecturer`, `admin` (`read-own-plan`).
+      x-roles: [student, starosta, lecturer, admin]
+      x-permission-action: read-own-plan
+      parameters:
+        - name: weekStart
+          in: query
+          required: false
+          description: Optional Monday ISO date (`YYYY-MM-DD`) to scope `occurrences` to a single week; omit for the full semester.
+          schema:
+            type: string
+            format: date
+            example: '2026-11-09'
+        - name: If-None-Match
+          in: header
+          required: false
+          description: Previously cached `planHash` for conditional GET.
+          schema:
+            type: string
+            example: 'sha256:8c3d1e9a7b2f4012'
+      responses:
+        '200':
+          description: Complete effective plan for the caller.
+          headers:
+            X-Plan-Version:
+              schema: { type: integer, minimum: 0 }
+            X-Plan-Hash:
+              schema: { type: string }
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyPlanResponse'
+              example:
+                planVersion: 4
+                planHash: sha256:8c3d1e9a7b2f4012
+                savedAt: '2026-12-07T09:30:05.000Z'
+                cohort:
+                  id: 11111111-1111-4111-8111-111111111101
+                  facultyCode: WIiM
+                  fieldName: Informatyka
+                  degree: FIRST
+                  studyMode: FULL_TIME
+                  academicYear: '2026/2027'
+                  semester: 3
+                  specialization: null
+                groups:
+                  deanGroup: GL1
+                  labGroup: L3
+                  exerciseGroup: C2
+                  languageGroup: ANG-B2
+                semester:
+                  startDate: '2026-10-01'
+                  endDate: '2027-01-31'
+                  weekAStart: '2026-11-09'
+                  daysOff:
+                    - date: '2026-11-11'
+                      label: Święto Niepodległości
+                occurrences:
+                  - id: 33333333-3333-4333-8333-333333333301
+                    seriesId: 44444444-4444-4444-8444-444444444401
+                    date: '2026-11-09'
+                    weekday: 1
+                    startTime: '08:30'
+                    endTime: '10:00'
+                    kind: LECTURE
+                    subjectName: Systemy operacyjne
+                    subjectCode: SO
+                    roomCode: A-1
+                    lecturerName: dr hab. Marek Wójcik
+                    deliveryMode: IN_PERSON
+                    recurrence: WEEKLY
+                    status: SCHEDULED
+                    teamsLink: null
+                    groupLabel: GL1–GL3
+                    changeNotice: null
+                  - id: 33333333-3333-4333-8333-333333333302
+                    seriesId: 44444444-4444-4444-8444-444444444402
+                    date: '2026-11-09'
+                    weekday: 1
+                    startTime: '12:00'
+                    endTime: '13:30'
+                    kind: LECTURE
+                    subjectName: Hurtownie danych
+                    subjectCode: HD
+                    roomCode: Zdalnie
+                    lecturerName: dr Anna Nowak
+                    deliveryMode: ONLINE
+                    recurrence: WEEKLY
+                    status: CHANGED
+                    teamsLink: https://teams.microsoft.com/l/meetup-join/example
+                    groupLabel: GL1–GL3
+                    changeNotice:
+                      id: 77777777-7777-4777-8777-777777777701
+                      kind: ROOM_CHANGE
+                      scope: OCCURRENCE
+                      comment: Przeniesione na Teams
+                personalization:
+                  addedSeriesIds: []
+                  hiddenSeriesIds: []
+        '304':
+          description: Plan hash matches `If-None-Match`; device copy is up to date.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/GroupsNotChosen'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /plans/lecturer:
+    get:
+      tags: [Plans]
+      summary: Get the signed-in lecturer's teaching plan
+      description: |
+        Returns all `class_occurrence` records belonging to `class_series` linked to the caller's `lecturer` record,
+        with active change notices already applied.
+        **Allowed roles:** `lecturer` (`read-own-plan`).
+      x-roles: [lecturer]
+      x-permission-action: read-own-plan
+      parameters:
+        - name: weekStart
+          in: query
+          required: false
+          description: Optional Monday ISO date (`YYYY-MM-DD`).
+          schema:
+            type: string
+            format: date
+            example: '2026-11-09'
+      responses:
+        '200':
+          description: Lecturer's effective teaching schedule.
+          headers:
+            X-Plan-Version:
+              schema: { type: integer, minimum: 0 }
+            X-Plan-Hash:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LecturerPlanResponse'
+              example:
+                lecturerId: 55555555-5555-4555-8555-555555555501
+                displayName: dr Anna Nowak
+                planVersion: 4
+                planHash: sha256:8c3d1e9a7b2f4012
+                updatedAt: '2026-12-07T09:30:00.000Z'
+                occurrences:
+                  - id: 33333333-3333-4333-8333-333333333302
+                    seriesId: 44444444-4444-4444-8444-444444444402
+                    date: '2026-11-09'
+                    weekday: 1
+                    startTime: '12:00'
+                    endTime: '13:30'
+                    kind: LECTURE
+                    subjectName: Hurtownie danych
+                    subjectCode: HD
+                    roomCode: Zdalnie
+                    lecturerName: dr Anna Nowak
+                    deliveryMode: ONLINE
+                    recurrence: WEEKLY
+                    status: CHANGED
+                    teamsLink: https://teams.microsoft.com/l/meetup-join/example
+                    groupLabel: GL1–GL3
+                    changeNotice:
+                      id: 77777777-7777-4777-8777-777777777701
+                      kind: ROOM_CHANGE
+                      scope: OCCURRENCE
+                      comment: Przeniesione na Teams
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Caller is not linked to any `lecturer` record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: lecturer-not-linked
+
+  /plans/groups/{groupId}:
+    get:
+      tags: [Plans]
+      summary: Get the effective plan for a specific student group
+      description: |
+        Returns the effective `class_occurrence` list for a `student_group` (e.g. a dean group `GL1` or lab subgroup `L3`).
+        **Allowed roles:** `student`, `starosta`, `lecturer`, `admin`.
+      x-roles: [student, starosta, lecturer, admin]
+      parameters:
+        - name: groupId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: 66666666-6666-4666-8666-666666666601
+        - name: weekStart
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+            example: '2026-11-09'
+      responses:
+        '200':
+          description: Effective plan for the requested group.
+          headers:
+            X-Plan-Version:
+              schema: { type: integer, minimum: 0 }
+            X-Plan-Hash:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupPlanResponse'
+              example:
+                group:
+                  id: 66666666-6666-4666-8666-666666666601
+                  code: GL1
+                  kind: DEAN
+                  name: Grupa dziekańska GL1
+                  parentGroupId: null
+                  parentCode: null
+                  size: 32
+                  capacity: null
+                  full: false
+                cohortId: 11111111-1111-4111-8111-111111111101
+                planVersion: 4
+                planHash: sha256:8c3d1e9a7b2f4012
+                updatedAt: '2026-12-07T09:30:00.000Z'
+                occurrences:
+                  - id: 33333333-3333-4333-8333-333333333301
+                    seriesId: 44444444-4444-4444-8444-444444444401
+                    date: '2026-11-09'
+                    weekday: 1
+                    startTime: '08:30'
+                    endTime: '10:00'
+                    kind: LECTURE
+                    subjectName: Systemy operacyjne
+                    subjectCode: SO
+                    roomCode: A-1
+                    lecturerName: dr hab. Marek Wójcik
+                    deliveryMode: IN_PERSON
+                    recurrence: WEEKLY
+                    status: SCHEDULED
+                    teamsLink: null
+                    groupLabel: GL1–GL3
+                    changeNotice: null
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /plans/field:
+    get:
+      tags: [Plans]
+      summary: Search classes across the entire field of study (Plan Browser)
+      description: |
+        Powers the student Plan Browser (`src/app/student/browse.tsx` / `field-plan-types.ts`). Returns all class series/occurrences
+        of the cohort matching optional filters (`q`, `lecturer`, `room`, `deanGroup`, `kind`, `weekday`).
+        Marks `mine: true` for classes belonging to the caller's own groups.
+        **Allowed roles:** `student`, `starosta`, `lecturer`, `admin`.
+      x-roles: [student, starosta, lecturer, admin]
+      parameters:
+        - name: cohortId
+          in: query
+          required: false
+          description: Cohort UUID (defaults to caller's cohort).
+          schema: { type: string, format: uuid }
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive substring match against subject name, lecturer, or room.
+          schema: { type: string, example: Hurtownie }
+        - name: lecturer
+          in: query
+          required: false
+          schema: { type: string, example: dr Anna Nowak }
+        - name: room
+          in: query
+          required: false
+          schema: { type: string, example: '2.14' }
+        - name: deanGroup
+          in: query
+          required: false
+          schema: { type: string, example: GL2 }
+        - name: kind
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ClassType'
+        - name: weekday
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 7 }
+      responses:
+        '200':
+          description: Matching field classes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldPlanResponse'
+              example:
+                cohortId: 11111111-1111-4111-8111-111111111101
+                planVersion: 4
+                planHash: sha256:8c3d1e9a7b2f4012
+                classes:
+                  - id: 44444444-4444-4444-8444-444444444409
+                    dayId: tue-10
+                    weekday: 2
+                    startTime: '10:15'
+                    endTime: '11:45'
+                    kind: LAB
+                    title: Hurtownie danych
+                    room: s. 2.14
+                    roomCode: '2.14'
+                    lecturer: dr Anna Nowak
+                    groupLabel: GL2 · L5
+                    deanGroups: [GL2]
+                    mine: false
+                    recurrence: WEEKLY
+                    remote: false
+                    teamsLink: null
+                    changeNotice: null
+                    changeKind: null
+                    cancelled: false
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /groups:
+    get:
+      tags: [Groups]
+      summary: List student groups and occupancy for a cohort
+      description: |
+        Returns all `student_group` records for the caller's cohort (or `cohortId`), including current member counts
+        and optional seat capacity (`full: true` when `size >= capacity`). Used for one-time group choice and the Grupa tab.
+        **Allowed roles:** `student`, `starosta`, `lecturer`, `admin`.
+      x-roles: [student, starosta, lecturer, admin]
+      parameters:
+        - name: cohortId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: kind
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/GroupKind'
+        - name: parentGroupId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: List of groups in the cohort.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupListResponse'
+              example:
+                cohortId: 11111111-1111-4111-8111-111111111101
+                groups:
+                  - id: 66666666-6666-4666-8666-666666666601
+                    code: GL1
+                    kind: DEAN
+                    name: Grupa dziekańska GL1
+                    parentGroupId: null
+                    parentCode: null
+                    size: 32
+                    capacity: null
+                    full: false
+                  - id: 66666666-6666-4666-8666-666666666603
+                    code: L3
+                    kind: LAB
+                    name: Laboratorium L3
+                    parentGroupId: 66666666-6666-4666-8666-666666666601
+                    parentCode: GL1
+                    size: 16
+                    capacity: 16
+                    full: true
+                  - id: 66666666-6666-4666-8666-666666666604
+                    code: C2
+                    kind: EXERCISE
+                    name: Ćwiczenia C2
+                    parentGroupId: 66666666-6666-4666-8666-666666666601
+                    parentCode: GL1
+                    size: 14
+                    capacity: 18
+                    full: false
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /users/me/groups:
+    put:
+      tags: [Groups]
+      summary: Save the student's one-time initial group choice
+      description: |
+        Persists the caller's initial `group_membership` rows (one per `group_kind` in the cohort).
+        Allowed **only once** (`choose-own-groups` checks `hasChosenGroups === false`); any later subgroup change
+        must go through `POST /group-change-requests`.
+        **Allowed roles:** `student`, `starosta` (`choose-own-groups`).
+      x-roles: [student, starosta]
+      x-permission-action: choose-own-groups
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveMyGroupsRequest'
+            example:
+              cohortId: 11111111-1111-4111-8111-111111111101
+              deanGroupId: 66666666-6666-4666-8666-666666666601
+              labGroupId: 66666666-6666-4666-8666-666666666603
+              exerciseGroupId: 66666666-6666-4666-8666-666666666604
+              languageGroupId: null
+      responses:
+        '200':
+          description: Initial group memberships saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveMyGroupsResponse'
+              example:
+                choice:
+                  deanGroup: GL1
+                  labGroup: L3
+                  exerciseGroup: C2
+                  languageGroup: null
+                planVersion: 4
+                planHash: sha256:8c3d1e9a7b2f4012
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Groups were already chosen (`already-chosen`) or a selected subgroup is full (`group-full`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: already-chosen
+
+  /group-change-requests/my:
+    get:
+      tags: [Groups]
+      summary: List the signed-in student's group change requests
+      description: |
+        Returns all `group_change_request` rows created by the caller (all statuses, newest first).
+        **Allowed roles:** `student`, `starosta` (`request-group-change`).
+      x-roles: [student, starosta]
+      x-permission-action: request-group-change
+      responses:
+        '200':
+          description: Caller's group change requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupChangeRequestListResponse'
+              example:
+                requests:
+                  - id: 88888888-8888-4888-8888-888888888801
+                    studentId: 99999999-9999-4999-8999-999999999901
+                    studentName: Jan Kowalski
+                    deanGroup: GL1
+                    kind: LAB
+                    fromGroup: L2
+                    toGroup: L3
+                    reason: Kolizja z pracą we wtorki rano
+                    status: PENDING
+                    createdAt: '2026-12-07T08:40:00.000Z'
+                    decidedBy: null
+                    decidedAt: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /group-change-requests:
+    get:
+      tags: [Groups]
+      summary: List group change requests for the starosta's dean group
+      description: |
+        Returns `group_change_request` rows for the dean group/cohort in the caller's starosta scope, newest first.
+        **Allowed roles:** `starosta` (`decide-group-change`).
+      x-roles: [starosta]
+      x-permission-action: decide-group-change
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/RequestStatus'
+      responses:
+        '200':
+          description: Requests within the starosta's scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupChangeRequestListResponse'
+              example:
+                requests:
+                  - id: 88888888-8888-4888-8888-888888888801
+                    studentId: 99999999-9999-4999-8999-999999999901
+                    studentName: Natalia Nowak
+                    deanGroup: GL1
+                    kind: LAB
+                    fromGroup: L2
+                    toGroup: L3
+                    reason: Kolizja z pracą we wtorki rano
+                    status: PENDING
+                    createdAt: '2026-12-07T08:40:00.000Z'
+                    decidedBy: null
+                    decidedAt: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+    post:
+      tags: [Groups]
+      summary: Submit a subgroup change request
+      description: |
+        Creates a `PENDING` `group_change_request` for a `LAB` or `EXERCISE` subgroup within the caller's dean group.
+        **Allowed roles:** `student`, `starosta` (`request-group-change`).
+      x-roles: [student, starosta]
+      x-permission-action: request-group-change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateGroupChangeRequest'
+            example:
+              kind: LAB
+              toGroupId: 66666666-6666-4666-8666-666666666603
+              reason: Kolizja z pracą we wtorki rano
+      responses:
+        '201':
+          description: Group change request created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupChangeRequestItem'
+              example:
+                id: 88888888-8888-4888-8888-888888888801
+                studentId: 99999999-9999-4999-8999-999999999901
+                studentName: Jan Kowalski
+                deanGroup: GL1
+                kind: LAB
+                fromGroup: L2
+                toGroup: L3
+                reason: Kolizja z pracą we wtorki rano
+                status: PENDING
+                createdAt: '2026-12-07T08:40:00.000Z'
+                decidedBy: null
+                decidedAt: null
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Business rule conflict (`no-groups`, `no-starosta`, `request-pending`, `invalid-target`, or `group-full`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: request-pending
+
+  /group-change-requests/{requestId}/cancel:
+    post:
+      tags: [Groups]
+      summary: Cancel own pending group change request
+      description: |
+        Cancels a `PENDING` request owned by the caller.
+        **Allowed roles:** `student`, `starosta` (`request-group-change`, owner only).
+      x-roles: [student, starosta]
+      x-permission-action: request-group-change
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+          example: 88888888-8888-4888-8888-888888888801
+      responses:
+        '200':
+          description: Request cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupChangeRequestItem'
+              example:
+                id: 88888888-8888-4888-8888-888888888801
+                studentId: 99999999-9999-4999-8999-999999999901
+                studentName: Jan Kowalski
+                deanGroup: GL1
+                kind: LAB
+                fromGroup: L2
+                toGroup: L3
+                reason: Kolizja z pracą we wtorki rano
+                status: CANCELLED
+                createdAt: '2026-12-07T08:40:00.000Z'
+                decidedBy: null
+                decidedAt: '2026-12-07T08:45:00.000Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Request is no longer pending (`not-pending`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: not-pending
+
+  /group-change-requests/{requestId}/decision:
+    post:
+      tags: [Groups]
+      summary: Approve or reject a student's group change request
+      description: |
+        Starosta approves or rejects a `PENDING` request in their scoped dean group. A starosta cannot decide their own request.
+        On `APPROVED`, `group_membership` is updated atomically and `cohort.plan_version` is bumped.
+        **Allowed roles:** `starosta` (`decide-group-change`).
+      x-roles: [starosta]
+      x-permission-action: decide-group-change
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+          example: 88888888-8888-4888-8888-888888888801
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              additionalProperties: false
+              properties:
+                decision:
+                  type: string
+                  enum: [APPROVED, REJECTED]
+            example:
+              decision: APPROVED
+      responses:
+        '200':
+          description: Request decided.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [request, planVersion]
+                properties:
+                  request:
+                    $ref: '#/components/schemas/GroupChangeRequestItem'
+                  planVersion:
+                    type: integer
+              example:
+                request:
+                  id: 88888888-8888-4888-8888-888888888801
+                  studentId: 99999999-9999-4999-8999-999999999901
+                  studentName: Natalia Nowak
+                  deanGroup: GL1
+                  kind: LAB
+                  fromGroup: L2
+                  toGroup: L3
+                  reason: Kolizja z pracą we wtorki rano
+                  status: APPROVED
+                  createdAt: '2026-12-07T08:40:00.000Z'
+                  decidedBy: Marek Zieliński
+                  decidedAt: '2026-12-07T09:10:00.000Z'
+                planVersion: 5
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Cannot decide own request (`own-request`), target full (`group-full`), or already decided (`not-pending`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: group-full
+
+  /change-notices:
+    get:
+      tags: [Change Notices]
+      summary: List change notices for the caller's classes or cohort
+      description: |
+        Returns `change_notice` rows relevant to the caller (e.g. a lecturer's submitted notices or active notices in a cohort).
+        **Allowed roles:** `student`, `starosta`, `lecturer`, `admin`.
+      x-roles: [student, starosta, lecturer, admin]
+      parameters:
+        - name: classSeriesId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ChangeStatus'
+      responses:
+        '200':
+          description: List of change notices.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [notices]
+                properties:
+                  notices:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ChangeNoticeItem'
+              example:
+                notices:
+                  - id: 77777777-7777-4777-8777-777777777701
+                    kind: ROOM_CHANGE
+                    scope: OCCURRENCE
+                    classOccurrenceId: 33333333-3333-4333-8333-333333333302
+                    classSeriesId: null
+                    authorId: 55555555-5555-4555-8555-555555555501
+                    proposalId: null
+                    newRoomCode: Zdalnie
+                    newDate: null
+                    newStartTime: null
+                    newEndTime: null
+                    comment: Przeniesione na Teams
+                    status: ACTIVE
+                    createdAt: '2026-12-07T09:00:00.000Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+    post:
+      tags: [Change Notices]
+      summary: Submit a lecturer change notice
+      description: |
+        Creates an `ACTIVE` `change_notice` for one `class_occurrence` (`scope=OCCURRENCE`) or all future occurrences of a
+        `class_series` (`scope=SERIES`). Any lower-priority or older `ACTIVE` notice on the same target transitions to
+        `OVERRIDDEN`. Recomputes effective occurrences, bumps `cohort.plan_version` and `cohort.plan_hash`, and enqueues
+        `notification` + `outbox_event` rows for affected users.
+        **Allowed roles:** `lecturer` (`submit-change-notice`, must own the class).
+      x-roles: [lecturer]
+      x-permission-action: submit-change-notice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateChangeNoticeRequest'
+            example:
+              kind: ROOM_CHANGE
+              scope: OCCURRENCE
+              classOccurrenceId: 33333333-3333-4333-8333-333333333302
+              classSeriesId: null
+              newRoomCode: '2.14'
+              newDate: null
+              newStartTime: null
+              newEndTime: null
+              comment: Przeniesione do sali 2.14
+      responses:
+        '201':
+          description: Change notice applied and plan version bumped.
+          headers:
+            X-Plan-Version:
+              schema: { type: integer, minimum: 1 }
+            X-Plan-Hash:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateChangeNoticeResponse'
+              example:
+                notice:
+                  id: 77777777-7777-4777-8777-777777777702
+                  kind: ROOM_CHANGE
+                  scope: OCCURRENCE
+                  classOccurrenceId: 33333333-3333-4333-8333-333333333302
+                  classSeriesId: null
+                  authorId: 55555555-5555-4555-8555-555555555501
+                  proposalId: null
+                  newRoomCode: '2.14'
+                  newDate: null
+                  newStartTime: null
+                  newEndTime: null
+                  comment: Przeniesione do sali 2.14
+                  status: ACTIVE
+                  createdAt: '2026-12-07T09:30:00.000Z'
+                overriddenNoticeIds:
+                  - 77777777-7777-4777-8777-777777777701
+                planVersion: 5
+                planHash: sha256:b1e4c9d02f3a8871
+                notifiedUsersCount: 94
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Conflicting schedule state (`conflict`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: conflict
+
+  /change-notices/{noticeId}/withdraw:
+    post:
+      tags: [Change Notices]
+      summary: Withdraw an active lecturer change notice
+      description: |
+        Transitions an `ACTIVE` `change_notice` to `WITHDRAWN`, restores the underlying effective occurrence(s)
+        from `source_*` / remaining active notices, and bumps `cohort.plan_version`.
+        **Allowed roles:** `lecturer` (`submit-change-notice`, owner only).
+      x-roles: [lecturer]
+      x-permission-action: submit-change-notice
+      parameters:
+        - name: noticeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+          example: 77777777-7777-4777-8777-777777777702
+      responses:
+        '200':
+          description: Notice withdrawn and plan recomputed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [notice, planVersion, planHash]
+                properties:
+                  notice:
+                    $ref: '#/components/schemas/ChangeNoticeItem'
+                  planVersion:
+                    type: integer
+                  planHash:
+                    type: string
+              example:
+                notice:
+                  id: 77777777-7777-4777-8777-777777777702
+                  kind: ROOM_CHANGE
+                  scope: OCCURRENCE
+                  classOccurrenceId: 33333333-3333-4333-8333-333333333302
+                  classSeriesId: null
+                  authorId: 55555555-5555-4555-8555-555555555501
+                  proposalId: null
+                  newRoomCode: '2.14'
+                  newDate: null
+                  newStartTime: null
+                  newEndTime: null
+                  comment: Przeniesione do sali 2.14
+                  status: WITHDRAWN
+                  createdAt: '2026-12-07T09:30:00.000Z'
+                planVersion: 6
+                planHash: sha256:c9a2e1f40d7b5520
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Notice is not `ACTIVE` (`invalid-transition`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: invalid-transition
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Opaque session token issued by `POST /auth/sign-in`.
+
+  responses:
+    InvalidInput:
+      description: Request body, query, or path parameters failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: invalid-input
+    Unauthorized:
+      description: Missing, expired, or revoked bearer session token.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: unauthorized
+    Forbidden:
+      description: Authenticated caller lacks the required role or resource ownership.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: forbidden
+    NotFound:
+      description: Target resource does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: not-found
+    GroupsNotChosen:
+      description: Student has not completed their one-time group choice yet.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: groups-not-chosen
+    Unavailable:
+      description: Upstream service or database temporarily unavailable.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: unavailable
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Machine-readable kebab-case error code mapped to Polish UI copy in the app.
+
+    StudyDegree:
+      type: string
+      enum: [FIRST, SECOND]
+    StudyMode:
+      type: string
+      enum: [FULL_TIME, PART_TIME]
+    GroupKind:
+      type: string
+      enum: [DEAN, EXERCISE, LAB, LANGUAGE, ELECTIVE, OTHER]
+    ClassType:
+      type: string
+      enum: [LECTURE, EXERCISE, LAB, PROJECT, SEMINAR, LANGUAGE, PE, LECTURE_LAB, LECTURE_EXERCISE]
+    DeliveryMode:
+      type: string
+      enum: [IN_PERSON, ONLINE]
+    Recurrence:
+      type: string
+      enum: [WEEKLY, WEEK_A, WEEK_B, SELECTED_DATES]
+    OccurrenceStatus:
+      type: string
+      enum: [SCHEDULED, CHANGED, CANCELLED]
+    RequestStatus:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED, CANCELLED]
+    ChangeKind:
+      type: string
+      enum: [CANCELLATION, ROOM_CHANGE, TIME_CHANGE, EXTRA_CLASS]
+    ChangeScope:
+      type: string
+      enum: [OCCURRENCE, SERIES]
+    ChangeStatus:
+      type: string
+      enum: [ACTIVE, OVERRIDDEN, WITHDRAWN]
+
+    XlsxImportResponse:
+      type: object
+      required:
+        - importId
+        - cohortId
+        - status
+        - fileName
+        - fileSize
+        - fileSha256
+        - newCount
+        - changedCount
+        - conflictCount
+        - planVersion
+        - planHash
+        - report
+        - completedAt
+      properties:
+        importId: { type: string, format: uuid }
+        cohortId: { type: string, format: uuid }
+        status: { type: string, enum: [IN_PROGRESS, COMPLETED, ERROR] }
+        fileName: { type: string }
+        fileSize: { type: integer, minimum: 1 }
+        fileSha256: { type: string }
+        newCount: { type: integer, minimum: 0 }
+        changedCount: { type: integer, minimum: 0 }
+        conflictCount: { type: integer, minimum: 0 }
+        planVersion: { type: integer, minimum: 0 }
+        planHash: { type: string }
+        report:
+          type: object
+          required: [warnings, errors]
+          properties:
+            warnings:
+              type: array
+              items: { type: string }
+            errors:
+              type: array
+              items: { type: string }
+        completedAt: { type: string, format: date-time }
+
+    PlanVersionResponse:
+      type: object
+      required: [cohortId, planVersion, planHash, updatedAt]
+      properties:
+        cohortId: { type: string, format: uuid }
+        planVersion: { type: integer, minimum: 0 }
+        planHash: { type: string }
+        updatedAt: { type: string, format: date-time }
+
+    CohortInfo:
+      type: object
+      required: [id, facultyCode, fieldName, degree, studyMode, academicYear, semester, specialization]
+      properties:
+        id: { type: string, format: uuid }
+        facultyCode: { type: string }
+        fieldName: { type: string }
+        degree: { $ref: '#/components/schemas/StudyDegree' }
+        studyMode: { $ref: '#/components/schemas/StudyMode' }
+        academicYear: { type: string }
+        semester: { type: integer, minimum: 1 }
+        specialization: { type: [string, 'null'] }
+
+    GroupChoiceCodes:
+      type: object
+      required: [deanGroup, labGroup, exerciseGroup, languageGroup]
+      properties:
+        deanGroup: { type: string }
+        labGroup: { type: [string, 'null'] }
+        exerciseGroup: { type: [string, 'null'] }
+        languageGroup: { type: [string, 'null'] }
+
+    PlanOccurrence:
+      type: object
+      required:
+        - id
+        - seriesId
+        - date
+        - weekday
+        - startTime
+        - endTime
+        - kind
+        - subjectName
+        - subjectCode
+        - roomCode
+        - lecturerName
+        - deliveryMode
+        - recurrence
+        - status
+        - teamsLink
+        - groupLabel
+        - changeNotice
+      properties:
+        id: { type: string, format: uuid }
+        seriesId: { type: string, format: uuid }
+        date: { type: string, format: date }
+        weekday: { type: integer, minimum: 1, maximum: 7 }
+        startTime: { type: string, pattern: '^\d{2}:\d{2}$' }
+        endTime: { type: string, pattern: '^\d{2}:\d{2}$' }
+        kind: { $ref: '#/components/schemas/ClassType' }
+        subjectName: { type: string }
+        subjectCode: { type: string }
+        roomCode: { type: string }
+        lecturerName: { type: string }
+        deliveryMode: { $ref: '#/components/schemas/DeliveryMode' }
+        recurrence: { $ref: '#/components/schemas/Recurrence' }
+        status: { $ref: '#/components/schemas/OccurrenceStatus' }
+        teamsLink: { type: [string, 'null'] }
+        groupLabel: { type: string }
+        changeNotice:
+          type: [object, 'null']
+          properties:
+            id: { type: string, format: uuid }
+            kind: { $ref: '#/components/schemas/ChangeKind' }
+            scope: { $ref: '#/components/schemas/ChangeScope' }
+            comment: { type: [string, 'null'] }
+
+    SemesterCalendar:
+      type: object
+      required: [startDate, endDate, weekAStart, daysOff]
+      properties:
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        weekAStart: { type: string, format: date }
+        daysOff:
+          type: array
+          items:
+            type: object
+            required: [date, label]
+            properties:
+              date: { type: string, format: date }
+              label: { type: string }
+
+    MyPlanResponse:
+      type: object
+      required: [planVersion, planHash, savedAt, cohort, groups, semester, occurrences, personalization]
+      properties:
+        planVersion: { type: integer, minimum: 0 }
+        planHash: { type: string }
+        savedAt: { type: string, format: date-time }
+        cohort: { $ref: '#/components/schemas/CohortInfo' }
+        groups: { $ref: '#/components/schemas/GroupChoiceCodes' }
+        semester: { $ref: '#/components/schemas/SemesterCalendar' }
+        occurrences:
+          type: array
+          items: { $ref: '#/components/schemas/PlanOccurrence' }
+        personalization:
+          type: object
+          required: [addedSeriesIds, hiddenSeriesIds]
+          properties:
+            addedSeriesIds:
+              type: array
+              items: { type: string, format: uuid }
+            hiddenSeriesIds:
+              type: array
+              items: { type: string, format: uuid }
+
+    LecturerPlanResponse:
+      type: object
+      required: [lecturerId, displayName, planVersion, planHash, updatedAt, occurrences]
+      properties:
+        lecturerId: { type: string, format: uuid }
+        displayName: { type: string }
+        planVersion: { type: integer, minimum: 0 }
+        planHash: { type: string }
+        updatedAt: { type: string, format: date-time }
+        occurrences:
+          type: array
+          items: { $ref: '#/components/schemas/PlanOccurrence' }
+
+    GroupInfo:
+      type: object
+      required: [id, code, kind, name, parentGroupId, parentCode, size, capacity, full]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        kind: { $ref: '#/components/schemas/GroupKind' }
+        name: { type: string }
+        parentGroupId: { type: [string, 'null'], format: uuid }
+        parentCode: { type: [string, 'null'] }
+        size: { type: integer, minimum: 0 }
+        capacity: { type: [integer, 'null'], minimum: 1 }
+        full: { type: boolean }
+
+    GroupPlanResponse:
+      type: object
+      required: [group, cohortId, planVersion, planHash, updatedAt, occurrences]
+      properties:
+        group: { $ref: '#/components/schemas/GroupInfo' }
+        cohortId: { type: string, format: uuid }
+        planVersion: { type: integer, minimum: 0 }
+        planHash: { type: string }
+        updatedAt: { type: string, format: date-time }
+        occurrences:
+          type: array
+          items: { $ref: '#/components/schemas/PlanOccurrence' }
+
+    FieldClassItem:
+      type: object
+      required:
+        - id
+        - dayId
+        - weekday
+        - startTime
+        - endTime
+        - kind
+        - title
+        - room
+        - roomCode
+        - lecturer
+        - groupLabel
+        - deanGroups
+        - mine
+        - recurrence
+        - remote
+        - teamsLink
+        - changeNotice
+        - changeKind
+        - cancelled
+      properties:
+        id: { type: string, format: uuid }
+        dayId: { type: string }
+        weekday: { type: integer, minimum: 1, maximum: 7 }
+        startTime: { type: string }
+        endTime: { type: string }
+        kind: { $ref: '#/components/schemas/ClassType' }
+        title: { type: string }
+        room: { type: string }
+        roomCode: { type: string }
+        lecturer: { type: string }
+        groupLabel: { type: string }
+        deanGroups:
+          type: array
+          items: { type: string }
+        mine: { type: boolean }
+        recurrence: { $ref: '#/components/schemas/Recurrence' }
+        remote: { type: boolean }
+        teamsLink: { type: [string, 'null'] }
+        changeNotice: { type: [string, 'null'] }
+        changeKind: { type: [string, 'null'] }
+        cancelled: { type: boolean }
+
+    FieldPlanResponse:
+      type: object
+      required: [cohortId, planVersion, planHash, classes]
+      properties:
+        cohortId: { type: string, format: uuid }
+        planVersion: { type: integer, minimum: 0 }
+        planHash: { type: string }
+        classes:
+          type: array
+          items: { $ref: '#/components/schemas/FieldClassItem' }
+
+    GroupListResponse:
+      type: object
+      required: [cohortId, groups]
+      properties:
+        cohortId: { type: string, format: uuid }
+        groups:
+          type: array
+          items: { $ref: '#/components/schemas/GroupInfo' }
+
+    SaveMyGroupsRequest:
+      type: object
+      required: [cohortId, deanGroupId]
+      additionalProperties: false
+      properties:
+        cohortId: { type: string, format: uuid }
+        deanGroupId: { type: string, format: uuid }
+        labGroupId: { type: [string, 'null'], format: uuid }
+        exerciseGroupId: { type: [string, 'null'], format: uuid }
+        languageGroupId: { type: [string, 'null'], format: uuid }
+
+    SaveMyGroupsResponse:
+      type: object
+      required: [choice, planVersion, planHash]
+      properties:
+        choice: { $ref: '#/components/schemas/GroupChoiceCodes' }
+        planVersion: { type: integer, minimum: 0 }
+        planHash: { type: string }
+
+    CreateGroupChangeRequest:
+      type: object
+      required: [kind, toGroupId, reason]
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [LAB, EXERCISE] }
+        toGroupId: { type: string, format: uuid }
+        reason: { type: [string, 'null'], maxLength: 500 }
+
+    GroupChangeRequestItem:
+      type: object
+      required:
+        - id
+        - studentId
+        - studentName
+        - deanGroup
+        - kind
+        - fromGroup
+        - toGroup
+        - reason
+        - status
+        - createdAt
+        - decidedBy
+        - decidedAt
+      properties:
+        id: { type: string, format: uuid }
+        studentId: { type: string, format: uuid }
+        studentName: { type: string }
+        deanGroup: { type: string }
+        kind: { type: string, enum: [LAB, EXERCISE] }
+        fromGroup: { type: string }
+        toGroup: { type: string }
+        reason: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/RequestStatus' }
+        createdAt: { type: string, format: date-time }
+        decidedBy: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time }
+
+    GroupChangeRequestListResponse:
+      type: object
+      required: [requests]
+      properties:
+        requests:
+          type: array
+          items: { $ref: '#/components/schemas/GroupChangeRequestItem' }
+
+    CreateChangeNoticeRequest:
+      type: object
+      required: [kind, scope]
+      additionalProperties: false
+      properties:
+        kind: { $ref: '#/components/schemas/ChangeKind' }
+        scope: { $ref: '#/components/schemas/ChangeScope' }
+        classOccurrenceId: { type: [string, 'null'], format: uuid }
+        classSeriesId: { type: [string, 'null'], format: uuid }
+        newRoomCode: { type: [string, 'null'] }
+        newDate: { type: [string, 'null'], format: date }
+        newStartTime: { type: [string, 'null'], pattern: '^\d{2}:\d{2}$' }
+        newEndTime: { type: [string, 'null'], pattern: '^\d{2}:\d{2}$' }
+        comment: { type: [string, 'null'], maxLength: 500 }
+
+    ChangeNoticeItem:
+      type: object
+      required:
+        - id
+        - kind
+        - scope
+        - classOccurrenceId
+        - classSeriesId
+        - authorId
+        - proposalId
+        - newRoomCode
+        - newDate
+        - newStartTime
+        - newEndTime
+        - comment
+        - status
+        - createdAt
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/ChangeKind' }
+        scope: { $ref: '#/components/schemas/ChangeScope' }
+        classOccurrenceId: { type: [string, 'null'], format: uuid }
+        classSeriesId: { type: [string, 'null'], format: uuid }
+        authorId: { type: string, format: uuid }
+        proposalId: { type: [string, 'null'], format: uuid }
+        newRoomCode: { type: [string, 'null'] }
+        newDate: { type: [string, 'null'], format: date }
+        newStartTime: { type: [string, 'null'] }
+        newEndTime: { type: [string, 'null'] }
+        comment: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/ChangeStatus' }
+        createdAt: { type: string, format: date-time }
+
+    CreateChangeNoticeResponse:
+      type: object
+      required: [notice, overriddenNoticeIds, planVersion, planHash, notifiedUsersCount]
+      properties:
+        notice: { $ref: '#/components/schemas/ChangeNoticeItem' }
+        overriddenNoticeIds:
+          type: array
+          items: { type: string, format: uuid }
+        planVersion: { type: integer, minimum: 1 }
+        planHash: { type: string }
+        notifiedUsersCount: { type: integer, minimum: 0 }
