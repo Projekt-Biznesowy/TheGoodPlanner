@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 
-import { planImportService } from '@/services/plan-import';
+import { planImportService, resolveConfiguredCohortId } from '@/services/plan-import';
 import {
   createPlanImportHttpClient,
   type PlanImportFormDataLike,
@@ -174,6 +174,47 @@ describe('planImportHttpClient preflight validation', () => {
     });
     expect(resInvalid).toEqual({ ok: false, error: 'api-not-configured' });
     expect(invalid.xhrs).toHaveLength(0);
+  });
+
+  test('rejects non-loopback http URLs and accepts https or loopback http URLs', async () => {
+    for (const insecureUrl of ['http://api.example.com', 'http://192.168.1.25:3000']) {
+      const insecure = setupHarness({ apiUrl: insecureUrl });
+      const result = await insecure.client.importPlanXlsx({
+        file: { name: 'plan.xlsx', uri: 'file:///plan.xlsx' },
+        token: VALID_TOKEN,
+      });
+      expect(result).toEqual({ ok: false, error: 'api-not-configured' });
+      expect(insecure.xhrs).toHaveLength(0);
+    }
+
+    for (const allowedUrl of [
+      'https://api.example.com',
+      'http://localhost:3000',
+      'http://127.0.0.1:3000',
+      'http://[::1]:3000',
+    ]) {
+      const allowed = setupHarness({ apiUrl: allowedUrl });
+      const promise = allowed.client.importPlanXlsx({
+        file: { name: 'plan.xlsx', uri: 'file:///plan.xlsx' },
+        token: VALID_TOKEN,
+      });
+      expect(allowed.xhrs).toHaveLength(1);
+      expect(allowed.xhrs[0].url).toBe(`${allowedUrl}/imports/xlsx`);
+      allowed.xhrs[0].emitResponse(201, makeImportResponse());
+      expect((await promise).ok).toBe(true);
+    }
+  });
+
+  test('resolves explicit, trimmed, and env-configured cohort UUIDs safely', () => {
+    expect(resolveConfiguredCohortId(VALID_COHORT_ID)).toBe(VALID_COHORT_ID);
+    expect(resolveConfiguredCohortId(`  ${ALT_COHORT_ID}  `)).toBe(ALT_COHORT_ID);
+    expect(resolveConfiguredCohortId('not-a-uuid')).toBeNull();
+
+    process.env.EXPO_PUBLIC_DEFAULT_COHORT_ID = ` ${VALID_COHORT_ID} `;
+    expect(resolveConfiguredCohortId()).toBe(VALID_COHORT_ID);
+
+    process.env.EXPO_PUBLIC_DEFAULT_COHORT_ID = 'invalid';
+    expect(resolveConfiguredCohortId()).toBeNull();
   });
 
   test('returns cohort-not-configured when cohort ID is missing or not a UUID', async () => {

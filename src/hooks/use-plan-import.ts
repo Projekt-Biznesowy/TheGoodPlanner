@@ -14,6 +14,7 @@ import {
   type PlanImportResult,
   type PlanImportService,
   planImportService,
+  resolveConfiguredCohortId,
 } from '@/services/plan-import';
 import { useSession } from '@/state/session';
 
@@ -41,6 +42,7 @@ export interface PlanImportControllerDeps {
   service: PlanImportService;
   pickDocument: () => Promise<PlanImportFileAsset | null>;
   getToken: () => string | null;
+  getIsOffline?: () => boolean;
   onUnauthorized: (expectedToken?: string) => Promise<void> | void;
   onSnapshot: (snapshot: PlanImportSnapshot) => void;
 }
@@ -153,7 +155,7 @@ export function createPlanImportController(deps: PlanImportControllerDeps): Plan
   };
 
   const submit = async () => {
-    if (disposed || inFlightUpload || !state.file || !state.file.valid) {
+    if (disposed || inFlightUpload || deps.getIsOffline?.() || !state.file || !state.file.valid) {
       return;
     }
 
@@ -227,7 +229,7 @@ export function createPlanImportController(deps: PlanImportControllerDeps): Plan
   };
 
   const retry = async () => {
-    if (state.phase !== 'error' || state.error === null) {
+    if (deps.getIsOffline?.() || state.phase !== 'error' || state.error === null) {
       return;
     }
     if (!getPlanImportErrorCopy(state.error).retryable) {
@@ -282,24 +284,29 @@ export async function pickPlanDocumentAsset(): Promise<PlanImportFileAsset | nul
 }
 
 /** React hook binding the admin plan import screen to `planImportService` and `useSession()`. */
-export function usePlanImport() {
+export function usePlanImport(options?: { isOffline?: boolean }) {
   const { token, handleUnauthorized } = useSession();
   const [snapshot, setSnapshot] = useState<PlanImportSnapshot>(INITIAL_PLAN_IMPORT_SNAPSHOT);
+  const isOffline = Boolean(options?.isOffline);
+  const targetCohortId = resolveConfiguredCohortId();
 
   const controllerRef = useRef<PlanImportController | null>(null);
   const tokenRef = useRef<string | null>(token);
+  const isOfflineRef = useRef<boolean>(isOffline);
   const handleUnauthorizedRef = useRef(handleUnauthorized);
 
   useEffect(() => {
     tokenRef.current = token;
+    isOfflineRef.current = isOffline;
     handleUnauthorizedRef.current = handleUnauthorized;
-  }, [token, handleUnauthorized]);
+  }, [token, isOffline, handleUnauthorized]);
 
   useEffect(() => {
     const controller = createPlanImportController({
       service: planImportService,
       pickDocument: pickPlanDocumentAsset,
       getToken: () => tokenRef.current,
+      getIsOffline: () => isOfflineRef.current,
       onUnauthorized: (expectedToken) => handleUnauthorizedRef.current(expectedToken),
       onSnapshot: setSnapshot,
     });
@@ -328,6 +335,7 @@ export function usePlanImport() {
 
   return {
     ...snapshot,
+    targetCohortId,
     pickFile,
     submit,
     retry,

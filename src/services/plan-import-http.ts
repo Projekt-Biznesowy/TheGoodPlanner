@@ -52,6 +52,20 @@ export interface PlanImportHttpOptions {
   createFormData?: () => PlanImportFormDataLike;
 }
 
+const LOOPBACK_IPV4_REGEX =
+  /^127\.(?:25[0-5]|2[0-4]\d|1?\d?\d)\.(?:25[0-5]|2[0-4]\d|1?\d?\d)\.(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
+
+function isLoopbackHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  return (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host === '::1' ||
+    host === '0:0:0:0:0:0:0:1' ||
+    LOOPBACK_IPV4_REGEX.test(host)
+  );
+}
+
 function normalizeApiUrl(raw: string | undefined): string | null {
   const trimmed = raw?.trim();
   if (!trimmed || !/^https?:\/\//i.test(trimmed)) {
@@ -59,13 +73,23 @@ function normalizeApiUrl(raw: string | undefined): string | null {
   }
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return null;
+    if (parsed.protocol === 'https:') {
+      return trimmed.replace(/\/+$/, '');
     }
-    return trimmed.replace(/\/+$/, '');
+    if (parsed.protocol === 'http:' && isLoopbackHostname(parsed.hostname)) {
+      return trimmed.replace(/\/+$/, '');
+    }
+    return null;
   } catch {
     return null;
   }
+}
+
+export function resolveConfiguredCohortId(rawCohortId?: string): string | null {
+  const candidate = (
+    rawCohortId !== undefined ? rawCohortId : process.env.EXPO_PUBLIC_DEFAULT_COHORT_ID
+  )?.trim();
+  return candidate && UUID_REGEX.test(candidate) ? candidate : null;
 }
 
 function resolveMimeType(file: PlanImportFileAsset, fileName: string): string {
@@ -196,13 +220,8 @@ export function createPlanImportHttpClient(options: PlanImportHttpOptions = {}):
         return Promise.resolve({ ok: false, error: 'api-not-configured' });
       }
 
-      const rawCohortId =
-        input.cohortId ??
-        (options.defaultCohortId !== undefined
-          ? options.defaultCohortId
-          : process.env.EXPO_PUBLIC_DEFAULT_COHORT_ID);
-      const cohortId = rawCohortId?.trim();
-      if (!cohortId || !UUID_REGEX.test(cohortId)) {
+      const cohortId = resolveConfiguredCohortId(input.cohortId ?? options.defaultCohortId);
+      if (!cohortId) {
         return Promise.resolve({ ok: false, error: 'cohort-not-configured' });
       }
 

@@ -61,6 +61,14 @@ export const IMPORT_REPORT_COPY = {
   pickOtherButtonLabel: 'Wybierz inny plik',
   retryButtonLabel: 'Spróbuj ponownie',
   doneButtonLabel: 'Wróć do panelu',
+  offlineTitle: 'Jesteś offline',
+  offlineMessage:
+    'Bez połączenia z internetem nie można wysłać pliku na serwer. Wybrany plik pozostaje gotowy — wyślesz go po odzyskaniu sieci.',
+  offlineButtonLabel: 'Wyślesz po połączeniu z internetem',
+  uploadingCancelHint:
+    'Obecny plan działa bez zmian, dopóki serwer nie zapisze nowego pliku. Przycisk „Zmień” przerywa wysyłanie po stronie aplikacji.',
+  processingCancelHint:
+    'Plik został już wysłany na serwer. Przycisk „Zmień” zamyka podgląd w aplikacji, ale nie zatrzymuje przetwarzania ani zapisu po stronie serwera.',
 } as const;
 
 const DAYS_PL = ['PONIEDZIAŁEK', 'WTOREK', 'ŚRODA', 'CZWARTEK', 'PIĄTEK', 'SOBOTA', 'NIEDZIELA'];
@@ -534,6 +542,7 @@ export interface PlanImportErrorCopy {
   hint?: string;
   retryable: boolean;
   requiresSignIn: boolean;
+  outcomeUncertain: boolean;
 }
 
 const BACKEND_ROW_REPORT_PATTERN = /^w\.\s*(\d+)\s*·\s*([^·]+?)(?:\s*·\s*(.+))?$/i;
@@ -787,9 +796,10 @@ export const PLAN_IMPORT_ERROR_COPY: Record<PlanImportError, PlanImportErrorCopy
     code: 'api-not-configured',
     title: 'Brak konfiguracji serwera',
     description: 'Aplikacja nie ma skonfigurowanego adresu serwera, więc nie można wysłać pliku.',
-    hint: 'Skonfiguruj adres API aplikacji (EXPO_PUBLIC_API_URL) i uruchom ją ponownie.',
+    hint: 'Skonfiguruj poprawny adres HTTPS API aplikacji (EXPO_PUBLIC_API_URL; HTTP jest dozwolone tylko lokalnie) i uruchom ją ponownie.',
     retryable: false,
     requiresSignIn: false,
+    outcomeUncertain: false,
   },
   'cohort-not-configured': {
     code: 'cohort-not-configured',
@@ -798,6 +808,7 @@ export const PLAN_IMPORT_ERROR_COPY: Record<PlanImportError, PlanImportErrorCopy
     hint: 'Ustaw poprawny identyfikator rocznika (EXPO_PUBLIC_DEFAULT_COHORT_ID) i uruchom aplikację ponownie.',
     retryable: false,
     requiresSignIn: false,
+    outcomeUncertain: false,
   },
   'invalid-input': {
     code: 'invalid-input',
@@ -806,6 +817,7 @@ export const PLAN_IMPORT_ERROR_COPY: Record<PlanImportError, PlanImportErrorCopy
     hint: 'Wybierz plik XLSX lub XLS ponownie i spróbuj jeszcze raz.',
     retryable: false,
     requiresSignIn: false,
+    outcomeUncertain: false,
   },
   unauthorized: {
     code: 'unauthorized',
@@ -813,6 +825,7 @@ export const PLAN_IMPORT_ERROR_COPY: Record<PlanImportError, PlanImportErrorCopy
     description: 'Twoja sesja administratora wygasła lub jest nieprawidłowa. Zaloguj się ponownie, aby wgrać plan.',
     retryable: false,
     requiresSignIn: true,
+    outcomeUncertain: false,
   },
   forbidden: {
     code: 'forbidden',
@@ -820,6 +833,7 @@ export const PLAN_IMPORT_ERROR_COPY: Record<PlanImportError, PlanImportErrorCopy
     description: 'Tylko konto z rolą administratora może importować plan semestru.',
     retryable: false,
     requiresSignIn: false,
+    outcomeUncertain: false,
   },
   'not-found': {
     code: 'not-found',
@@ -828,6 +842,7 @@ export const PLAN_IMPORT_ERROR_COPY: Record<PlanImportError, PlanImportErrorCopy
     hint: 'Sprawdź, czy rocznik istnieje w bazie danych, i spróbuj ponownie.',
     retryable: true,
     requiresSignIn: false,
+    outcomeUncertain: false,
   },
   'file-too-large': {
     code: 'file-too-large',
@@ -836,6 +851,7 @@ export const PLAN_IMPORT_ERROR_COPY: Record<PlanImportError, PlanImportErrorCopy
     hint: 'Zmniejsz rozmiar arkusza i wybierz inny plik. Obecny plan działa bez zmian.',
     retryable: false,
     requiresSignIn: false,
+    outcomeUncertain: false,
   },
   'invalid-xlsx': {
     code: 'invalid-xlsx',
@@ -844,30 +860,34 @@ export const PLAN_IMPORT_ERROR_COPY: Record<PlanImportError, PlanImportErrorCopy
     hint: 'Sprawdź strukturę arkusza XLSX/XLS w formacie PK i wybierz poprawiony plik. Obecny plan działa bez zmian.',
     retryable: false,
     requiresSignIn: false,
+    outcomeUncertain: false,
   },
   'server-error': {
     code: 'server-error',
     title: 'Błąd serwera podczas importu',
-    description: 'Serwer nie mógł przetworzyć planu. Obecny plan działa bez zmian.',
-    hint: 'Spróbuj ponownie za chwilę. Jeśli błąd się powtarza, sprawdź logi serwera.',
+    description: 'Serwer zwrócił błąd lub niepełną odpowiedź. Nie udało się potwierdzić, czy nowy plan został zapisany.',
+    hint: 'Sprawdź aktualny plan przed ponowną próbą, aby uniknąć niezamierzonego powtórzenia importu.',
     retryable: true,
     requiresSignIn: false,
+    outcomeUncertain: true,
   },
   'network-error': {
     code: 'network-error',
     title: 'Brak połączenia z serwerem',
-    description: 'Nie udało się wysłać pliku z powodu problemu z siecią lub przekroczenia czasu odpowiedzi.',
-    hint: 'Sprawdź połączenie z internetem i spróbuj ponownie. Obecny plan działa bez zmian.',
+    description: 'Utracono połączenie lub przekroczono czas odpowiedzi. Jeśli plik zdążył dotrzeć na serwer, import mógł zostać zapisany.',
+    hint: 'Sprawdź połączenie oraz aktualny plan przed ponowną próbą.',
     retryable: true,
     requiresSignIn: false,
+    outcomeUncertain: true,
   },
   aborted: {
     code: 'aborted',
     title: 'Przerwano wysyłanie pliku',
-    description: 'Import został anulowany zanim serwer zwrócił wynik. Obecny plan działa bez zmian.',
-    hint: 'Możesz wysłać ten sam plik ponownie lub wybrać inny.',
+    description: 'Wysyłanie zostało przerwane po stronie aplikacji. Jeśli plik zdążył dotrzeć na serwer, import mógł mimo to zostać zapisany.',
+    hint: 'Sprawdź aktualny plan przed ewentualnym ponownym wysłaniem tego pliku.',
     retryable: true,
     requiresSignIn: false,
+    outcomeUncertain: true,
   },
 };
 

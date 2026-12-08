@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BackHeader, Button, ErrorState } from '@/components/ui';
+import { BackHeader, Button, ErrorState, OfflineBanner } from '@/components/ui';
 import { font, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import {
   type BackendImportStatusTone,
@@ -12,6 +12,7 @@ import {
   IMPORT_REPORT_COPY,
   type ImportSummaryTileTone,
 } from '@/data/import-report';
+import { useNetworkStatus } from '@/hooks/use-network-status';
 import { usePlanImport } from '@/hooks/use-plan-import';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -45,7 +46,9 @@ function resolveStatusToneColors(
 /** Semester plan import screen wired to backend `POST /imports/xlsx` (SCRUM-93, Figma "AdminImport"). */
 export default function PlanImportScreen() {
   const theme = useTheme();
-  const { phase, file, progress, report, error, pickFile, submit, retry, reset } = usePlanImport();
+  const { isOffline } = useNetworkStatus();
+  const { phase, file, progress, report, error, targetCohortId, pickFile, submit, retry, reset } =
+    usePlanImport({ isOffline });
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/admin'));
 
@@ -83,6 +86,13 @@ export default function PlanImportScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.main}>
+        {isOffline ? (
+          <OfflineBanner
+            title={IMPORT_REPORT_COPY.offlineTitle}
+            message={IMPORT_REPORT_COPY.offlineMessage}
+          />
+        ) : null}
+
         {phase === 'pick' ? (
           <View style={styles.gap12}>
             <Pressable
@@ -136,8 +146,13 @@ export default function PlanImportScreen() {
           <View style={[styles.box, { backgroundColor: theme.primarySoft }]}>
             <Text style={[styles.boxTitle, { color: theme.primaryInk }]}>Gotowy do wysłania</Text>
             <Text style={[styles.boxText, { color: theme.text }]}>
-              Kliknij „{IMPORT_REPORT_COPY.replaceButtonLabel}”, aby przesłać plik na serwer i zaktualizować plan
-              rocznika. Wybory grup studentów zostaną zachowane.
+              Kliknij „{IMPORT_REPORT_COPY.replaceButtonLabel}”, aby przesłać plik na serwer i zastąpić istniejące
+              serie zajęć wybranego rocznika. Wybory grup studentów zostaną zachowane.
+            </Text>
+            <Text style={[styles.small13, { color: targetCohortId ? theme.textSecondary : theme.danger }]}>
+              {targetCohortId
+                ? `Docelowy rocznik (ID): ${targetCohortId}`
+                : 'Docelowy rocznik: nie skonfigurowano (EXPO_PUBLIC_DEFAULT_COHORT_ID)'}
             </Text>
           </View>
         ) : null}
@@ -168,7 +183,9 @@ export default function PlanImportScreen() {
               <Text style={[styles.small13, { color: theme.textSecondary }]}>{progressView.subtitle}</Text>
             </View>
             <Text style={[styles.small13, { color: theme.textSecondary }]}>
-              Obecny plan działa bez zmian, dopóki serwer nie zakończy importu. Przycisk „Zmień” przerywa wysyłanie.
+              {progressView.phase === 'processing'
+                ? IMPORT_REPORT_COPY.processingCancelHint
+                : IMPORT_REPORT_COPY.uploadingCancelHint}
             </Text>
           </View>
         ) : null}
@@ -240,7 +257,7 @@ export default function PlanImportScreen() {
             title={errorCopy.title}
             description={errorCopy.description}
             hint={errorCopy.hint}
-            onRetry={errorCopy.retryable ? retry : undefined}
+            onRetry={errorCopy.retryable && !isOffline ? retry : undefined}
             retryLabel={IMPORT_REPORT_COPY.retryButtonLabel}
           />
         ) : null}
@@ -249,7 +266,13 @@ export default function PlanImportScreen() {
       <View style={[styles.footer, { borderTopColor: theme.border }]}>
         <View style={[styles.shellWidth, styles.footerInner]}>
           {phase === 'pick' ? <Button label="Wybierz plik XLSX / XLS" onPress={pickFile} /> : null}
-          {phase === 'ready' ? <Button label={IMPORT_REPORT_COPY.replaceButtonLabel} onPress={submit} /> : null}
+          {phase === 'ready' ? (
+            <Button
+              label={isOffline ? IMPORT_REPORT_COPY.offlineButtonLabel : IMPORT_REPORT_COPY.replaceButtonLabel}
+              disabled={isOffline}
+              onPress={isOffline ? undefined : submit}
+            />
+          ) : null}
           {phase === 'invalid-file' ? (
             <Button label={IMPORT_REPORT_COPY.pickOtherButtonLabel} onPress={pickFile} />
           ) : null}

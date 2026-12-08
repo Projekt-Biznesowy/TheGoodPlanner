@@ -630,4 +630,35 @@ describe('PLAN_IMPORT_ERROR_COPY and getPlanImportErrorCopy', () => {
       expect(getPlanImportErrorCopy(code).requiresSignIn).toBe(code === 'unauthorized');
     }
   });
+
+  test('distinguishes uncertain post-upload outcomes from confirmed pre-import rejections', () => {
+    const uncertainCodes: PlanImportError[] = ['server-error', 'network-error', 'aborted'];
+    const confirmedPreImportCodes: PlanImportError[] = [
+      'api-not-configured',
+      'cohort-not-configured',
+      'invalid-input',
+      'unauthorized',
+      'forbidden',
+      'not-found',
+      'file-too-large',
+      'invalid-xlsx',
+    ];
+
+    for (const code of uncertainCodes) {
+      const copy = getPlanImportErrorCopy(code);
+      expect(copy.outcomeUncertain).toBe(true);
+      expect(copy.description).not.toContain('bez zmian');
+      expect(copy.hint ?? '').not.toContain('bez zmian');
+      expect(copy.hint ?? '').toContain('Sprawdź');
+    }
+
+    for (const code of confirmedPreImportCodes) {
+      expect(getPlanImportErrorCopy(code).outcomeUncertain).toBe(false);
+    }
+
+    for (const code of ['not-found', 'file-too-large', 'invalid-xlsx'] as const) {
+      const copy = getPlanImportErrorCopy(code);
+      expect(`${copy.description} ${copy.hint ?? ''}`).toMatch(/bez zmian|nie został zmieniony/);
+    }
+  });
 });

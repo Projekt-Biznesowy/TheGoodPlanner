@@ -48,6 +48,7 @@ function createDeferred<T>() {
 
 function setupController(options: {
   token?: string | null;
+  isOffline?: boolean;
   pickDocument?: () => Promise<PlanImportFileAsset | null>;
   importPlanXlsx?: (input: ImportPlanXlsxInput) => Promise<PlanImportResult>;
 } = {}) {
@@ -70,11 +71,13 @@ function setupController(options: {
   );
 
   let currentToken: string | null = 'token' in options ? (options.token ?? null) : 'admin-token-1';
+  let currentOffline = Boolean(options.isOffline);
 
   const controller = createPlanImportController({
     service,
     pickDocument,
     getToken: () => currentToken,
+    getIsOffline: () => currentOffline,
     onUnauthorized,
     onSnapshot: (snapshot) => {
       snapshots.push(snapshot);
@@ -90,6 +93,9 @@ function setupController(options: {
     onUnauthorized,
     setToken: (next: string | null) => {
       currentToken = next;
+    },
+    setOffline: (next: boolean) => {
+      currentOffline = next;
     },
   };
 }
@@ -454,5 +460,51 @@ describe('createPlanImportController', () => {
     await pickPromise;
 
     expect(controller.getSnapshot()).toEqual(INITIAL_PLAN_IMPORT_SNAPSHOT);
+  });
+
+  test('skips submit and retry while offline, retains the selected file, and uploads once back online', async () => {
+    let attempt = 0;
+    const { controller, calls, setOffline } = setupController({
+      isOffline: true,
+      importPlanXlsx: async () => {
+        attempt += 1;
+        if (attempt === 1) {
+          return { ok: false, error: 'network-error' };
+        }
+        return { ok: true, data: makeResponse({ planVersion: 9 }) };
+      },
+    });
+
+    const asset: PlanImportFileAsset = { name: 'inf.xlsx', uri: 'file:///inf.xlsx', size: 4096 };
+    controller.selectFile(asset);
+
+    await controller.submit();
+    expect(calls).toHaveLength(0);
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'ready',
+      file: { asset },
+    });
+
+    setOffline(false);
+    await controller.submit();
+    expect(calls).toHaveLength(1);
+    expect(controller.getSnapshot().phase).toBe('error');
+
+    setOffline(true);
+    await controller.retry();
+    expect(calls).toHaveLength(1);
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'error',
+      file: { asset },
+    });
+
+    setOffline(false);
+    await controller.retry();
+    expect(calls).toHaveLength(2);
+    expect(calls[1].file).toEqual(asset);
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'report',
+      report: { planVersionLabel: 'v9' },
+    });
   });
 });
