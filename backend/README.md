@@ -6,6 +6,7 @@ Node.js 24 + TypeScript + Fastify v5 API backend with PostgreSQL 17 (`pg` and `n
 
 - Node.js `>=24` and npm
 - Docker with Docker Compose
+- Python 3.13, only for the PDF reader (`pdf-reader/`, see below)
 
 Packages are added with plain `npm install <package>` inside `backend/`. The root rule "use `npx expo install`" resolves Expo SDK versions and does not apply to a Node server.
 
@@ -59,6 +60,17 @@ Expected response (`200 OK`):
 
 > [!NOTE]
 > `backend/.env.example` uses placeholder credentials (`change-me`) for local Docker Compose only. Replace them in your local `backend/.env` if desired; never commit `backend/.env`.
+
+## PDF reader (Python 3.13)
+
+PDF plan import runs the pdfplumber reader in `pdf-reader/` as a child process. Set it up once (the paths are from the repository root; on Linux and macOS use `python3.13` and `.venv/bin/python`):
+
+```sh
+py -3.13 -m venv backend/pdf-reader/.venv
+backend/pdf-reader/.venv/Scripts/python -m pip install -r backend/pdf-reader/requirements.txt
+```
+
+`npm run dev:all` from the repository root does this when the venv is missing or `requirements.txt` changed, and also starts PostgreSQL, applies migrations, and runs the backend and the Expo web app together (it needs `CORS_ORIGINS=http://localhost:8081` in `backend/.env`). Reader usage and tests: `pdf-reader/README.md`.
 
 ## Environment variables
 

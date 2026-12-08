@@ -2,28 +2,19 @@
 
 Open Jira work assigned to Kamil, in the order it should be done. Read 2026-12-08. Jira decides scope; the step plans live in each section's todo file. This file only orders the work and says how to run it.
 
-## Run it (target: one command)
+## Run it
 
-Needs once: Node 24, Docker Desktop (running), Python 3.13, and `backend/.env` filled from `backend/.env.example`.
+Needs once: Node 24, Docker Desktop (running), Python 3.13 (`py -3.13 --version` on Windows), `backend/.env` copied from `backend/.env.example` (with `CODE_HMAC_KEY` and `CORS_ORIGINS=http://localhost:8081`), and a root `.env` with `EXPO_PUBLIC_DEFAULT_COHORT_ID=<cohort uuid>` for the import screen (how to find it: `SETUP.md`).
 
 ```
 npm run dev:all
 ```
 
-Then open http://localhost:8081, sign in as the admin, go to the import screen and pick a PDF.
+Then open http://localhost:8081, sign in as the admin, go to the import screen and pick a PDF (the PDF option on that screen arrives with SCRUM-100; the endpoint with SCRUM-99.5).
 
-What the command does, in order: starts PostgreSQL and Mailpit (`docker compose up -d --wait`), applies migrations, creates the Python venv for the PDF reader if it is missing, then starts the backend and the Expo web app side by side, with `EXPO_PUBLIC_API_URL` pointing at the local backend. Ctrl+C stops both.
+What the command does, in order: checks the prerequisites and stops with one line each when one is missing, starts PostgreSQL and Mailpit (`docker compose up -d --wait`), applies migrations, creates `backend/pdf-reader/.venv` if it is missing or `requirements.txt` changed, then starts the backend (`[api]`) and the Expo web app (`[web]`) side by side, with `EXPO_PUBLIC_API_URL` pointing at the local backend unless you set it. Ctrl+C stops both; if one dies the other is stopped. The script is `scripts/dev-all.mjs`.
 
-Until step 1 below is done, `npm run dev:all` does not exist. Today the PDF reader runs only as the spike demo:
-
-```
-cd spikes/SCRUM-79-pdf-demo
-py -3.13 -m venv .venv
-.venv/Scripts/python -m pip install -r requirements.txt
-.venv/Scripts/python demo.py ../SCRUM-40-ocr/samples/imf-ft-1.pdf
-```
-
-How the reader works: `spikes/SCRUM-79-pdf-demo/pdfplumber.md`.
+How the reader works: `spikes/SCRUM-79-pdf-demo/pdfplumber.md`; its own CLI and tests: `backend/pdf-reader/README.md`.
 
 ## Order of work
 

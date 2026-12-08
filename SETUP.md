@@ -9,6 +9,7 @@ Szczegółowy zakres MVP i podział zadań znajdują się w [ROADMAP.md](./ROADM
 - **Node.js `>=24`** (wymagany przez backend i zgodny z aplikacją Expo) oraz `npm`
 - Na telefonie: aplikacja **Expo Go** (Android / iOS) do podglądu na żywo
 - **Docker + Docker Compose** — opcjonalne przy pracy wyłącznie nad frontendem, wymagane do uruchomienia lokalnej bazy PostgreSQL 17 w `backend/`
+- **Python 3.13** — tylko do importu planu z PDF (czytnik `backend/pdf-reader/`); na Windows ma działać `py -3.13 --version`
 
 ## Uruchomienie projektu po sklonowaniu (frontend)
 
@@ -61,6 +62,28 @@ Domyślnie (bez ustawionej zmiennej `EXPO_PUBLIC_API_URL`) aplikacja działa na 
 Po ustawieniu `EXPO_PUBLIC_API_URL` warstwa `src/services/auth.ts` przełącza się na `src/services/auth-http.ts` + `src/services/http-client.ts`, a sekcja `"KONTA DEMO"` zostaje ukryta. Gdy backend jest niedostępny, ekrany logowania i rejestracji wyświetlają polski komunikat błędu sieciowego bez wyłączania aplikacji, a zapisana sesja i plan na urządzeniu pozostają dostępne offline. Usunięcie lub wyczyszczenie `EXPO_PUBLIC_API_URL` przywraca tryb mock.
 
 Pełna lista skryptów, zmiennych środowiskowych i opis `seed:admin` znajduje się w [backend/README.md](./backend/README.md).
+
+## Jedna komenda: baza, backend i web (`npm run dev:all`)
+
+Gdy chcesz przetestować cały przepływ lokalnie (np. import PDF w przeglądarce), po jednorazowym przygotowaniu wystarczy z katalogu głównego:
+
+```bash
+npm run dev:all
+```
+
+Jednorazowo potrzebujesz:
+
+1. Uruchomionego Docker Desktop i Pythona 3.13.
+2. `backend/.env` skopiowanego z `backend/.env.example` (z uzupełnionym `CODE_HMAC_KEY`). Plik musi zawierać `CORS_ORIGINS=http://localhost:8081`, inaczej przeglądarka zablokuje API; komenda sprawdza to na starcie.
+3. Pliku `.env` w katalogu głównym (ignorowany przez gita) z id rocznika, do którego ekran importu wgrywa plany:
+   ```
+   EXPO_PUBLIC_DEFAULT_COHORT_ID=<uuid rocznika>
+   ```
+   UUID rocznika (po `npm --prefix backend run db:seed` lub `db:seed-plan`) odczytasz poleceniem `docker compose -f backend/docker-compose.yml exec db psql -U planner -d planner -c "select id, academic_year, semester from cohort"`. Bez tej zmiennej ekran importu pokaże "nie skonfigurowano".
+
+Komenda po kolei: sprawdza wymagania (Docker, `backend/.env`, Python 3.13, `backend/node_modules`), uruchamia PostgreSQL i Mailpit (`docker compose up -d --wait`), stosuje migracje, tworzy `backend/pdf-reader/.venv` z `requirements.txt` (tylko gdy brak środowiska albo zmienił się plik wymagań), po czym uruchamia backend (`[api]`) i Expo web (`[web]`) obok siebie z `EXPO_PUBLIC_API_URL=http://localhost:3000` (port z `PORT` w `backend/.env`; własna wartość `EXPO_PUBLIC_API_URL` ma pierwszeństwo). Aplikacja: http://localhost:8081. Ctrl+C zatrzymuje oba procesy; gdy jeden zakończy się sam, drugi też jest zatrzymywany.
+
+Jeśli `db:migrate` zgłosi, że tabela już istnieje, lokalna baza pochodzi ze starszego schematu: `npm --prefix backend run db:reset` (kasuje dane lokalne).
 
 ## Praca w zespole i przydatne komendy
 
