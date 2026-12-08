@@ -45,10 +45,12 @@ export interface RoleAssignmentsRepo {
   assign(input: {
     email: string;
     deanGroup: string;
+    groupId?: string;
     assignedBy: string;
   }): Promise<RepoResult<DeanGroupStarosta, AssignRefusal>>;
   revoke(input: {
     deanGroup: string;
+    groupId?: string;
     revokedBy: string;
   }): Promise<RepoResult<RevokedStarosta, RevokeRefusal>>;
   activeStarostaGroupIds(userId: string): Promise<string[]>;
@@ -104,6 +106,7 @@ function toGroup(row: ListRow): DeanGroupStarosta {
 async function resolveDeanGroup(
   db: Queryable,
   code: string,
+  groupId?: string,
 ): Promise<{ ok: true; group: DeanGroup } | { ok: false; error: GroupRefusal }> {
   const trimmed = code.trim();
   if (!trimmed) return { ok: false, error: 'unknown-group' };
@@ -111,9 +114,13 @@ async function resolveDeanGroup(
     'SELECT id, cohort_id, code, kind FROM student_group WHERE code = $1',
     [trimmed],
   );
-  const dean = rows.filter((row) => row.kind === 'DEAN');
+  const dean = rows.filter((row) => row.kind === 'DEAN' && (groupId === undefined || row.id === groupId));
   if (dean.length === 1) return { ok: true, group: dean[0]! };
   if (dean.length > 1) return { ok: false, error: 'ambiguous-group' };
+  if (groupId !== undefined && rows.some((row) => row.id === groupId && row.kind !== 'DEAN')) {
+    return { ok: false, error: 'not-dean-group' };
+  }
+  if (groupId !== undefined) return { ok: false, error: 'unknown-group' };
   return { ok: false, error: rows.length > 0 ? 'not-dean-group' : 'unknown-group' };
 }
 
@@ -125,7 +132,12 @@ function constraintRefusal(error: unknown): AssignRefusal | undefined {
 
 async function assignIn(
   db: Queryable,
-  { email, deanGroup, assignedBy }: { email: string; deanGroup: string; assignedBy: string },
+  {
+    email,
+    deanGroup,
+    groupId,
+    assignedBy,
+  }: { email: string; deanGroup: string; groupId?: string; assignedBy: string },
 ): Promise<RepoResult<DeanGroupStarosta, AssignRefusal>> {
   const normalized = normalizeEmail(email);
   if (!normalized) return { ok: false, error: 'no-account' };
@@ -149,7 +161,7 @@ async function assignIn(
     return { ok: false, error: 'not-verified-student' };
   }
 
-  const resolved = await resolveDeanGroup(db, deanGroup);
+  const resolved = await resolveDeanGroup(db, deanGroup, groupId);
   if (!resolved.ok) return resolved;
   const { group } = resolved;
 
@@ -214,8 +226,8 @@ export function createRoleAssignmentsRepo(pool: Pool): RoleAssignmentsRepo {
         client.release();
       }
     },
-    async revoke({ deanGroup, revokedBy }) {
-      const resolved = await resolveDeanGroup(pool, deanGroup);
+    async revoke({ deanGroup, groupId, revokedBy }) {
+      const resolved = await resolveDeanGroup(pool, deanGroup, groupId);
       if (!resolved.ok) return resolved;
       const { group } = resolved;
       const { rows } = await pool.query<{ user_id: string; revoked_at: Date }>(

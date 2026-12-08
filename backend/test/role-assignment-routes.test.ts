@@ -266,6 +266,46 @@ test('assign and revoke answer 422 ambiguous-group for a code used by dean group
   assert.deepEqual(revoke.json(), { error: 'ambiguous-group' });
 });
 
+test('assign and revoke with a groupId reach one of two dean groups that share a code', async (t) => {
+  const { pool, createUser, call, admin } = await setup(t);
+  await createDeanGroup(pool, 'GL1');
+  const { groupId } = await createDeanGroup(pool, 'GL1');
+  const annaId = await createUser(ANNA);
+  const assign = await call('POST', '/admin/starostas', admin, { email: ANNA, deanGroup: 'GL1', groupId });
+  assert.equal(assign.statusCode, 201);
+  assert.equal(assign.json().groupId, groupId);
+  const revoke = await call('DELETE', `/admin/starostas/GL1?groupId=${groupId.toUpperCase()}`, admin);
+  assert.equal(revoke.statusCode, 200);
+  assert.equal(revoke.json().groupId, groupId);
+  assert.equal(revoke.json().userId, annaId);
+});
+
+test('assign and revoke answer 404 unknown-group when the groupId belongs to another code', async (t) => {
+  const { pool, createUser, call, admin } = await setup(t);
+  await createDeanGroup(pool, 'GL1');
+  const { groupId } = await createDeanGroup(pool, 'GL2');
+  await createUser(ANNA);
+  const assign = await call('POST', '/admin/starostas', admin, { email: ANNA, deanGroup: 'GL1', groupId });
+  assert.equal(assign.statusCode, 404);
+  assert.deepEqual(assign.json(), { error: 'unknown-group' });
+  const revoke = await call('DELETE', `/admin/starostas/GL1?groupId=${groupId}`, admin);
+  assert.equal(revoke.statusCode, 404);
+  assert.deepEqual(revoke.json(), { error: 'unknown-group' });
+  assert.deepEqual(await starostaRows(pool), []);
+});
+
+test('assign and revoke reject a groupId that is not a uuid with 400 invalid-input', async (t) => {
+  const { pool, createUser, call, admin } = await setup(t);
+  await createDeanGroup(pool, 'GL1');
+  await createUser(ANNA);
+  const assign = await call('POST', '/admin/starostas', admin, { email: ANNA, deanGroup: 'GL1', groupId: 'not-a-uuid' });
+  assert.equal(assign.statusCode, 400);
+  assert.deepEqual(assign.json(), { error: 'invalid-input' });
+  const revoke = await call('DELETE', '/admin/starostas/GL1?groupId=not-a-uuid', admin);
+  assert.equal(revoke.statusCode, 400);
+  assert.deepEqual(revoke.json(), { error: 'invalid-input' });
+});
+
 test('assign and revoke answer 422 not-dean-group for a code that names only a lab group', async (t) => {
   const { pool, createUser, call, admin } = await setup(t);
   const { cohortId } = await createDeanGroup(pool, 'GL1');

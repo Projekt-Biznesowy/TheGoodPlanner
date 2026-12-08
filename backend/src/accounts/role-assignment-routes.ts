@@ -18,6 +18,10 @@ const REFUSAL_STATUS: Readonly<Record<AssignRefusal | RevokeRefusal, 404 | 409 |
 };
 
 const deanGroupString = { type: 'string', minLength: 1, maxLength: MAX_DEAN_GROUP_LENGTH } as const;
+const groupIdString = {
+  type: 'string',
+  pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+} as const;
 
 const assignSchema = {
   body: {
@@ -27,6 +31,7 @@ const assignSchema = {
     properties: {
       email: { type: 'string', minLength: 1, maxLength: MAX_EMAIL_LENGTH },
       deanGroup: deanGroupString,
+      groupId: groupIdString,
     },
   },
 } as const;
@@ -37,6 +42,11 @@ const revokeSchema = {
     required: ['deanGroup'],
     additionalProperties: false,
     properties: { deanGroup: deanGroupString },
+  },
+  querystring: {
+    type: 'object',
+    additionalProperties: false,
+    properties: { groupId: groupIdString },
   },
 } as const;
 
@@ -58,13 +68,14 @@ export function roleAssignmentRoutes(app: FastifyInstance, roleAssignments: Role
     groups: await roleAssignments.list(),
   }));
 
-  app.post<{ Body: { email: string; deanGroup: string } }>(
+  app.post<{ Body: { email: string; deanGroup: string; groupId?: string } }>(
     '/admin/starostas',
     { schema: assignSchema, config: { access: ACCESS } },
     async (request, reply) => {
       const result = await roleAssignments.assign({
         email: request.body.email,
         deanGroup: request.body.deanGroup,
+        groupId: request.body.groupId?.toLowerCase(),
         assignedBy: callerId(request),
       });
       if (!result.ok) return refuse(reply, result);
@@ -72,12 +83,13 @@ export function roleAssignmentRoutes(app: FastifyInstance, roleAssignments: Role
     },
   );
 
-  app.delete<{ Params: { deanGroup: string } }>(
+  app.delete<{ Params: { deanGroup: string }; Querystring: { groupId?: string } }>(
     '/admin/starostas/:deanGroup',
     { schema: revokeSchema, config: { access: ACCESS } },
     async (request, reply) => {
       const result = await roleAssignments.revoke({
         deanGroup: request.params.deanGroup,
+        groupId: request.query.groupId?.toLowerCase(),
         revokedBy: callerId(request),
       });
       if (!result.ok) return refuse(reply, result);

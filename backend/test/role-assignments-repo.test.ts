@@ -391,6 +391,17 @@ test('revoke refuses unknown, ambiguous and non-dean group codes with their own 
   });
 });
 
+test('revoke with a groupId of a non-dean group that shares the code refuses with not-dean-group', async (t) => {
+  const { pool, repo, adminId } = await setup(t);
+  await createDeanGroup(pool, 'GL1');
+  const { groupId } = await createDeanGroup(pool, 'GL1');
+  await pool.query("UPDATE student_group SET kind = 'LAB' WHERE id = $1", [groupId]);
+  assert.deepEqual(await repo.revoke({ deanGroup: 'GL1', groupId, revokedBy: adminId }), {
+    ok: false,
+    error: 'not-dean-group',
+  });
+});
+
 test('after a revoke the group takes a new starosta and the former one can lead another group', async (t) => {
   const { pool, repo, adminId } = await setup(t);
   await createDeanGroup(pool, 'GL1');
