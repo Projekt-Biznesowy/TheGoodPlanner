@@ -1,10 +1,11 @@
 # schedule todo
 
-Epic: SCRUM-58 Role screens: every app screen working on mock data · Created 2026-11-30.
-Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes contract); Figma "Student · Moja grupa i zmiana grupy" and "Student · Przeglądarka planu"; `StudentGrupy.dc.html`, `StarostaGrupa.dc.html` and `StudentFiltry.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`); `docs/sections/schedule/architecture.md` (personalization never changes the official plan).
+Epics: SCRUM-58 Role screens: every app screen working on mock data · SCRUM-89 Plan import & group management backend · Created 2026-11-30.
+Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes contract); Figma "Student · Moja grupa i zmiana grupy" and "Student · Przeglądarka planu"; `StudentGrupy.dc.html`, `StarostaGrupa.dc.html` and `StudentFiltry.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`); `docs/sections/schedule/architecture.md` (personalization never changes the official plan); SCRUM-91 (ROADMAP P3, P4; depends on SCRUM-83, SCRUM-90; drives SCRUM-84 and SCRUM-97); `contract/openapi.yaml` (`GET /groups`, `PUT /users/me/groups`); `backend/migrations/0005_university_schedule.sql` & `0006_groups.sql`; `backend/src/imports/plan-parser.ts` & `import-repo.ts` (SCRUM-90); `docs/sections/accounts/permissions.md` (`choose-own-groups`); unmerged PRs inspected for alignment: `origin/feat/SCRUM-84-semester-calendar-my-plan`, `origin/feat/SCRUM-97-group-choice-on-real-groups`, `origin/feat/SCRUM-55-starosta-endpoints`, `origin/feat/SCRUM-87-plan-repository-offline-copy`.
 
 ## Current state
-Ticket in progress: SCRUM-60 (all steps done, pull request pending; SCRUM-61, SCRUM-62, SCRUM-63 and SCRUM-72 merged) · Branch: feat/SCRUM-60-day-plan · Next step: none in SCRUM-60
+~~Ticket in progress: SCRUM-60 (all steps done, pull request pending; SCRUM-61, SCRUM-62, SCRUM-63 and SCRUM-72 merged) · Branch: feat/SCRUM-60-day-plan · Next step: none in SCRUM-60~~ (2026-12-08: SCRUM-60 merged to main; starting SCRUM-91 planning)
+Ticket in progress: SCRUM-91 · Branch: feat/SCRUM-91-group-list-and-save-my-groups · Next step: SCRUM-91.1 (after confirming SCRUM-91 open questions below)
 
 ## Steps
 
@@ -113,10 +114,34 @@ Ticket in progress: SCRUM-60 (all steps done, pull request pending; SCRUM-61, SC
   - Done when: the flows are checked in the browser in light and dark mode and the handoff entry is written.
   - Depends on: SCRUM-60.2
 
+### SCRUM-91 Group list and "save my groups" endpoints
+Epic `SCRUM-89` (ROADMAP P3, P4). Depends on `SCRUM-83` (`contract/openapi.yaml`) and `SCRUM-90` (`POST /imports/xlsx`), both merged on `main`; drives `SCRUM-84` (`GET /plans/my`) and consumed by `SCRUM-97`; later subgroup changes go through `SCRUM-92`.
+
+- [ ] SCRUM-91.1 Pure group rules, validation helpers, and PostgreSQL groups repository
+  - Files: `backend/src/groups/group-rules.ts`, `backend/src/groups/groups-repo.ts`, `backend/test/group-rules.test.ts`, `backend/test/groups-repo.test.ts`
+  - Done when: pure unit tests cover Polish group display-name derivation (`DEAN`, `LAB`, `EXERCISE`, `LANGUAGE`, `ELECTIVE`, `OTHER`), occupancy/`full` calculation (`capacity: null, full: false` until a capacity column exists), UUID validation, and cohort/kind/parent consistency rules; PostgreSQL integration tests verify (AC1) listing groups of an imported/seeded cohort with `parentGroupId`, `parentCode`, `size`, and optional `kind`/`parentGroupId` filters (falling back to caller's cohort when `cohortId` is omitted and caller has memberships), (AC2) transactional one-time save inserting `group_membership` rows (`DEAN` required, optional `LAB`/`EXERCISE`/`LANGUAGE`) returning `{ choice, planVersion, planHash }` whose persisted rows match `SCRUM-84`'s `plan-repo.ts` query to return classes of `GL1`, `L3`, `C2`, (AC3) atomic refusal (`already-chosen`) under both sequential and concurrent saves when the student already has any `group_membership` (locking the `app_user` row `FOR UPDATE` inside the transaction so cross-cohort re-saves are also prevented), and (AC4) validation error (`invalid-input`) when any group belongs to another cohort, has the wrong `group_kind`, or has a non-null `parent_group_id` that does not match `deanGroupId` (while allowing subgroups with `parent_group_id IS NULL`, such as language groups or combined exercise groups from `plan-parser.ts`).
+  - Depends on: `SCRUM-83` (merged), `SCRUM-90` (merged), open questions on `409 already-chosen` vs `guard.ts` `403` and `GET /groups` query parameters.
+- [ ] SCRUM-91.2 `GET /groups` and `PUT /users/me/groups` Fastify routes and app/server wiring
+  - Files: `backend/src/groups/routes.ts`, `backend/src/app.ts`, `backend/src/server.ts`, `backend/test/groups-routes.test.ts`
+  - Done when: `GET /groups` (`student`, `starosta`, `lecturer`, `admin`) and `PUT /users/me/groups` (`student`, `starosta`; `403` for `lecturer`/`admin`; `401` when unauthenticated) validate query/body with `additionalProperties: false` and match `contract/openapi.yaml` responses (`200`, `400 invalid-input`, `401 unauthorized`, `403 forbidden`, `404 not-found`, `409 already-chosen`); `AppDeps.groups` is optional (matching `planImports`, `SCRUM-84`'s `plans`, and `SCRUM-55`'s `roleAssignments`) so existing tests using `stubAccountDeps()` remain unaffected; `npm --prefix backend run lint`, `npm --prefix backend run typecheck`, and `npm --prefix backend test` pass.
+  - Depends on: SCRUM-91.1
+- [ ] SCRUM-91.3 End-to-end import -> group list -> save groups integration test
+  - Files: `backend/test/groups-import-flow.test.ts` (and `contract/openapi.yaml` only if a contract change is approved from Open questions)
+  - Done when: a PostgreSQL integration test runs `POST /imports/xlsx` (`SCRUM-90`) on a real PK timetable fixture, queries `GET /groups?cohortId=...` to verify dean groups and subgroups by kind (AC1), saves `DEAN` + `LAB` + `EXERCISE` via `PUT /users/me/groups` and verifies the resulting `group_membership` rows select the exact classes for those groups plus whole-cohort classes (`student_group_id IS NULL`) compatible with `SCRUM-84` (AC2), verifies a second `PUT /users/me/groups` fails with `409 already-chosen` (AC3), and verifies cross-cohort / wrong-kind / wrong-parent saves fail with `400 invalid-input` (AC4).
+  - Depends on: SCRUM-91.2
+- [ ] SCRUM-91.4 Section docs, `AGENTS.md` update, and PR handoff
+  - Files: `docs/sections/schedule/architecture.md`, `docs/sections/schedule/schedule_todo.md`, `AGENTS.md`, `backend/README.md`
+  - Done when: `GET /groups` and `PUT /users/me/groups` plus handoffs to `SCRUM-84`, `SCRUM-92`, and `SCRUM-97` are documented, backend Definition of Done (`npm --prefix backend run lint`, `npm --prefix backend run typecheck`, `npm --prefix backend test`) is green, and the PR proposal is drafted.
+  - Depends on: SCRUM-91.3
+
 ## Open questions
 - [ ] PDF export of the week ("Jako PDF (ten tydzień)"): waits for the team's decision D10; the sheet offers only .ics until then
 - [ ] A table for group change requests is missing from the ERD draft; proposed `prosba_zmiany_grupy` (team: SCRUM-47)
 - [ ] Where personalization lives long term: device only (now) or synced to the account (team, with the backend)
+- [ ] `PUT /users/me/groups` repeat-save status & guard interaction (`SCRUM-91` AC3 vs `permissions.ts`/`guard.ts`): `backend/src/auth/permissions.ts` defines `choose-own-groups` with `caller.hasChosenGroups === false`, which makes `registerGuard` return `403 { error: 'forbidden' }`, whereas `contract/openapi.yaml` specifies `409 { error: 'already-chosen' }` and `SCRUM-91` AC3 requires refusing and pointing to a group change request. Recommended: guard route by roles `['student', 'starosta']` and enforce one-time choice atomically inside the transaction (`FOR UPDATE` on `app_user`) using `can(...)` so repeat saves return `409 { error: 'already-chosen' }` (confirm if `{ error: 'already-chosen' }` suffices or if an optional contract field pointing to `/group-change-requests` is desired) (team / user, `SCRUM-91` & `SCRUM-83`).
+- [ ] `GET /groups` cohort lookup vs field+semester & `GET /cohorts` (`SCRUM-91` AC1 & `SCRUM-97`): `contract/openapi.yaml` defines `GET /groups?cohortId=&kind=&parentGroupId=` (flat `GroupInfo[]` with `parentGroupId`/`parentCode`) and has no `GET /cohorts` endpoint, while `SCRUM-91` AC1 phrases lookup as "Informatyka sem. 1" and unmerged `SCRUM-97` needs `listCohorts()` before a student has chosen groups. Confirm whether `SCRUM-91` stays strictly on `cohortId` per `contract/openapi.yaml` or adds optional field/semester filters and/or `GET /cohorts` with a contract update note to the team (team / user, `SCRUM-91`, `SCRUM-83`, `SCRUM-97`).
+- [ ] Group seat capacity (`student_group.capacity`): `0005_university_schedule.sql` has no `capacity` column on `student_group`, whereas `contract/openapi.yaml` includes `capacity` (nullable) and `full` on `GroupInfo` plus `409 group-full` on `PUT /users/me/groups`. Proposed for `SCRUM-91`: avoid adding a migration (to avoid numbering conflicts with unmerged `SCRUM-55` `0008` and `SCRUM-84` `0009`), return `capacity: null, full: false`, and add capacity when `SCRUM-92` needs seat limits (team / user, `SCRUM-91` & `SCRUM-92`).
+- [ ] Cross-PR coordination with unmerged `SCRUM-84`, `SCRUM-55`, and `SCRUM-87`: (1) `SCRUM-84` `plan-repo.ts` queries `group_membership` by `user_id` and returns `planHash ?? 'sha256:empty'` (note `plan-import_todo.md` also flags adding `cs.student_group_id IS NULL` in `SCRUM-84`); (2) `SCRUM-55` wires default `callerFacts` in `backend/src/app.ts` via `createStarostaCallerFacts` — keep `AppDeps.groups` optional and compose `callerFacts` if extended; (3) `SCRUM-87` also edits `docs/sections/schedule/schedule_todo.md` (keep `SCRUM-91` under its own heading to simplify merge) (team, `SCRUM-91` / `SCRUM-84` / `SCRUM-55` / `SCRUM-87`).
 
 ## Handoff log
 ### 2026-11-30 · SCRUM-62.1–SCRUM-62.4
@@ -184,4 +209,13 @@ Ticket in progress: SCRUM-60 (all steps done, pull request pending; SCRUM-61, SC
   - The change banner only hides for the visit ("Zamknij"); it does not mark the notification as read.
   - "Ukryj u mnie" is a button under the card; the shared `ClassCard` is unchanged.
 - Fragile / not covered: the loading and first-start-offline states were checked in unit tests, not in the browser; real push notifications are out of scope.
+
+### 2026-12-08 · SCRUM-91 planning
+- Done: switched to updated `main` (`bad9721`), created branch `feat/SCRUM-91-group-list-and-save-my-groups`, inspected `origin/main` (`SCRUM-83`, `SCRUM-90`, `SCRUM-50`, `SCRUM-53`, `SCRUM-56`) and unmerged PR branches (`SCRUM-84`, `SCRUM-97`, `SCRUM-55`, `SCRUM-87`, `SCRUM-93`, `SCRUM-95`), and added the 4-step `SCRUM-91` backend plan and open questions to `docs/sections/schedule/schedule_todo.md`.
+- Next conversation needs to know:
+  - `SCRUM-83` (`contract/openapi.yaml`) and `SCRUM-90` (`POST /imports/xlsx`) are already merged on `main`; `SCRUM-84` (`GET /plans/my`, `GET /plans/version`) and `SCRUM-97` (frontend group choice on real groups) are still open PRs.
+  - `SCRUM-84`'s `plan-repo.ts` reads `group_membership (user_id, student_group_id, cohort_id, group_kind)` directly, and uses `cohort.plan_hash ?? 'sha256:empty'`; `PUT /users/me/groups` writing these rows and returning `{ choice, planVersion, planHash }` will plug into `SCRUM-84` with zero contract changes.
+  - `SCRUM-90`'s `plan-parser.ts` sets `parent_group_id` on `LAB`/`EXERCISE` subgroups under a single `GL*` dean group, and leaves `parent_group_id = NULL` on cohort-wide `LANGUAGE` groups and combined subgroups (`C2 (GL3+GL4)`), so subgroup validation must require `parent_group_id === deanGroupId` ONLY when `parent_group_id IS NOT NULL`.
+  - Confirm the Open questions (especially `409 already-chosen` vs `guard.ts` `403`, and `cohortId` vs field/semester or `GET /cohorts`) before starting `SCRUM-91.1`.
+- Fragile / not covered: no production code or tests were written yet; `GET /plans/my` is not on `main` yet so AC2 will be verified against `group_membership` + `class_series` SQL matching `SCRUM-84` until `SCRUM-84` merges.
 
