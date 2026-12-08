@@ -20,7 +20,10 @@ const L5_GL2_ID = '22222222-2222-4222-8222-222222222204';
 const C2_ID = '22222222-2222-4222-8222-222222222205';
 const C_COMBINED_ID = '22222222-2222-4222-8222-222222222206';
 const J1_ID = '22222222-2222-4222-8222-222222222207';
+const OTHER_COHORT_DEAN_ID = '22222222-2222-4222-8222-222222222210';
 const OTHER_COHORT_LAB_ID = '22222222-2222-4222-8222-222222222208';
+const OTHER_COHORT_LANGUAGE_ID = '22222222-2222-4222-8222-222222222211';
+const C5_GL2_ID = '22222222-2222-4222-8222-222222222212';
 const ELECTIVE_ID = '22222222-2222-4222-8222-222222222209';
 
 function buildGroupsMap(): Map<string, StudentGroupRecord> {
@@ -30,9 +33,12 @@ function buildGroupsMap(): Map<string, StudentGroupRecord> {
     { id: L3_ID, cohortId: COHORT_A, parentGroupId: GL1_ID, code: 'L3', kind: 'LAB' },
     { id: L5_GL2_ID, cohortId: COHORT_A, parentGroupId: GL2_ID, code: 'L5', kind: 'LAB' },
     { id: C2_ID, cohortId: COHORT_A, parentGroupId: GL1_ID, code: 'C2', kind: 'EXERCISE' },
+    { id: C5_GL2_ID, cohortId: COHORT_A, parentGroupId: GL2_ID, code: 'C5', kind: 'EXERCISE' },
     { id: C_COMBINED_ID, cohortId: COHORT_A, parentGroupId: null, code: 'C2 (GL3+GL4)', kind: 'EXERCISE' },
     { id: J1_ID, cohortId: COHORT_A, parentGroupId: null, code: 'J1', kind: 'LANGUAGE' },
+    { id: OTHER_COHORT_DEAN_ID, cohortId: COHORT_B, parentGroupId: null, code: 'GL1', kind: 'DEAN' },
     { id: OTHER_COHORT_LAB_ID, cohortId: COHORT_B, parentGroupId: null, code: 'L1', kind: 'LAB' },
+    { id: OTHER_COHORT_LANGUAGE_ID, cohortId: COHORT_B, parentGroupId: null, code: 'J1', kind: 'LANGUAGE' },
     { id: ELECTIVE_ID, cohortId: COHORT_A, parentGroupId: null, code: 'OB1', kind: 'ELECTIVE' },
   ];
   return new Map(entries.map((group) => [group.id, group]));
@@ -52,6 +58,7 @@ test('formatGroupDisplayName avoids duplicating group prefixes from imported cod
     formatGroupDisplayName('LANGUAGE', 'grupa językowa J1 (mieszana)'),
     'Grupa językowa J1 (mieszana)',
   );
+  assert.equal(formatGroupDisplayName('LANGUAGE', 'Grupa językowa J2'), 'Grupa językowa J2');
   assert.equal(formatGroupDisplayName('ELECTIVE', 'grupa obieralna 1'), 'Grupa obieralna 1');
   assert.equal(formatGroupDisplayName('OTHER', 'grupa ochotników'), 'Grupa ochotników');
   assert.equal(formatGroupDisplayName('DEAN', '  GL2  '), 'Grupa dziekańska GL2');
@@ -219,5 +226,53 @@ test('validateGroupSelection rejects malformed UUIDs, missing groups, wrong coho
       groups,
     ),
     { ok: false, error: 'invalid-input' },
+  );
+
+  assert.deepEqual(
+    validateGroupSelection(
+      { cohortId: COHORT_A, deanGroupId: OTHER_COHORT_DEAN_ID },
+      groups,
+    ),
+    { ok: false, error: 'invalid-input' },
+  );
+
+  assert.deepEqual(
+    validateGroupSelection(
+      { cohortId: COHORT_A, deanGroupId: GL1_ID, exerciseGroupId: C5_GL2_ID },
+      groups,
+    ),
+    { ok: false, error: 'invalid-input' },
+  );
+
+  assert.deepEqual(
+    validateGroupSelection(
+      { cohortId: COHORT_A, deanGroupId: GL1_ID, languageGroupId: OTHER_COHORT_LANGUAGE_ID },
+      groups,
+    ),
+    { ok: false, error: 'invalid-input' },
+  );
+
+  assert.deepEqual(
+    validateGroupSelection(
+      {
+        cohortId: COHORT_A,
+        deanGroupId: GL1_ID,
+        exerciseGroupId: '99999999-9999-4999-8999-999999999999',
+      },
+      groups,
+    ),
+    { ok: false, error: 'not-found' },
+  );
+
+  assert.deepEqual(
+    validateGroupSelection(
+      {
+        cohortId: COHORT_A,
+        deanGroupId: GL1_ID,
+        languageGroupId: '99999999-9999-4999-8999-999999999999',
+      },
+      groups,
+    ),
+    { ok: false, error: 'not-found' },
   );
 });

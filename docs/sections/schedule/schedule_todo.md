@@ -5,7 +5,7 @@ Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes co
 
 ## Current state
 ~~Ticket in progress: SCRUM-60 (all steps done, pull request pending; SCRUM-61, SCRUM-62, SCRUM-63 and SCRUM-72 merged) · Branch: feat/SCRUM-60-day-plan · Next step: none in SCRUM-60~~ (2026-12-08: SCRUM-60 merged to main; starting SCRUM-91 planning)
-Ticket in progress: SCRUM-91 · Branch: feat/SCRUM-91-group-list-and-save-my-groups · Next step: SCRUM-91.4
+Ticket in progress: SCRUM-91 (all steps done, pull request pending) · Branch: feat/SCRUM-91-group-list-and-save-my-groups · Next step: none in SCRUM-91
 
 ## Steps
 
@@ -129,7 +129,7 @@ Epic `SCRUM-89` (ROADMAP P3, P4). Depends on `SCRUM-83` (`contract/openapi.yaml`
   - Files: `backend/test/groups-import-flow.test.ts` (and `contract/openapi.yaml` only if a contract change is approved from Open questions)
   - Done when: a PostgreSQL integration test runs `POST /imports/xlsx` (`SCRUM-90`) on a real PK timetable fixture, queries `GET /groups?cohortId=...` to verify dean groups and subgroups by kind (AC1), saves `DEAN` + `LAB` + `EXERCISE` via `PUT /users/me/groups` and verifies the resulting `group_membership` rows select the exact classes for those groups plus whole-cohort classes (`student_group_id IS NULL`) compatible with `SCRUM-84` (AC2), verifies a second `PUT /users/me/groups` fails with `409 already-chosen` (AC3), and verifies cross-cohort / wrong-kind / wrong-parent saves fail with `400 invalid-input` (AC4).
   - Depends on: SCRUM-91.2
-- [ ] SCRUM-91.4 Section docs, `AGENTS.md` update, and PR handoff
+- [x] SCRUM-91.4 Section docs, `AGENTS.md` update, and PR handoff
   - Files: `docs/sections/schedule/architecture.md`, `docs/sections/schedule/schedule_todo.md`, `AGENTS.md`, `backend/README.md`
   - Done when: `GET /groups` and `PUT /users/me/groups` plus handoffs to `SCRUM-84`, `SCRUM-92`, and `SCRUM-97` are documented, backend Definition of Done (`npm --prefix backend run lint`, `npm --prefix backend run typecheck`, `npm --prefix backend test`) is green, and the PR proposal is drafted.
   - Depends on: SCRUM-91.3
@@ -240,4 +240,11 @@ Epic `SCRUM-89` (ROADMAP P3, P4). Depends on `SCRUM-83` (`contract/openapi.yaml`
   - `SCRUM-91.4` is the final documentation and PR-handoff step (`docs/sections/schedule/architecture.md`, `docs/sections/schedule/schedule_todo.md`, `AGENTS.md`, `backend/README.md`).
   - `inf-zima-2026-2027.xlsx` sem 3 has `DEAN`, `EXERCISE`, `LANGUAGE`, `ELECTIVE`, `OTHER` and whole-cohort (`student_group_id IS NULL`) series, while `CY` (II degree sem 2) has `DEAN`, `LAB`, and parent-linked `EXERCISE` (`CY_C1 -> CY_GL1`, `CY_C2 -> CY_GL3`); testing both cohorts together covers every group kind and parent-link rule on real PK fixtures.
 - Fragile / not covered: `capacity` remains `null` and `full` remains `false` until `SCRUM-92` adds seat-limit enforcement; `GET /plans/my` itself is not on `main` yet (`SCRUM-84`), so plan-row selection is verified directly against `class_series`/`class_occurrence` + `group_membership` SQL.
+
+### 2026-12-08 · SCRUM-91.4
+- Done: documented `GET /groups` and `PUT /users/me/groups` plus handoffs to `SCRUM-84`, `SCRUM-92`, and `SCRUM-97` in `docs/sections/schedule/architecture.md`, updated `AGENTS.md`, `backend/README.md`, and `docs/sections/schedule/schedule_todo.md`, added realistic edge-case coverage in `backend/test/group-rules.test.ts`, `backend/test/groups-repo.test.ts`, and `backend/test/groups-routes.test.ts`, verified full backend Definition of Done, and drafted the PR handoff.
+- Next conversation needs to know:
+  - `SCRUM-91` is complete and ready for PR to `main`; `SCRUM-84` (`GET /plans/my`, `GET /plans/version`) and `SCRUM-97` (frontend group choice on real groups) can integrate directly with `group_membership` and `GET /groups` / `PUT /users/me/groups` without contract changes.
+  - `SCRUM-92` owns adding `student_group.capacity`, `409 group-full` enforcement, and group change request endpoints (`POST/GET /group-change-requests`).
+- Fragile / not covered: `capacity` stays `null` and `full` stays `false` until `SCRUM-92`; `GET /cohorts` (or cohort discovery for initial group choice) is deferred to `SCRUM-97`.
 

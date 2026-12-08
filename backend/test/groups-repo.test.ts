@@ -172,6 +172,31 @@ test('listGroups returns cohort groups with parent links, member counts, filters
     cohortId: seeded.cohortId,
     groups: [],
   });
+
+  const foreignParentRes = await repo.listGroups({
+    callerUserId: bobId,
+    cohortId: seeded.cohortId,
+    parentGroupId: seeded.otherCohortDeanId,
+  });
+  assert.deepEqual(foreignParentRes, {
+    ok: true,
+    cohortId: seeded.cohortId,
+    groups: [],
+  });
+
+  assert.deepEqual(
+    allRes.groups.map((g) => `${g.kind}:${g.code}`),
+    [
+      'DEAN:GL1',
+      'DEAN:GL2',
+      'EXERCISE:C2',
+      'EXERCISE:C2 (GL3+GL4)',
+      'LAB:L1',
+      'LAB:L3',
+      'LAB:L5',
+      'LANGUAGE:J1',
+    ],
+  );
 });
 
 test('saveMyGroups persists group_membership rows matching plan queries and handles empty plan hash', async (t) => {
@@ -315,6 +340,22 @@ test('saveMyGroups enforces one-time choice sequentially, concurrently across co
     deanGroupId: seeded.gl1Id,
   });
   assert.deepEqual(lecturerAttempt, { ok: false, error: 'forbidden' });
+
+  const adminAttempt = await repo.saveMyGroups({
+    userId: lecturerId,
+    role: 'admin',
+    cohortId: seeded.cohortId,
+    deanGroupId: seeded.gl1Id,
+  });
+  assert.deepEqual(adminAttempt, { ok: false, error: 'forbidden' });
+
+  const missingUserAttempt = await repo.saveMyGroups({
+    userId: '99999999-9999-4999-8999-999999999999',
+    role: 'student',
+    cohortId: seeded.cohortId,
+    deanGroupId: seeded.gl1Id,
+  });
+  assert.deepEqual(missingUserAttempt, { ok: false, error: 'not-found' });
 });
 
 test('saveMyGroups rejects cross-cohort, wrong-kind, and wrong-parent selections while allowing null-parent subgroups', async (t) => {
@@ -384,4 +425,25 @@ test('saveMyGroups rejects cross-cohort, wrong-kind, and wrong-parent selections
     planVersion: 4,
     planHash: 'sha256:testplanhash',
   });
+
+  const peerId = await createUser(pool, 'peer@student.pk.edu.pl');
+  const peerSave = await repo.saveMyGroups({
+    userId: peerId,
+    role: 'student',
+    cohortId: seeded.cohortId,
+    deanGroupId: seeded.gl1Id,
+    languageGroupId: seeded.j1Id,
+  });
+  assert.equal(peerSave.ok, true);
+
+  const afterPeerList = await repo.listGroups({
+    callerUserId: studentId,
+    cohortId: seeded.cohortId,
+  });
+  assert.equal(afterPeerList.ok, true);
+  if (afterPeerList.ok) {
+    assert.equal(afterPeerList.groups.find((g) => g.id === seeded.gl1Id)?.size, 2);
+    assert.equal(afterPeerList.groups.find((g) => g.id === seeded.j1Id)?.size, 2);
+    assert.equal(afterPeerList.groups.find((g) => g.id === seeded.combinedExerciseId)?.size, 1);
+  }
 });

@@ -256,7 +256,9 @@ test('GET /groups forwards filters and cohort fallback and validates query param
     `/groups?cohortId=${COHORT_ID}&cohortId=${MISSING_ID}`,
     `/groups?cohortId=${COHORT_ID}&kind=INVALID`,
     `/groups?cohortId=${COHORT_ID}&kind=dean`,
+    `/groups?cohortId=${COHORT_ID}&kind=`,
     `/groups?cohortId=${COHORT_ID}&parentGroupId=bad`,
+    `/groups?cohortId=${COHORT_ID}&parentGroupId=`,
   ];
 
   for (const url of badQueries) {
@@ -414,6 +416,30 @@ test('PUT /users/me/groups rejects invalid bodies with 400 invalid-input without
   });
   assert.equal(malformedJsonRes.statusCode, 400);
   assert.deepEqual(malformedJsonRes.json(), { error: 'invalid-input' });
+
+  const nullJsonRes = await app.inject({
+    method: 'PUT',
+    url: '/users/me/groups',
+    headers: {
+      authorization: `Bearer ${studentToken}`,
+      'content-type': 'application/json',
+    },
+    payload: 'null',
+  });
+  assert.equal(nullJsonRes.statusCode, 400);
+  assert.deepEqual(nullJsonRes.json(), { error: 'invalid-input' });
+
+  const plainTextRes = await app.inject({
+    method: 'PUT',
+    url: '/users/me/groups',
+    headers: {
+      authorization: `Bearer ${studentToken}`,
+      'content-type': 'text/plain',
+    },
+    payload: 'cohortId=123',
+  });
+  assert.equal(plainTextRes.statusCode, 400);
+  assert.deepEqual(plainTextRes.json(), { error: 'invalid-input' });
 
   assert.equal(saveCalls.length, 0);
 

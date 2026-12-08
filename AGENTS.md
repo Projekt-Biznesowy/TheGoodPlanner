@@ -46,9 +46,10 @@ Exists (auth switches between the mock and the Fastify backend via `EXPO_PUBLIC_
 
 - Backend e-mail verification and password reset (SCRUM-52): `POST /auth/verify-email`, `/auth/resend-code`, `/auth/password-reset/request` and `/auth/password-reset/confirm`, and sign-up that mails a 6-digit code (HMAC-SHA-256 hashed with `CODE_HMAC_KEY`, 15 minutes, 5 attempts, single use). Mail goes only through SMTP (`SMTP_URL`, `MAIL_FROM`); development uses the Mailpit container from Docker Compose (inbox on `127.0.0.1:54332`). Resend, daily, per-IP and sign-in attempt limits (in memory), a reset revokes every session and verifies the account. Differences from `src/services/auth-types.ts` are in the contract note in `docs/sections/accounts/architecture.md`; the app still runs on the mock.
 - Backend XLSX plan import (SCRUM-90): `POST /imports/xlsx` (admin-only via `import-plan`, 10 MB multipart limit, extension + ZIP/OLE2 magic-byte validation) parses PK INF (`.xlsx`) and MAT (`.xls`) timetables per cohort offer band (`backend/src/imports/plan-parser.ts`), generates semester `class_occurrence` rows with recurrence/holiday handling, and persists `plan_import`, `student_group`, `subject`, `room`, `lecturer`, `class_series`, and `class_occurrence` (`backend/src/imports/import-repo.ts`). A second import replaces `class_series` for that cohort while keeping `student_group` and `group_membership`; files with 0 valid entries record `status: 'ERROR'` without deleting the existing plan.
+- Backend groups (SCRUM-91): `GET /groups` (all signed-in roles; optional `cohortId`, `kind`, and `parentGroupId` filters with fallback to the caller's `group_membership` cohort, returning `GroupInfo[]` with Polish `name`, `parentGroupId`/`parentCode`, live `size`, and `capacity: null, full: false`) and `PUT /users/me/groups` (`student` and `starosta` only; transactional one-time save locking `app_user FOR UPDATE` and verifying `choose-own-groups` via `can`, inserting `group_membership` rows, returning `{ choice, planVersion, planHash }` with `cohort.plan_hash ?? 'sha256:empty'`, `409 already-chosen` on repeat save, and `400 invalid-input` on cohort/kind/non-null-parent mismatches) in `backend/src/groups/` (wired via optional `AppDeps.groups` in `backend/src/app.ts`).
 
 
-Planned, does not exist yet: the remaining domain endpoints (schedule, changes, notifications), offline storage sync, push notifications, change notices on a server, plan export from the backend (the app's own `.ics` export exists, SCRUM-61). Do not search for them, import them or describe them as existing. Their status is in Jira and in the section todo files.
+Planned, does not exist yet: the remaining domain endpoints (schedule, group change requests/capacity enforcement, change notices, notifications), offline storage sync, push notifications, plan export from the backend (the app's own `.ics` export exists, SCRUM-61). Do not search for them, import them or describe them as existing. Their status is in Jira and in the section todo files.
 
 ## Repository map
 
@@ -64,6 +65,7 @@ src/
 backend/
   src/          Fastify v5 app, env/config validation, pg pool, server entrypoint;
                 accounts/ (sign-up, sign-in, sign-out, e-mail codes, password reset), auth/ (route guard, permission matrix),
+                groups/ (GET /groups and PUT /users/me/groups routes, pure group rules, PostgreSQL groups repository),
                 imports/ (admin-only INF/MAT XLSX plan parser, transactional plan import repository, POST /imports/xlsx),
                 mail/ (Mailer, SMTP transport, code e-mail text), session/ (session store)
   migrations/   numbered .sql migrations applied by node-pg-migrate
@@ -250,7 +252,7 @@ Agents never commit, push, merge or open a pull request on their own. They propo
 | App shell and UI system | SCRUM-34 (done: SCRUM-37, SCRUM-38) | F1–F4, J1 | `docs/sections/app-shell/` |
 | Accounts and roles | SCRUM-36 (SCRUM-41, SCRUM-42, SCRUM-52, SCRUM-53; done: SCRUM-43, SCRUM-44, SCRUM-54) | K1, K2, C2, J2, J5 (starosta assignment) | `docs/sections/accounts/` |
 | Plan import | SCRUM-35 (SCRUM-39, SCRUM-40 OCR spike) | P1–P3, J5 (import) | `docs/sections/plan-import/` |
-| Schedule: groups, main plan, offline | no epic yet | P4–P7, F5, C3, C4, J4 (groups) | `docs/sections/schedule/` |
+| Schedule: groups, main plan, offline | SCRUM-89 (done: SCRUM-91) | P4–P7, F5, C3, C4, J4 (groups) | `docs/sections/schedule/` |
 | Changes and notifications | no epic yet | K3–K6, C5, J3, J4 (room proposals), J6 | `docs/sections/changes-notifications/` |
 | Contract and integration | SCRUM-45 (done: SCRUM-48; decided: SCRUM-46) | Phase 0, C1, C6, integration and release | `docs/sections/contract-integration/` |
 
