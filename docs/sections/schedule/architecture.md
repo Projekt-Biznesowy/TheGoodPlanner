@@ -39,6 +39,21 @@ app:  plan service (contract + mock/HTTP) ──► device store (whole plan + h
 - **Recompute** the whole plan on every update (quality attributes 1.3) and download the whole plan when the version differs (3.1).
 - **Groups:** one-time choice by the student; later changes are requests the starosta approves; the starosta can edit group assignments (ROADMAP).
 
+## Backend groups API (SCRUM-91)
+
+- **Endpoints (`backend/src/groups/routes.ts`):**
+  - `GET /groups`: accessible to all signed-in roles (`['student', 'starosta', 'lecturer', 'admin']`). Accepts optional `cohortId`, `kind` (`GroupKind`), and `parentGroupId` query parameters with `additionalProperties: false` (Fastify strips unknown fields per `app.ts` defaults). When `cohortId` is omitted, falls back to the caller's first `group_membership.cohort_id`, or returns `400 { error: 'invalid-input' }` if the caller has no memberships yet. Missing explicit `cohortId` returns `404 { error: 'not-found' }`. Returns `{ cohortId, groups: GroupInfo[] }` ordered by kind (`DEAN`, `EXERCISE`, `LAB`, `LANGUAGE`, `ELECTIVE`, `OTHER`) then `code`.
+  - `PUT /users/me/groups`: guarded on the route by `['student', 'starosta']` (`403 { error: 'forbidden' }` for `lecturer`/`admin`). Validates `{ cohortId, deanGroupId, labGroupId?, exerciseGroupId?, languageGroupId? }` (`additionalProperties: false`) and executes atomically in a PostgreSQL transaction (`backend/src/groups/groups-repo.ts`).
+- **One-time choice & permissions:** Inside the transaction, `saveMyGroups` locks `SELECT id FROM app_user WHERE id = $1 FOR UPDATE`, checks existing `group_membership` rows, and calls `can({ userId, role, hasChosenGroups }, 'choose-own-groups', { target: { userId } })`. Sequential or concurrent repeat saves (even across cohorts) return `409 { error: 'already-chosen' }` matching `contract/openapi.yaml` without leaking extra fields.
+- **Validation & display rules (`backend/src/groups/group-rules.ts`):**
+  - `formatGroupDisplayName` derives Polish `GroupInfo.name` values (`Grupa dziekańska GL1`, `Laboratorium L3`, `Ćwiczenia C2`, `Grupa językowa J1`, `Grupa obieralna ...`, `Grupa ...`) without duplicating prefixes already present on imported codes (such as `grupa językowa J5 (mieszana)`).
+  - `validateGroupSelection` checks that all selected groups exist (`404 not-found` otherwise), belong to `cohortId`, match their expected `group_kind`, and — when `parent_group_id IS NOT NULL` — match `deanGroupId` (returning `400 invalid-input` otherwise). Subgroups with `parent_group_id IS NULL` (cohort-wide `LANGUAGE` groups and combined exercises such as `C2 (GL3+GL4)` produced by `plan-parser.ts`) are allowed with any dean group in the cohort.
+  - `AppDeps.groups?: GroupsRepo` in `backend/src/app.ts` is optional so test suites calling `stubAccountDeps()` remain unaffected.
+- **Handoffs:**
+  - **To `SCRUM-84` (`GET /plans/my`, `GET /plans/version`):** `PUT /users/me/groups` inserts `group_membership (user_id, student_group_id, cohort_id, group_kind)` and returns `{ choice, planVersion, planHash }` with `planHash: cohort.plan_hash ?? 'sha256:empty'`, matching `plan-repo.ts` queries (`student_group_id IS NULL OR student_group_id IN (SELECT student_group_id FROM group_membership ...)`).
+  - **To `SCRUM-92` (seat limits & group change requests):** No SQL migration was added in `SCRUM-91` to avoid migration-number collisions with open PRs; `computeGroupOccupancy` currently returns `capacity: null, full: false`. `SCRUM-92` adds `student_group.capacity` and `409 group-full` enforcement, plus `POST/GET /group-change-requests` for changes after the one-time choice.
+  - **To `SCRUM-97` (frontend group choice on real groups):** Consumes `GET /groups?cohortId=...` (`GroupInfo[]` with `parentGroupId`/`parentCode`) and `PUT /users/me/groups`. Listing cohorts (`GET /cohorts` or similar) remains out of scope for `SCRUM-91` and belongs to `SCRUM-97`.
+
 ## Device storage
 
 - **Storage choice (SCRUM-87, verified against Expo SDK 58 `~58.0.14`):**
