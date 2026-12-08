@@ -1,6 +1,6 @@
 import type { StatusTone } from '@/components/ui/status-badge';
 import type { SegmentedOption } from '@/components/ui/segmented-control';
-import { type GroupChoice, samePlanGroups } from '@/data/groups';
+import { copyGroupChoice, type GroupChoice, samePlanGroups } from '@/data/groups';
 import { planGroupDescription } from '@/data/plan-groups';
 import { settle } from '@/hooks/use-request';
 import type { AuthUser } from '@/services/auth-types';
@@ -244,5 +244,5 @@ function sameChoice(a: GroupChoice | null, b: GroupChoice): boolean {
 
 /** The session user with the service's groups, or null when the session already has them. */
 export function syncedUser(user: AuthUser, choice: GroupChoice): AuthUser | null {
-  return sameChoice(user.groups, choice) ? null : { ...user, groups: { ...choice } };
+  return sameChoice(user.groups, choice) ? null : { ...user, groups: copyGroupChoice(choice) };
 }

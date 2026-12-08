@@ -1,5 +1,5 @@
 import { normalizeEmail, normalizeVerificationCode, type SignUpRole } from '@/data/auth-rules';
-import type { GroupChoice } from '@/data/groups';
+import { copyGroupChoice, type GroupChoice, parseGroupChoice } from '@/data/groups';
 import type {
   AuthService,
   AuthSession,
@@ -87,22 +87,6 @@ function profileStorageKey(userId: string): string {
   return `${PROFILE_STORAGE_KEY_PREFIX}${safeId}`;
 }
 
-function parseGroupChoice(raw: unknown): GroupChoice | null {
-  if (!isRecord(raw)) {
-    return null;
-  }
-  const { field, deanGroup, lab, exercise } = raw;
-  if (
-    !isNonEmptyString(field) ||
-    !isNonEmptyString(deanGroup) ||
-    !isNonEmptyString(lab) ||
-    !isNonEmptyString(exercise)
-  ) {
-    return null;
-  }
-  return { field, deanGroup, lab, exercise };
-}
-
 function parseStoredProfile(raw: string | null): AuthHttpProfile | null {
   if (!raw) {
     return null;
@@ -128,14 +112,14 @@ function copyProfile(profile: AuthHttpProfile): AuthHttpProfile {
   return {
     name: profile.name,
     field: profile.field,
-    groups: profile.groups ? { ...profile.groups } : null,
+    groups: profile.groups ? copyGroupChoice(profile.groups) : null,
   };
 }
 
 function copyUser(user: AuthUser): AuthUser {
   return {
     ...user,
-    groups: user.groups ? { ...user.groups } : null,
+    groups: user.groups ? copyGroupChoice(user.groups) : null,
   };
 }
 
@@ -364,7 +348,7 @@ export function createAuthHttp(client: HttpClient, options: AuthHttpOptions = {}
         ? pending.field
         : (cached?.field ?? null)
       : null;
-    const groups = studentLike && cached?.groups ? { ...cached.groups } : null;
+    const groups = studentLike && cached?.groups ? copyGroupChoice(cached.groups) : null;
     const hydrated: AuthUser = {
       id: backendUser.id,
       role: backendUser.role,
@@ -603,7 +587,11 @@ export function createAuthHttp(client: HttpClient, options: AuthHttpOptions = {}
           email: known.email,
           name: useSessionName ? sessionUser.name : known.name,
           field: known.field ?? sessionUser.field,
-          groups: known.groups ? { ...known.groups } : sessionUser.groups ? { ...sessionUser.groups } : null,
+          groups: known.groups
+            ? copyGroupChoice(known.groups)
+            : sessionUser.groups
+              ? copyGroupChoice(sessionUser.groups)
+              : null,
         };
       } else {
         current = known ?? sessionUser;
@@ -614,7 +602,7 @@ export function createAuthHttp(client: HttpClient, options: AuthHttpOptions = {}
       if (resolvedSessionName || !hasDerivedName) {
         derivedNameUserIds.delete(userId);
       }
-      const nextGroups: GroupChoice = { ...choice };
+      const nextGroups: GroupChoice = copyGroupChoice(choice);
       const updated: AuthUser = {
         ...current,
         field: nextGroups.field,

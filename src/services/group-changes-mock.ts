@@ -1,4 +1,4 @@
-import { exerciseCodes, type GroupChoice, labCodes } from '@/data/groups';
+import { copyGroupChoice, exerciseCodes, type GroupChoice, labCodes } from '@/data/groups';
 import {
   baseGroupSize,
   buildSeedRequests,
@@ -195,11 +195,12 @@ export function createGroupChangesMock({
       }
       if (choice.plan) {
         // Groups picked from the imported plan: requests do not cover them yet, so no sizes and no targets.
-        const plan = { ...choice.plan, groups: choice.plan.groups.map((group) => ({ ...group })) };
+        const copy = copyGroupChoice(choice);
+        const plan = copy.plan!;
         return {
           ok: true,
           value: {
-            choice: { ...choice, plan },
+            choice: copy,
             groups: plan.groups.map((group) => ({
               code: group.code,
               kind: group.kind,

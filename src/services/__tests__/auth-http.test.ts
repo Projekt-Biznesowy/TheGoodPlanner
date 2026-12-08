@@ -421,6 +421,49 @@ describe('createAuthHttp', () => {
     }
   });
 
+  test('saveGroupChoice keeps plan groups and blank codes, and the stored copy shares nothing with the caller', async () => {
+    const profileStore = new Map<string, AuthHttpProfile>();
+    const pendingStore = createPendingVerificationStore();
+    pendingStore.set('ola.nowak@student.pk.edu.pl', {
+      password: 'strong-password-10',
+      name: 'Ola Nowak',
+      field: 'Informatyka, I st. sem. 1',
+    });
+    const { client } = createStubHttpClient(async (_method, path) =>
+      path === '/auth/verify-email' || path === '/auth/sign-in'
+        ? {
+            ok: true,
+            status: 200,
+            data: { token: 'tok-9', user: { id: 'u-9', email: 'ola.nowak@student.pk.edu.pl', role: 'student' } },
+          }
+        : { ok: true, status: 204, data: undefined },
+    );
+    const service = createAuthHttp(client, {
+      getPendingVerification: (email) => pendingStore.get(email),
+      loadProfile: async (id) => profileStore.get(id) ?? null,
+      saveProfile: async (id, profile) => {
+        profileStore.set(id, profile);
+      },
+    });
+    await service.verifyEmail({ email: 'ola.nowak@student.pk.edu.pl', code: '123456', password: 'strong-password-10' });
+
+    const choice = {
+      field: 'Informatyka, I st. sem. 1',
+      deanGroup: '',
+      lab: 'GL3',
+      exercise: '',
+      plan: { cohortId: 'inf-1', groups: [{ code: 'GL3', kind: 'lab' as const, label: 'GL3' }] },
+    };
+    const expected = JSON.parse(JSON.stringify(choice));
+    const saved = await service.saveGroupChoice('u-9', choice);
+    choice.plan.groups[0].code = 'GL4';
+    saved.groups!.plan!.groups[0].label = 'zmienione';
+
+    expect(profileStore.get('u-9')?.groups).toEqual(expected);
+    const signedIn = await service.signIn('ola.nowak@student.pk.edu.pl', 'strong-password-10');
+    expect(signedIn.ok && signedIn.session.user.groups).toEqual(expected);
+  });
+
   test('signIn maps session, restores locally persisted profile across sign-out, and maps all errors', async () => {
     const profileStore = new Map<string, AuthHttpProfile>();
     const pendingStore = createPendingVerificationStore();
