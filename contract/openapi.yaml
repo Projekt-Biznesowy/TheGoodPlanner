@@ -4,7 +4,7 @@ info:
   version: 0.1.0
   description: |
     Sprint 3 API contract for all plan-related endpoints of TheGoodPlanner (SCRUM-83, Epic SCRUM-82 / Phase 0 SCRUM-45).
-    Covers XLSX import, personal/lecturer/group/field plans, plan version checks, group listing, one-time group choice,
+    Covers XLSX and PDF import (SCRUM-99), personal/lecturer/group/field plans, plan version checks, group listing, one-time group choice,
     group change requests (student & starosta), and lecturer change notices.
 
     Conventions:
@@ -23,7 +23,7 @@ servers:
 
 tags:
   - name: Plan Import
-    description: Admin XLSX timetable import (`import-plan`).
+    description: Admin XLSX and PDF timetable import (`import-plan`).
   - name: Plans
     description: Effective plan, version check, lecturer plan, group plan, and field browser (`read-own-plan`).
   - name: Groups
@@ -119,6 +119,166 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
               example:
                 error: invalid-xlsx
+
+  /imports/pdf:
+    post:
+      tags: [Plan Import]
+      summary: Import a PK timetable PDF for a cohort
+      description: |
+        Reads uploaded timetable PDFs with the server-side pdfplumber reader (a separate Python process with a time limit),
+        maps its output to the same parse result as the XLSX parser and saves it through the same import as
+        `POST /imports/xlsx`: one transaction, the cohort's `class_series` replaced, `cohort.plan_version` and
+        `cohort.plan_hash` bumped, one `plan_import` row with a per-row report (SCRUM-99).
+        **Allowed roles:** `admin` (`import-plan`).
+
+        Layouts (`layout` field, chosen by the admin):
+        - `grid`: the IMF weekly grid plan. Exactly one `file` part.
+        - `cards`: the FK Planer card print. One PDF per day, 1 to 7 `file` parts, imported together as one plan
+          (a one-day import alone would replace the whole week). "Tydzień A" / "Tydzień B" markers become
+          `WEEK_A` / `WEEK_B` classes.
+
+        Every `file` part must be at most 10 MB and start with the `%PDF` magic bytes. For several files the response's
+        `fileName` lists the names in upload order separated by `, `, `fileSize` is their sum, and `fileSha256` is the
+        SHA-256 of the files' bytes concatenated in upload order.
+
+        Outcomes:
+        - `201` with `status: COMPLETED`: at least one class read and saved. Lines the reader cannot place are listed in
+          `report.warnings`; valid classes are still saved.
+        - `201` with `status: ERROR`, `newCount: 0`: the reader ran but no class could be read. The import is recorded
+          as failed and the current plan is not changed (same as an XLSX file with 0 valid rows).
+        - `413`, `422`: refused before anything is saved; the current plan is not changed.
+      x-roles: [admin]
+      x-permission-action: import-plan
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, cohortId, layout]
+              properties:
+                cohortId:
+                  type: string
+                  format: uuid
+                  description: Target cohort UUID (`cohort.id`).
+                layout:
+                  type: string
+                  enum: [grid, cards]
+                  description: Reader layout. `grid` accepts exactly one file; `cards` accepts 1 to 7 files.
+                file:
+                  type: array
+                  minItems: 1
+                  maxItems: 7
+                  description: |
+                    Timetable PDFs, sent as repeated `file` parts (max 10 MB each, must start with `%PDF`).
+                    More than one part only with `layout: cards`.
+                  items:
+                    type: string
+                    format: binary
+            encoding:
+              file:
+                contentType: application/pdf
+            example:
+              cohortId: 11111111-1111-4111-8111-111111111101
+              layout: grid
+              file: ['<binary .pdf bytes: imf-ft-1.pdf>']
+      responses:
+        '201':
+          description: |
+            PDF read and import recorded. `status: COMPLETED` means the plan was replaced and its version bumped;
+            `status: ERROR` means no class could be read and the current plan is unchanged. Same schema as the XLSX import.
+          headers:
+            X-Plan-Version:
+              schema: { type: integer, minimum: 1 }
+            X-Plan-Hash:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/XlsxImportResponse'
+              examples:
+                imfGrid:
+                  summary: IMF grid plan, 15 classes saved
+                  value:
+                    importId: 22222222-2222-4222-8222-222222222202
+                    cohortId: 11111111-1111-4111-8111-111111111101
+                    status: COMPLETED
+                    fileName: imf-ft-1.pdf
+                    fileSize: 61234
+                    fileSha256: 2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
+                    newCount: 15
+                    changedCount: 0
+                    conflictCount: 0
+                    planVersion: 2
+                    planHash: sha256:7b1e04c9a3d2f580
+                    report:
+                      warnings: []
+                      errors: []
+                    completedAt: '2026-12-09T10:15:00.000Z'
+                noClassesRead:
+                  summary: No class could be read, import recorded as failed, plan unchanged
+                  value:
+                    importId: 22222222-2222-4222-8222-222222222203
+                    cohortId: 11111111-1111-4111-8111-111111111101
+                    status: ERROR
+                    fileName: inf-st-fkplaner-pon.pdf, inf-st-fkplaner-wt.pdf
+                    fileSize: 184220
+                    fileSha256: fcde2b2edba56bf408601fb721fe9b5c338d10ee429ea04fae5511b68fbf8fb9
+                    newCount: 0
+                    changedCount: 0
+                    conflictCount: 0
+                    planVersion: 2
+                    planHash: sha256:7b1e04c9a3d2f580
+                    report:
+                      warnings:
+                        - 'inf-st-fkplaner-pon.pdf · s. 1 · Nie udało się przypisać linii · Sala 0.12'
+                      errors:
+                        - 'Nie odczytano żadnych zajęć z pliku'
+                    completedAt: '2026-12-09T10:20:00.000Z'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          description: At least one uploaded file exceeds the 10 MB limit. Nothing is saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: file-too-large
+        '422':
+          description: |
+            The files cannot be read as the chosen layout. Nothing is saved and the current plan is not changed. Codes:
+            - `invalid-pdf`: a file does not have a `.pdf` extension or does not start with `%PDF`.
+            - `pdf-no-text-layer`: a file has no text layer (a scan); OCR is out of scope.
+            - `pdf-unknown-layout`: the text does not match the chosen layout (`grid` or `cards`).
+            - `pdf-reader-timeout`: the reader process ran over its time limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                scan:
+                  summary: Scanned PDF without a text layer
+                  value:
+                    error: pdf-no-text-layer
+                unknownLayout:
+                  summary: Text does not match the chosen layout
+                  value:
+                    error: pdf-unknown-layout
+                notPdf:
+                  summary: File does not start with %PDF
+                  value:
+                    error: invalid-pdf
+                timeout:
+                  summary: Reader ran over the time limit
+                  value:
+                    error: pdf-reader-timeout
 
   /plans/version:
     get:

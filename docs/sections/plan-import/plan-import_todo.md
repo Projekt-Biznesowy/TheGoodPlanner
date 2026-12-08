@@ -5,9 +5,13 @@ Sources: SCRUM-35, SCRUM-39, SCRUM-40, SCRUM-33, SCRUM-89, SCRUM-90, SCRUM-93; R
 
 ## Current state
 
-Ticket in progress: SCRUM-79 (SCRUM-80 and SCRUM-81 done) · Branch: feat/SCRUM-80-pdf-demo-script (worktree `../TheGoodPlanner-SCRUM-80`, created 2026-12-06 from origin/main) · Next step: none in SCRUM-79; review fixes done 2026-12-06; the user opens the PR and pastes `spikes/SCRUM-79-pdf-demo/findings.md` into SCRUM-81
+Ticket in progress: SCRUM-99 · Branch: feat/SCRUM-99-pdf-import-backend · Next step: SCRUM-99.2
 
-Ticket in progress: SCRUM-93 (all steps `SCRUM-93.1`–`SCRUM-93.4` complete; ready for PR to `main`) · Branch: feat/SCRUM-93-admin-import-screen-backend · Next step: none (open PR for SCRUM-93)
+Ticket in progress: SCRUM-100 · Branch: feat/SCRUM-100-pdf-import-screen (stacked on feat/SCRUM-99-pdf-import-backend) · Next step: SCRUM-100.1
+
+~~Ticket in progress: SCRUM-79 (SCRUM-80 and SCRUM-81 done) · Branch: feat/SCRUM-80-pdf-demo-script (worktree `../TheGoodPlanner-SCRUM-80`, created 2026-12-06 from origin/main) · Next step: none in SCRUM-79; review fixes done 2026-12-06; the user opens the PR and pastes `spikes/SCRUM-79-pdf-demo/findings.md` into SCRUM-81~~ (2026-12-08: superseded by SCRUM-99 and SCRUM-100)
+
+~~Ticket in progress: SCRUM-93 (all steps `SCRUM-93.1`–`SCRUM-93.4` complete; ready for PR to `main`) · Branch: feat/SCRUM-93-admin-import-screen-backend · Next step: none (open PR for SCRUM-93)~~ (2026-12-08: superseded by SCRUM-99 and SCRUM-100)
 
 ~~Ticket in progress: SCRUM-40 · Branch: spike/SCRUM-40-ocr-spike (created 2026-11-24 from main) · Next step: ~~SCRUM-40.10~~ (done 2026-11-24) none in SCRUM-40; next action is the user's: paste findings.md into Jira, open the PR, decide open questions; then SCRUM-39 bootstrap~~ (2026-12-08: superseded; SCRUM-90 merged to main and SCRUM-93 started)
 
@@ -142,6 +146,41 @@ Replaces client-side parsing on the admin import screen with upload to `POST /im
   - Done when: legacy `src/data/plan-parser.ts`, `src/services/plan-storage.ts`, and root `xlsx@^0.18.5` remain untouched for follow-up cleanup; verified via automated unit/mocked-HTTP tests plus a manual authenticated backend smoke test against local Fastify + PostgreSQL 17 (`db:reset`, `db:seed`, `db:seed:plan`) with a valid PK fixture (`src/fixtures/plans/inf-zima-2026-2027.xlsx`), a file containing row errors, an invalid/oversized file, and a simulated backend/network failure + retry in both light and dark mode; `architecture.md`, `AGENTS.md` ("Exists vs planned"), and `plan-import_todo.md` reflect the new backend-powered import screen; root `npx expo lint`, `npx tsc --noEmit`, and `npm test` pass and PR body is ready.
   - Depends on: SCRUM-93.3
 
+### SCRUM-79 follow-up: PDF import in the backend and the app
+Stories SCRUM-99 and SCRUM-100 sit under epic SCRUM-79. They move the pdfplumber readers from the SCRUM-79 demo into the backend and add a PDF option to the admin import screen. Spikes stay untouched; their code is copied, not moved out of `spikes/`.
+
+#### SCRUM-99 PDF import on the backend (admin only)
+- [x] SCRUM-99.1 Contract: `POST /imports/pdf` in `contract/openapi.yaml` (AC1–AC7 as request and response shapes)
+  - Files: `contract/openapi.yaml`, `docs/sections/plan-import/plan-import_todo.md`
+  - Done when: `contract/openapi.yaml` parses and `npx @redocly/cli lint contract/openapi.yaml` reports it valid; `POST /imports/pdf` reuses `XlsxImportResponse`, `ErrorResponse` and the shared responses, with a grid example (IMF, 15 classes) and 422 examples.
+  - Depends on: none
+- [ ] SCRUM-99.2 Reader package: one Python CLI in `backend/pdf-reader/` (AC1, AC2, AC3, AC5)
+  - Files: `backend/pdf-reader/` (CLI entry point, the grid reader copied from `spikes/SCRUM-40-ocr/extract_pdf_text.py`, the card reader copied from `spikes/SCRUM-79-pdf-demo/read_cards.py`, the JSON shaping from `spikes/SCRUM-79-pdf-demo/to_json.py` if needed, `requirements.txt`, tests copied from `spikes/SCRUM-79-pdf-demo/test_read_cards.py` and `test_to_json.py`, fixtures `imf-ft-1.pdf` and `inf-st-fkplaner.pdf`)
+  - Done when: `python -m unittest` inside `backend/pdf-reader/` passes; the CLI takes one or more PDF paths and `--layout grid|cards` and prints one JSON document to stdout with classes, warnings and an error code (`pdf-no-text-layer`, `pdf-unknown-layout`, or null); the IMF fixture gives 15 classes, the FK Planer fixture 8 with the week marker kept; `git diff main -- spikes/` is empty.
+  - Depends on: SCRUM-99.1
+- [ ] SCRUM-99.3 One command: root `npm run dev:all` and the Python setup docs
+  - Files: `package.json` (root script), a small runner script under `scripts/`, `backend/README.md`, `SETUP.md`
+  - Done when: `npm run dev:all` on a clean checkout starts the Docker services with `--wait`, applies migrations, creates the reader venv if missing, starts the backend and Expo web side by side with `EXPO_PUBLIC_API_URL` pointing at the local backend, and Ctrl+C stops both; `backend/README.md` and `SETUP.md` describe the Python 3.13 setup.
+  - Depends on: SCRUM-99.2
+- [ ] SCRUM-99.4 Node runner: spawn the reader with a time limit and map its JSON to `ParsePlanResult` (AC2, AC3, AC5, AC6)
+  - Files: `backend/src/imports/pdf-reader.ts` (new), `backend/src/imports/plan-parser.ts` (only if a shared type must be exported), `backend/test/pdf-reader.test.ts` (new)
+  - Done when: unit tests cover the IMF and FK Planer fixtures mapped to `ParsePlanResult`, week markers to `WEEK_A` / `WEEK_B`, unplaced lines to warnings, the reader's error codes, a killed process on timeout (`pdf-reader-timeout`), and a missing Python runtime; backend lint, typecheck and test pass.
+  - Depends on: SCRUM-99.2
+- [ ] SCRUM-99.5 Endpoint `POST /imports/pdf` and the CI job for the reader (AC1–AC7)
+  - Files: `backend/src/imports/routes.ts`, `backend/src/app.ts`, `backend/src/server.ts` (if the reader path or timeout becomes config), `backend/test/plan-import-routes.test.ts`, `.github/workflows/ci.yml`, `docs/sections/plan-import/architecture.md`, `AGENTS.md` ("Exists vs planned")
+  - Done when: integration tests cover every SCRUM-99 acceptance criterion (IMF grid 15 classes with the XLSX-shaped report; several FK Planer day files as one plan with week A/B; 422 for scan and unknown layout with the plan unchanged; 0 classes recorded as `status: ERROR` with the plan unchanged; warnings with valid classes saved; 413, 422 `invalid-pdf` and 422 `pdf-reader-timeout` with the plan unchanged; 403 for student, starosta and lecturer); the CI job runs the Python reader tests; backend definition of done is green. CI changes need the user's approval first.
+  - Depends on: SCRUM-99.3, SCRUM-99.4
+
+#### SCRUM-100 PDF option on the admin import screen
+- [ ] SCRUM-100.1 Service and file validation for PDF upload (AC1, AC2, AC3)
+  - Files: `src/data/import-file.ts`, `src/data/__tests__/import-file.test.ts`, `src/services/plan-import-types.ts`, `src/services/plan-import-http.ts`, `src/services/plan-import.ts`, `src/services/__tests__/plan-import-http.test.ts`, `src/data/import-report.ts` and `src/data/__tests__/import-report.test.ts` (Polish copy for the new 422 codes)
+  - Done when: `.pdf` passes local validation with the 10 MB limit per file; the service sends `cohortId`, `layout` and 1 to 7 `file` parts to `POST ${EXPO_PUBLIC_API_URL}/imports/pdf` and maps `201` and `invalid-pdf`, `pdf-no-text-layer`, `pdf-unknown-layout`, `pdf-reader-timeout` to typed errors with Polish copy saying what is wrong with the file; unit tests cover every path; frontend definition of done is green.
+  - Depends on: SCRUM-99.1
+- [ ] SCRUM-100.2 Screen: PDF option on `src/app/admin/import.tsx` (AC1–AC4)
+  - Files: `src/app/admin/import.tsx`, `src/hooks/use-plan-import.ts`, `src/hooks/__tests__/use-plan-import.test.ts`
+  - Done when: the picker accepts `.pdf`; the admin picks the layout (IMF grid or FK Planer cards); FK Planer allows up to 7 files sent in one request; "Zastąp plan semestru" sends to `POST /imports/pdf` and the report shows as for XLSX; 422 shows the Polish message; offline blocks the upload and keeps the picked files; controller tests cover these; frontend definition of done is green; in the browser (`npm run dev:all`) the IMF PDF imports and shows 15 classes, light and dark mode checked.
+  - Depends on: SCRUM-100.1, SCRUM-99.5 (for the browser check)
+
 ## Open questions
 - [ ] FK Planer publishes the whole Informatyka plan as public JSON (`https://ii.pk.edu.pl/~fkruzel/fk-planer-lti/public/plan-st/snapshot.php`); a structured source may beat both PDF and XLSX for that faculty. Proposed new ticket; check the payload for personal data first (team, epic SCRUM-35)
 - [x] The SCRUM-40 hard stop is 2026-11-24 and the spike has not started: move the hard stop, or record the ticket's default (XLSX only in the MVP, PDF/OCR after the MVP) and close the spike (team, Jira SCRUM-40)
@@ -165,6 +204,9 @@ Replaces client-side parsing on the admin import screen with upload to `POST /im
   - Decided 2026-12-08: replace `"grup"` with `"ostrzeżeń"` (`report.warnings.length`) and display `planVersion` (`v{planVersion}`) in the result card, without changing `contract/openapi.yaml` or backend.
 - [x] **Cleanup of legacy client-side parser (`src/data/plan-parser.ts`), `src/services/plan-storage.ts`, and root `xlsx@^0.18.5`:** `plan-storage.test.ts` and `session-lifecycle.test.ts` (`SCRUM-44`/`SCRUM-54`) still import `createStoredPlanRecord` (`src/data/import-file.ts`), `StructuredPlan` (`src/data/plan-parser.ts`), and `planStorageService` (`src/services/plan-storage.ts`). Keep them untouched in `SCRUM-93` (decoupling only `src/app/admin/import.tsx`) and track full removal of client `xlsx` + `plan-parser.ts` as a follow-up ticket once C3 offline plan storage replaces `plan-storage.ts` (user/team, proposed follow-up ticket under `SCRUM-89`).
   - Decided 2026-12-08: keep `src/data/plan-parser.ts`, `src/services/plan-storage.ts`, and root `xlsx@^0.18.5` untouched in `SCRUM-93` (only decouple `src/app/admin/import.tsx`) and defer removal to a follow-up ticket.
+- [ ] **PDF import vs the XLSX-only MVP:** `AGENTS.md` on `main` says the MVP is XLSX-only and epic SCRUM-79 lists PDF import as out of scope, while SCRUM-99 and SCRUM-100 build it under that epic; branch `chore/pdf-import-scope` (ROADMAP item P8) is not merged (team, SCRUM-79).
+- [ ] **Team announcement of `POST /imports/pdf`:** the contract-integration rules require announcing every contract change; the draft is in the SCRUM-99.1 handoff entry below (user, owner of integration).
+- [ ] **Frontend contract types for `POST /imports/pdf`:** the contract-integration rules ask a contract step to update the frontend contract types in the same change; this plan does it in SCRUM-100.1 instead (user, SCRUM-100).
 
 ## Handoff log
 ### 2026-11-24 · bootstrap
@@ -288,3 +330,9 @@ Replaces client-side parsing on the admin import screen with upload to `POST /im
 - Next conversation needs to know: 3 Major PR #44 findings are intentionally deferred outside `SCRUM-93` and documented in the PR thread replies / Known limitations: (a) C6 real backend auth (`src/services/auth.ts` still uses `auth-mock.ts`); (b) Sprint 4 diff-based re-import reconciliation (`DELETE FROM class_series` cascade in `backend/src/imports/import-repo.ts`); (c) backend-side superseded-upload protection (e.g., `expectedPlanVersion` / request cancellation before commit).
 - Fragile / not covered: `targetCohortId` currently displays the configured UUID (`EXPO_PUBLIC_DEFAULT_COHORT_ID`) rather than a human-readable cohort name until a `GET /cohorts` endpoint is added.
 
+
+### 2026-12-08 · SCRUM-99.1
+- Done: added the SCRUM-99 and SCRUM-100 steps above, and `POST /imports/pdf` in `contract/openapi.yaml` next to `POST /imports/xlsx`. Request: `multipart/form-data` with `cohortId` (UUID), `layout` (`grid` or `cards`) and 1 to 7 repeated `file` parts (`application/pdf`, max 10 MB each, must start with `%PDF`; `grid` takes exactly one). Responses reuse `XlsxImportResponse` and the shared `InvalidInput`, `Unauthorized`, `Forbidden` and `NotFound`: `201` `COMPLETED` (IMF grid example, 15 classes), `201` `ERROR` with `newCount: 0` when no class is read (plan unchanged), `400 invalid-input` (also a wrong file count for the layout), `401`, `403`, `404` unknown cohort, `413 file-too-large`, `422` with `invalid-pdf`, `pdf-no-text-layer`, `pdf-unknown-layout`, `pdf-reader-timeout`. For several files `fileName` joins the names with `, `, `fileSize` is the sum and `fileSha256` hashes the bytes concatenated in upload order. YAML parsed with `js-yaml`; `npx @redocly/cli lint` says valid (only the file-wide missing `operationId` and `license` warnings).
+- Next conversation needs to know: success is `201`, not `200`, to match `POST /imports/xlsx`. Bad magic bytes are `422 invalid-pdf`, mirroring `invalid-xlsx`. PDF warnings in `report.warnings` follow `"<fileName> · s. <page> · <problem> · <printed text>"`; the app's report parser falls back to the raw string for it. The reader's JSON (SCRUM-99.2) should carry the 422 codes as its error code so the Node runner maps them one to one.
+- Team announcement draft (for the user to post): "Contract change (SCRUM-99): new `POST /imports/pdf`, admin only. Multipart `cohortId`, `layout` (`grid` = IMF plan, one file; `cards` = FK Planer print, 1–7 day files as one plan), `file` parts (PDF, 10 MB each). Same 201 report as XLSX. New 422 codes: `invalid-pdf`, `pdf-no-text-layer`, `pdf-unknown-layout`, `pdf-reader-timeout`. No existing endpoint changed."
+- Fragile / not covered: the frontend contract types are not updated in this change (planned in SCRUM-100.1). The schema keeps the name `XlsxImportResponse` though it now serves both formats; renaming it is a separate contract change.
