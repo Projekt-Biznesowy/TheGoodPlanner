@@ -171,10 +171,26 @@ test('a listed preflight sets a ten-minute max age', async (t) => {
   assert.equal(response.headers['access-control-max-age'], '600');
 });
 
-test('a listed-origin response exposes retry-after', async (t) => {
+test('a listed-origin response exposes retry-after, etag, and plan version headers and preflight allows if-none-match', async (t) => {
   const { app } = build(t, [LISTED]);
   const response = await app.inject({ method: 'GET', url: '/health', headers: { origin: LISTED } });
-  assert.match(String(response.headers['access-control-expose-headers']), /retry-after/i);
+  const exposed = String(response.headers['access-control-expose-headers']);
+  assert.match(exposed, /retry-after/i);
+  assert.match(exposed, /x-plan-version/i);
+  assert.match(exposed, /x-plan-hash/i);
+  assert.match(exposed, /etag/i);
+
+  const pre = await app.inject({
+    method: 'OPTIONS',
+    url: '/plans/my',
+    headers: {
+      origin: LISTED,
+      'access-control-request-method': 'GET',
+      'access-control-request-headers': 'authorization, if-none-match',
+    },
+  });
+  assert.equal(pre.statusCode, 204);
+  assert.match(String(pre.headers['access-control-allow-headers']), /if-none-match/i);
 });
 
 test('a user-defined OPTIONS wildcard route without an access declaration still fails registration', (t) => {

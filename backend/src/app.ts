@@ -14,6 +14,8 @@ import type { Mailer } from './mail/mailer.ts';
 import { checkDatabaseConnection, type Queryable } from './db.ts';
 import type { PlanImportRepo } from './imports/import-repo.ts';
 import { importRoutes, MAX_XLSX_UPLOAD_BYTES } from './imports/routes.ts';
+import type { PlansRepo } from './plans/plan-repo.ts';
+import { planRoutes } from './plans/routes.ts';
 import type { SessionStore } from './session/session-store.ts';
 
 export interface AppDeps {
@@ -21,6 +23,7 @@ export interface AppDeps {
   sessionStore: SessionStore;
   accounts: AccountsRepo;
   planImports?: PlanImportRepo;
+  plans?: PlansRepo;
   mailer: Mailer;
   verification: VerificationRepo;
   verifyPassword?: PasswordVerifier;
@@ -199,8 +202,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         callback(null, origin !== undefined && corsOrigins.includes(origin) ? origin : false);
       },
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-      allowedHeaders: ['authorization', 'content-type'],
-      exposedHeaders: ['retry-after', 'x-plan-version', 'x-plan-hash'],
+      allowedHeaders: ['authorization', 'content-type', 'if-none-match'],
+      exposedHeaders: ['retry-after', 'x-plan-version', 'x-plan-hash', 'etag'],
       maxAge: 600,
       credentials: false,
     });
@@ -229,6 +232,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       },
     });
     importRoutes(app, { planImports: deps.planImports });
+  }
+  if (deps.plans) {
+    planRoutes(app, { plans: deps.plans });
   }
 
   return app;
