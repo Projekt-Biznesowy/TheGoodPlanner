@@ -38,6 +38,7 @@ import {
   type PlanRepositoryLifecycleDeps,
   type PlanRepositorySession,
   type PlanRepositorySnapshot,
+  resolveGroupsLabel,
 } from '@/state/plan-repository-lifecycle';
 
 function deferred<T>() {
@@ -1167,5 +1168,105 @@ describe('createPlanRepositoryLifecycle', () => {
 
     expect(harness.clearCachedPlan).not.toHaveBeenCalled();
     expect(harness.lifecycle.getSnapshot().envelope).toBeNull();
+  });
+
+  test('transitions to server-error instead of hanging in loading if server returns 304 without cached plan and skipIfNoneMatch is true', async () => {
+    let attempt = 0;
+    const harness = createHarness({
+      getMyPlan: jest.fn<PlanService['getMyPlan']>(async () => {
+        attempt++;
+        if (attempt === 1) {
+          return { ok: false, error: 'groups-not-chosen' };
+        }
+        return { ok: true, status: 'not-modified' };
+      }),
+    });
+
+    await harness.lifecycle.setSession(makeStudentSession({ groups: null }));
+    await harness.lifecycle.setSession(
+      makeStudentSession({
+        groups: { ...INITIAL_CHOICE, deanGroup: 'GL2', lab: 'L5' },
+      }),
+    );
+
+    const snap = harness.lifecycle.getSnapshot();
+    expect(snap.sync).toBe('failed');
+    expect(snap.errorCode).toBe('server-error');
+    expect(snap.isRefreshing).toBe(false);
+    expect(snap.retrying).toBe(false);
+  });
+
+  test('supersedes an in-flight request when the same user gets a new token instead of leaving loading stuck', async () => {
+    const firstFetch = deferred<GetMyPlanResult>();
+    const secondFetch = deferred<GetMyPlanResult>();
+    let callCount = 0;
+
+    const harness = createHarness({
+      getMyPlan: jest.fn<PlanService['getMyPlan']>(async (token) => {
+        callCount++;
+        if (token === 'tok-old') {
+          return firstFetch.promise;
+        }
+        return secondFetch.promise;
+      }),
+    });
+
+    const initialSession = harness.lifecycle.setSession(makeStudentSession({}, 'tok-old'));
+    await flushMicrotasks();
+
+    const updatedSession = harness.lifecycle.setSession(makeStudentSession({}, 'tok-new'));
+    await flushMicrotasks();
+    expect(callCount).toBe(2);
+
+    firstFetch.resolve({
+      ok: true,
+      status: 'ok',
+      data: makeMyPlanResponse({ planVersion: 99, planHash: 'sha256:stale-old-tok' }),
+    });
+    await initialSession;
+
+    secondFetch.resolve({
+      ok: true,
+      status: 'ok',
+      data: makeMyPlanResponse({ planVersion: 3, planHash: 'sha256:fresh-new-tok' }),
+      planVersion: 3,
+      planHash: 'sha256:fresh-new-tok',
+    });
+    await updatedSession;
+
+    const snap = harness.lifecycle.getSnapshot();
+    expect(snap.sync).toBe('ok');
+    expect(snap.isRefreshing).toBe(false);
+    expect(snap.retrying).toBe(false);
+    expect(snap.envelope?.planHash).toBe('sha256:fresh-new-tok');
+  });
+
+  test('prefers user.groups in mock mode and envelope.plan.groups in HTTP mode for groupsLabel', () => {
+    const cached = makeStudentEnvelope();
+    const updatedUserGroups = { ...INITIAL_CHOICE, deanGroup: 'GL2', lab: 'L6', exercise: 'C4' };
+
+    expect(
+      resolveGroupsLabel({
+        mockMode: true,
+        envelope: cached,
+        userGroups: updatedUserGroups,
+      }),
+    ).toBe('Z Twoich grup: GL2 · lab L6');
+
+    expect(
+      resolveGroupsLabel({
+        mockMode: false,
+        envelope: cached,
+        userGroups: updatedUserGroups,
+      }),
+    ).toBe('Z Twoich grup: GL1 · lab L3');
+
+    expect(
+      resolveGroupsLabel({
+        mockMode: true,
+        envelope: makeLecturerEnvelope(),
+        userGroups: updatedUserGroups,
+      }),
+    ).toBe('');
   });
 });

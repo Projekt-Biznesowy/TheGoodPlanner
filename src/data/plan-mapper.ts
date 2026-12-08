@@ -18,7 +18,7 @@ import {
   type UserPlanPersonalization,
 } from '@/data/plan-personalization';
 import { toMinutes } from '@/data/schedule-changes';
-import { addDays, currentWeekMonday, weekdayIndex } from '@/data/semester';
+import { addDays, currentWeekMonday, mondayOf, weekdayIndex } from '@/data/semester';
 import type { FieldClass } from '@/services/field-plan-types';
 import type {
   ClassType,
@@ -321,11 +321,52 @@ export function mapMyPlanResponse(
   };
 }
 
+/**
+ * Derives a fallback semester calendar for `LecturerPlanResponse` (which omits `semester` in `contract/openapi.yaml`).
+ * Keeps `WINTER_SEMESTER_2026` (including `daysOff` and `weekAMonday`) when all occurrences fall inside it;
+ * otherwise builds a Monday-to-Sunday calendar covering the occurrence date span so future semesters are never clamped away.
+ */
+export function deriveLecturerCalendar(
+  occurrences: readonly PlanOccurrence[],
+  fallback: UiSemesterCalendar = WINTER_SEMESTER_2026,
+): UiSemesterCalendar {
+  const dates = occurrences
+    .map((item) => item.date.trim())
+    .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date));
+  if (dates.length === 0) {
+    return fallback;
+  }
+
+  let minDate = dates[0];
+  let maxDate = dates[0];
+  for (let i = 1; i < dates.length; i++) {
+    if (dates[i] < minDate) {
+      minDate = dates[i];
+    }
+    if (dates[i] > maxDate) {
+      maxDate = dates[i];
+    }
+  }
+
+  if (minDate >= fallback.start && maxDate <= fallback.end) {
+    return fallback;
+  }
+
+  const start = mondayOf(minDate);
+  const end = addDays(mondayOf(maxDate), 6);
+  return {
+    start,
+    end,
+    weekAMonday: start,
+    daysOff: [],
+  };
+}
+
 export function mapLecturerPlanResponse(
   response: LecturerPlanResponse,
   options?: { calendar?: UiSemesterCalendar; weekMonday?: string; today?: string },
 ): MappedLecturerPlan {
-  const calendar = options?.calendar ?? WINTER_SEMESTER_2026;
+  const calendar = options?.calendar ?? deriveLecturerCalendar(response.occurrences);
   const referenceDate = options?.today ?? response.updatedAt.slice(0, 10);
   const weekMonday = options?.weekMonday ?? currentWeekMonday(calendar, referenceDate);
 

@@ -7,6 +7,7 @@ import { Icon } from '@/components/icon';
 import { ClassCard, ErrorState, LoadingState, OfflineBanner, ScreenHeader, TextField, TypeBadge } from '@/components/ui';
 import { formatOfflineTimestamp } from '@/components/ui/offline-banner';
 import { font, MaxContentWidth } from '@/constants/theme';
+import { initialPlanFetchErrorCopy, isNonNetworkPlanError } from '@/data/day-plan';
 import {
   bellAccessibilityLabel,
   canRemoveTeamsLink,
@@ -43,6 +44,7 @@ export default function LecturerPlanScreen() {
   const showsPlan = (viewState === 'ready' || viewState === 'offline' || viewState === 'error') && days.length > 0;
   const savedAtLabel = formatOfflineTimestamp(repo.bannerTimestamp);
   const isVersionStale = repo.staleReason === 'version-mismatch';
+  const initialFetchError = initialPlanFetchErrorCopy(repo.errorCode);
   const headerEyebrow = days.length > 0 ? lecturerHeader(days) : 'Plan prowadzącego · dr Anna Nowak';
 
   const handleSaveTeams = (classId: string | null) => {
@@ -115,11 +117,11 @@ export default function LecturerPlanScreen() {
               onRetry={() => void repo.retry()}
               retrying={repo.retrying}
             />
-          ) : !repo.isOffline && repo.errorCode === 'unavailable' ? (
+          ) : !repo.isOffline && isNonNetworkPlanError(repo.errorCode) ? (
             <ErrorState
               variant="screen"
-              title="Nie udało się pobrać planu"
-              description="Serwer nie odpowiada. Spróbuj ponownie za chwilę."
+              title={initialFetchError.title}
+              description={initialFetchError.description}
               onRetry={() => void repo.retry()}
               retrying={repo.retrying}
             />

@@ -2,6 +2,7 @@ import type { ScheduleClassItem, ScheduleDay } from '@/data/mock-schedule';
 import type { SemesterCalendar } from '@/data/mock-semester';
 import { dayOffLabel } from '@/data/semester';
 import type { AppNotification } from '@/services/notifications-types';
+import type { PlanError } from '@/services/plan-types';
 
 /** Rules of the student's day plan (StudentPlan.dc.html, SCRUM-60). */
 
@@ -88,6 +89,50 @@ export function planViewState(input: {
     return 'offline';
   }
   return sync === 'failed' ? 'error' : 'ready';
+}
+
+export const NON_NETWORK_PLAN_ERRORS: readonly PlanError[] = [
+  'server-error',
+  'unavailable',
+  'forbidden',
+  'invalid-input',
+  'unauthorized',
+];
+
+/** Returns true when a failed initial load was caused by a server/authorization/request error rather than connectivity. */
+export function isNonNetworkPlanError(errorCode: PlanError | null): boolean {
+  return errorCode !== null && NON_NETWORK_PLAN_ERRORS.includes(errorCode);
+}
+
+/** Polish screen copy for non-network failures during the initial plan download. */
+export function initialPlanFetchErrorCopy(errorCode: PlanError | null): { title: string; description: string } {
+  switch (errorCode) {
+    case 'forbidden':
+      return {
+        title: 'Nie udało się pobrać planu',
+        description: 'Brak uprawnień do pobrania tego planu.',
+      };
+    case 'invalid-input':
+      return {
+        title: 'Nie udało się pobrać planu',
+        description: 'Nieprawidłowe zapytanie o plan. Spróbuj ponownie za chwilę.',
+      };
+    case 'unauthorized':
+      return {
+        title: 'Nie udało się pobrać planu',
+        description: 'Sesja wygasła. Zaloguj się ponownie.',
+      };
+    case 'server-error':
+      return {
+        title: 'Nie udało się pobrać planu',
+        description: 'Wystąpił błąd serwera. Spróbuj ponownie za chwilę.',
+      };
+    default:
+      return {
+        title: 'Nie udało się pobrać planu',
+        description: 'Serwer nie odpowiada. Spróbuj ponownie za chwilę.',
+      };
+  }
 }
 
 /** The newest unread change or cancellation the student has not closed on the plan. */

@@ -11,6 +11,21 @@ import {
   serializeCachedPlan,
 } from '@/services/plan-cache-parse';
 
+const userWriteQueues = new Map<string, Promise<void>>();
+let tempFileSeq = 0;
+
+function enqueueUserMutation(userKey: string, task: () => Promise<void>): Promise<void> {
+  const previous = userWriteQueues.get(userKey) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(task);
+  const tracked = next.finally(() => {
+    if (userWriteQueues.get(userKey) === tracked) {
+      userWriteQueues.delete(userKey);
+    }
+  });
+  userWriteQueues.set(userKey, tracked);
+  return tracked;
+}
+
 function getCacheDirectory(): Directory {
   return new Directory(Paths.document, PLAN_CACHE_DIR_NAME);
 }
@@ -20,6 +35,10 @@ export async function loadCachedPlan(userOrKey: PlanCacheUserOrKey): Promise<Cac
   const userKey = resolvePlanCacheUserKey(userOrKey);
   if (!userKey) {
     return null;
+  }
+  const pendingMutation = userWriteQueues.get(userKey);
+  if (pendingMutation) {
+    await pendingMutation;
   }
   try {
     const file = new File(getCacheDirectory(), planCacheFileName(userKey));
@@ -33,36 +52,38 @@ export async function loadCachedPlan(userOrKey: PlanCacheUserOrKey): Promise<Cac
   }
 }
 
-/** Atomically replaces the user's cached plan in device document storage via a temporary file and move-overwrite. */
+/** Atomically replaces the user's cached plan in device document storage via a queued, unique temporary file and move-overwrite. */
 export async function saveCachedPlan(input: SaveCachedPlanInput): Promise<void> {
   const serialized = serializeCachedPlan(input);
   if (!serialized) {
     return;
   }
-  try {
-    const dir = getCacheDirectory();
-    if (!dir.exists) {
-      dir.create({ intermediates: true, idempotent: true });
-    }
-    const fileName = planCacheFileName(input.userKey);
-    const target = new File(dir, fileName);
-    const temp = new File(dir, `${fileName}.tmp`);
+  return enqueueUserMutation(input.userKey, async () => {
     try {
-      temp.create({ intermediates: true, overwrite: true });
-      await temp.write(serialized);
-      await temp.move(target, { overwrite: true });
-    } catch {
-      try {
-        if (temp.exists) {
-          temp.delete();
-        }
-      } catch {
-        // Ignore cleanup errors on failed temp write.
+      const dir = getCacheDirectory();
+      if (!dir.exists) {
+        dir.create({ intermediates: true, idempotent: true });
       }
+      const fileName = planCacheFileName(input.userKey);
+      const target = new File(dir, fileName);
+      const temp = new File(dir, `${fileName}.${++tempFileSeq}.tmp`);
+      try {
+        temp.create({ intermediates: true, overwrite: true });
+        await temp.write(serialized);
+        await temp.move(target, { overwrite: true });
+      } catch {
+        try {
+          if (temp.exists) {
+            temp.delete();
+          }
+        } catch {
+          // Ignore cleanup errors on failed temp write.
+        }
+      }
+    } catch {
+      // Ignore storage errors so the screen keeps working from memory.
     }
-  } catch {
-    // Ignore storage errors so the screen keeps working from memory.
-  }
+  });
 }
 
 /** Removes only the specified user's cached plan from device document storage. */
@@ -71,18 +92,20 @@ export async function clearCachedPlan(userOrKey: PlanCacheUserOrKey): Promise<vo
   if (!userKey) {
     return;
   }
-  try {
-    const dir = getCacheDirectory();
-    const fileName = planCacheFileName(userKey);
-    const target = new File(dir, fileName);
-    if (target.exists) {
-      target.delete();
+  return enqueueUserMutation(userKey, async () => {
+    try {
+      const dir = getCacheDirectory();
+      const fileName = planCacheFileName(userKey);
+      const target = new File(dir, fileName);
+      if (target.exists) {
+        target.delete();
+      }
+      const legacyTemp = new File(dir, `${fileName}.tmp`);
+      if (legacyTemp.exists) {
+        legacyTemp.delete();
+      }
+    } catch {
+      // Ignore storage access errors when clearing cache.
     }
-    const temp = new File(dir, `${fileName}.tmp`);
-    if (temp.exists) {
-      temp.delete();
-    }
-  } catch {
-    // Ignore storage access errors when clearing cache.
-  }
+  });
 }

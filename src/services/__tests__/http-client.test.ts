@@ -206,7 +206,6 @@ describe('createHttpClient', () => {
       data: { classes: [] },
       etag: '"plan-v2"',
       planVersion: 2,
-
       planHash: 'sha256-abc',
     });
   });
@@ -288,6 +287,7 @@ describe('createHttpClient', () => {
     });
     expect(result.ok && result.planVersion).toBeUndefined();
   });
+
   test('maps 4xx { error } and parses Retry-After header and body fallback', async () => {
     const nowMs = Date.parse('2026-12-07T12:00:00.000Z');
     const fetchFn = jest

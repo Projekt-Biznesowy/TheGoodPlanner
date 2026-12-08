@@ -4,6 +4,7 @@ import { dayContent } from '@/data/day-plan';
 import { EMPTY_FILTERS } from '@/data/field-plan';
 import {
   applyPersonalizationOverlay,
+  deriveLecturerCalendar,
   derivePlanRepositoryState,
   formatGroupsLabel,
   hiddenIdsForDay,
@@ -19,6 +20,7 @@ import {
   mapSemesterCalendar,
   resolveBannerTimestamp,
 } from '@/data/plan-mapper';
+import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
 import type { UserPlanPersonalization } from '@/data/plan-personalization';
 import type { FieldClass } from '@/services/field-plan-types';
 import type {
@@ -282,6 +284,29 @@ describe('occurrence and semester mapping', () => {
     expect(lecturerPlan.weekMonday).toBe('2026-12-07');
     expect(lecturerPlan.displayName).toBe('dr Anna Nowak');
     expect(lecturerPlan.days[0].classes[0].id).toBe('occ-lect');
+
+    expect(deriveLecturerCalendar([])).toEqual(WINTER_SEMESTER_2026);
+    expect(deriveLecturerCalendar(lecturerResponse.occurrences)).toEqual(WINTER_SEMESTER_2026);
+
+    const summerPlan = mapLecturerPlanResponse(
+      {
+        ...lecturerResponse,
+        updatedAt: '2027-03-01T09:00:00.000Z',
+        occurrences: [
+          makeOccurrence({ id: 'sum-1', date: '2027-03-03', lecturerName: 'dr Anna Nowak' }),
+          makeOccurrence({ id: 'sum-2', date: '2027-06-15', lecturerName: 'dr Anna Nowak' }),
+        ],
+      },
+      { today: '2027-03-01' },
+    );
+    expect(summerPlan.calendar).toEqual({
+      start: '2027-03-01',
+      end: '2027-06-20',
+      weekAMonday: '2027-03-01',
+      daysOff: [],
+    });
+    expect(summerPlan.weekMonday).toBe('2027-03-01');
+    expect(summerPlan.days[2].classes[0].id).toBe('sum-1');
   });
 });
 

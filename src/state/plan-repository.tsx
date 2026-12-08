@@ -2,12 +2,11 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { AppState } from 'react-native';
 
 import type { PlanSyncStatus, PlanViewState } from '@/data/day-plan';
-import { groupsHeader } from '@/data/groups';
 import { type SemesterCalendar as UiSemesterCalendar, WINTER_SEMESTER_2026 } from '@/data/mock-semester';
 import {
   applyPersonalizationOverlay,
+  deriveLecturerCalendar,
   derivePlanRepositoryState,
-  formatGroupsLabel,
   mapOccurrencesToWeekDays,
   mapSemesterCalendar,
   type PersonalizedPlanResult,
@@ -32,6 +31,7 @@ import {
   type PlanRepositoryLifecycle,
   type PlanRepositorySession,
   type PlanRepositorySnapshot,
+  resolveGroupsLabel,
 } from '@/state/plan-repository-lifecycle';
 import { useSession } from '@/state/session';
 import { connectivityPhaseFor } from '@/state/session-lifecycle';
@@ -168,9 +168,15 @@ export function PlanRepositoryProvider({ children }: { children: ReactNode }) {
   }, [sessionLoading, repoSession]);
 
   useEffect(() => {
+    let previousState = AppState.currentState;
     const subscription = AppState.addEventListener('change', (nextState) => {
+      const returnedToForeground = previousState !== 'active' && nextState === 'active';
+      previousState = nextState;
       if (nextState === 'active') {
         setToday(localIsoDate(new Date()));
+        if (returnedToForeground) {
+          void lifecycleRef.current?.refresh({ reason: 'start' });
+        }
       }
     });
     return () => subscription.remove();
@@ -222,8 +228,10 @@ export function PlanRepositoryProvider({ children }: { children: ReactNode }) {
   const isLecturer = envelope?.role === 'lecturer';
 
   const calendar = useMemo<UiSemesterCalendar>(() => {
-    if (envelope && envelope.role !== 'lecturer') {
-      return mapSemesterCalendar(envelope.plan.semester);
+    if (envelope) {
+      return envelope.role === 'lecturer'
+        ? deriveLecturerCalendar(envelope.plan.occurrences)
+        : mapSemesterCalendar(envelope.plan.semester);
     }
     return WINTER_SEMESTER_2026;
   }, [envelope]);
@@ -303,15 +311,15 @@ export function PlanRepositoryProvider({ children }: { children: ReactNode }) {
     return [...new Set([...hiddenClassIds, ...serverHiddenSeriesIds])];
   }, [isLecturer, hiddenClassIds, serverHiddenSeriesIds]);
 
-  const groupsLabel = useMemo(() => {
-    if (envelope && envelope.role !== 'lecturer') {
-      return formatGroupsLabel(envelope.plan.groups);
-    }
-    if (user?.groups) {
-      return groupsHeader(user.groups);
-    }
-    return '';
-  }, [envelope, user]);
+  const groupsLabel = useMemo(
+    () =>
+      resolveGroupsLabel({
+        mockMode,
+        envelope,
+        userGroups: user?.role === 'lecturer' ? null : user?.groups,
+      }),
+    [mockMode, envelope, user],
+  );
 
   const derived = useMemo(
     () =>

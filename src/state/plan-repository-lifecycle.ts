@@ -1,5 +1,6 @@
-import type { GroupChoice } from '@/data/groups';
+import { type GroupChoice, groupsHeader } from '@/data/groups';
 import {
+  formatGroupsLabel,
   isPlanVersionOutdated,
   type PlanScheduleDay,
   type PlanVersionRef,
@@ -282,7 +283,9 @@ export function createPlanRepositoryLifecycle(deps: PlanRepositoryLifecycleDeps)
           if (!cachedStudent) {
             if (!skipIfNoneMatch) {
               await executeRefresh({ reason, force: true }, true);
+              return;
             }
+            handleErrorResult('server-error', currentGen, reqSeq, token);
             return;
           }
 
@@ -432,13 +435,17 @@ export function createPlanRepositoryLifecycle(deps: PlanRepositoryLifecycleDeps)
       if (sameUser) {
         const roleChanged = role !== nextRole;
         const groupsChanged = activeGroupsSig !== nextGroupsSig;
+        const tokenChanged = activeSession?.token !== session.token;
         activeSession = session;
         role = nextRole;
         activeGroupsSig = nextGroupsSig;
 
-        if (roleChanged || groupsChanged) {
+        if (roleChanged || groupsChanged || tokenChanged) {
           if (isCacheLoaded) {
-            await executeRefresh({ reason: 'groups-changed', force: true }, groupsChanged);
+            await executeRefresh(
+              { reason: roleChanged || groupsChanged ? 'groups-changed' : 'start', force: true },
+              groupsChanged,
+            );
           } else if (groupsChanged) {
             pendingNoIfNoneMatch = true;
           }
@@ -650,5 +657,31 @@ export function applyMockPlanOverrides(
     const { hasNoticeDot: _removed, ...rest } = day;
     return rest;
   });
+}
+
+/**
+ * Resolves the student plan header label: in mock mode prefers `user.groups` so choices/changes
+ * made on `group-choice.tsx`, `Grupa`, or the starosta panel reflect immediately; in HTTP mode
+ * keeps `envelope.plan.groups` authoritative.
+ */
+export function resolveGroupsLabel(input: {
+  mockMode: boolean;
+  envelope: CachedPlanEnvelope | null;
+  userGroups?: GroupChoice | null;
+}): string {
+  const { mockMode, envelope, userGroups } = input;
+  if (envelope?.role === 'lecturer') {
+    return '';
+  }
+  if (mockMode && userGroups) {
+    return groupsHeader(userGroups);
+  }
+  if (envelope) {
+    return formatGroupsLabel(envelope.plan.groups);
+  }
+  if (userGroups) {
+    return groupsHeader(userGroups);
+  }
+  return '';
 }
 

@@ -270,7 +270,6 @@ function isTimeoutError(error: unknown, timedOut: boolean): boolean {
   return error instanceof Error && error.name === 'TimeoutError';
 }
 
-
 const SENSITIVE_BODY_KEYS: ReadonlySet<string> = new Set([
   'password',
   'newpassword',
@@ -352,10 +351,10 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
     options.baseUrl === undefined
       ? normalizeApiBaseUrl(process.env.EXPO_PUBLIC_API_URL)
       : normalizeApiBaseUrl(options.baseUrl ?? undefined);
-  
+
   const parsedBaseUrl = baseUrl ? new URL(baseUrl) : null;
   const isProduction = options.isProduction ?? !isDevBuild();
-  
+
   const defaultTimeoutMs = options.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS;
   const now = options.now ?? Date.now;
 
@@ -445,7 +444,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
 
     try {
       const headers = buildRequestHeaders(req.headers, req.token, hasJsonBody);
-      
+
       if (
         parsedBaseUrl &&
         hasRequestCredentials(req, headers) &&
@@ -463,7 +462,6 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
         method,
         headers,
         redirect: 'error',
-
         signal: controller.signal,
         ...(hasJsonBody ? { body: serializedBody } : {}),
       };

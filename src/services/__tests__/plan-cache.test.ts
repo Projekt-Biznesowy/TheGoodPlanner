@@ -27,6 +27,7 @@ let mockThrowOnWrite = false;
 let mockThrowOnMove = false;
 let mockThrowOnDelete = false;
 let mockThrowOnDirCreate = false;
+let mockWriteHook: ((uri: string, content: string) => Promise<void>) | null = null;
 
 jest.mock('expo-file-system', () => {
   const joinUri = (parts: (string | { uri: string })[]): string => {
@@ -74,6 +75,9 @@ jest.mock('expo-file-system', () => {
     }
 
     async write(content: string): Promise<void> {
+      if (mockWriteHook) {
+        await mockWriteHook(this.uri, content);
+      }
       if (mockThrowOnWrite) {
         throw new Error('ENOSPC: no space left on device');
       }
@@ -360,6 +364,48 @@ describe('plan-cache-parse', () => {
     const invalid = makeStudentEnvelope({ userKey: '   ' });
     expect(serializeCachedPlan(invalid)).toBeNull();
   });
+
+  test('rejects empty identifiers, empty semester dates, and non-integer or non-positive semester numbers', () => {
+    const base = makeStudentEnvelope();
+    const baseOcc = base.plan.occurrences[0];
+
+    expect(
+      parseCachedPlan(
+        JSON.stringify({
+          ...base,
+          plan: { ...base.plan, occurrences: [{ ...baseOcc, id: '   ' }] },
+        }),
+        studentUserKey,
+      ),
+    ).toBeNull();
+    expect(
+      parseCachedPlan(
+        JSON.stringify({
+          ...base,
+          plan: { ...base.plan, semester: { ...base.plan.semester, startDate: '' } },
+        }),
+        studentUserKey,
+      ),
+    ).toBeNull();
+    expect(
+      parseCachedPlan(
+        JSON.stringify({
+          ...base,
+          plan: { ...base.plan, cohort: { ...base.plan.cohort, semester: 0 } },
+        }),
+        studentUserKey,
+      ),
+    ).toBeNull();
+    expect(
+      parseCachedPlan(
+        JSON.stringify({
+          ...base,
+          plan: { ...base.plan, cohort: { ...base.plan.cohort, semester: 2.5 } },
+        }),
+        studentUserKey,
+      ),
+    ).toBeNull();
+  });
 });
 
 describe('native plan-cache (expo-file-system)', () => {
@@ -372,6 +418,7 @@ describe('native plan-cache (expo-file-system)', () => {
     mockThrowOnMove = false;
     mockThrowOnDelete = false;
     mockThrowOnDirCreate = false;
+    mockWriteHook = null;
   });
 
   test('writes, reads, and clears a versioned plan envelope without leaving temp files', async () => {
@@ -380,7 +427,7 @@ describe('native plan-cache (expo-file-system)', () => {
 
     const expectedUri = `file:///documents/${PLAN_CACHE_DIR_NAME}/${planCacheFileName(studentUserKey)}`;
     expect(mockFiles.has(expectedUri)).toBe(true);
-    expect(mockFiles.has(`${expectedUri}.tmp`)).toBe(false);
+    expect(Array.from(mockFiles.keys()).some((uri) => uri.endsWith('.tmp'))).toBe(false);
 
     await expect(loadCachedPlan(studentUser)).resolves.toEqual(envelope);
     await expect(loadCachedPlan(studentUserKey)).resolves.toEqual(envelope);
@@ -388,6 +435,45 @@ describe('native plan-cache (expo-file-system)', () => {
     await clearCachedPlan(studentUser);
     expect(mockFiles.has(expectedUri)).toBe(false);
     await expect(loadCachedPlan(studentUser)).resolves.toBeNull();
+  });
+
+  test('serializes concurrent saveCachedPlan writes per userKey with unique temp files so the newer write wins', async () => {
+    const v1 = makeStudentEnvelope({ planVersion: 1, planHash: 'sha256:v1' });
+    const v2 = makeStudentEnvelope({
+      planVersion: 2,
+      planHash: 'sha256:v2',
+      lastSyncedAt: '2026-12-07T11:00:00.000Z',
+    });
+
+    let releaseFirstWrite!: () => void;
+    const firstWriteBlocked = new Promise<void>((resolve) => {
+      releaseFirstWrite = resolve;
+    });
+    const writeUris: string[] = [];
+    let writeCount = 0;
+
+    mockWriteHook = async (uri) => {
+      writeUris.push(uri);
+      writeCount++;
+      if (writeCount === 1) {
+        await firstWriteBlocked;
+      }
+    };
+
+    const firstSave = saveCachedPlan(v1);
+    const secondSave = saveCachedPlan(v2);
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(writeCount).toBe(1);
+
+    releaseFirstWrite();
+    await Promise.all([firstSave, secondSave]);
+
+    expect(writeUris).toHaveLength(2);
+    expect(writeUris[0]).not.toBe(writeUris[1]);
+    expect(Array.from(mockFiles.keys()).some((uri) => uri.endsWith('.tmp'))).toBe(false);
+    await expect(loadCachedPlan(studentUser)).resolves.toEqual(v2);
   });
 
   test('replaces the whole plan atomically and preserves the previous valid copy if writing or moving fails', async () => {

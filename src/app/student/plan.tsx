@@ -29,7 +29,13 @@ import { WeekNav } from '@/components/week-nav';
 
 import { ClassKindLabels, font, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { PLAN_TABS } from '@/data/mock-schedule';
-import { dayContent, hiddenCountLabel, planChangeBanner } from '@/data/day-plan';
+import {
+  dayContent,
+  hiddenCountLabel,
+  initialPlanFetchErrorCopy,
+  isNonNetworkPlanError,
+  planChangeBanner,
+} from '@/data/day-plan';
 import { classesForDay, filterFieldClasses, tabCardMeta } from '@/data/field-plan';
 import { hiddenIdsForDay } from '@/data/plan-mapper';
 import { runningClass, weekLabel } from '@/data/plan-week';
@@ -111,6 +117,7 @@ export default function PlanScreen() {
   };
   const savedAtLabel = formatOfflineTimestamp(repo.bannerTimestamp);
   const isVersionStale = repo.staleReason === 'version-mismatch';
+  const initialFetchError = initialPlanFetchErrorCopy(repo.errorCode);
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
@@ -287,11 +294,11 @@ export default function PlanScreen() {
                 onRetry={() => void repo.retry()}
                 retrying={repo.retrying}
               />
-            ) : !repo.isOffline && repo.errorCode === 'unavailable' ? (
+            ) : !repo.isOffline && isNonNetworkPlanError(repo.errorCode) ? (
               <ErrorState
                 variant="screen"
-                title="Nie udało się pobrać planu"
-                description="Serwer nie odpowiada. Spróbuj ponownie za chwilę."
+                title={initialFetchError.title}
+                description={initialFetchError.description}
                 onRetry={() => void repo.retry()}
                 retrying={repo.retrying}
               />

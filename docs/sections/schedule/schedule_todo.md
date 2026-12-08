@@ -4,7 +4,7 @@ Epics: SCRUM-58 Role screens: every app screen working on mock data · SCRUM-82 
 Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes contract); Figma "Student · Moja grupa i zmiana grupy" and "Student · Przeglądarka planu"; `StudentGrupy.dc.html`, `StarostaGrupa.dc.html` and `StudentFiltry.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`); `docs/sections/schedule/architecture.md` (personalization never changes the official plan); SCRUM-87 (ROADMAP C3, C4); SCRUM-83 (`origin/feat/SCRUM-83-plan-api-contract:contract/openapi.yaml`); SCRUM-56 (`feat/SCRUM-56-http-client-and-auth-integration:src/services/http-client.ts`, `src/services/auth.ts`); SCRUM-95 (`origin/feat/SCRUM-95-week-day-plan-real-data:src/hooks/use-my-plan.ts`); Confluence "atrybuty jakosciowe" 1.1, 1.3, 3.1.
 
 ## Current state
-Ticket in progress: SCRUM-87 (SCRUM-87.1–SCRUM-87.6 implemented; manual phone/browser verification & PR open pending; depends on unmerged SCRUM-56 and SCRUM-83 PRs) · Branch: feat/SCRUM-87-plan-repository-offline-copy · Next step: PR & manual verification checklist
+Ticket in progress: SCRUM-87 (SCRUM-87.1–SCRUM-87.6 implemented + PR #43 review fixes applied; manual phone/browser verification & PR #43 merge pending) · Branch: feat/SCRUM-87-plan-repository-offline-copy · Next step: PR & manual verification checklist
 
 ## Steps
 
@@ -272,5 +272,19 @@ Creates one plan repository used by every plan screen, loads from backend on sta
   - `SCRUM-87` is code-complete on `feat/SCRUM-87-plan-repository-offline-copy`; before merging the PR, run the manual phone/browser checks listed in the PR body (mock boot, pull-to-refresh persistence, airplane-mode restart + `OfflineBanner` timestamp, hidden/added class survival across reload, HTTP `200`/`304` + offline fallback against local backend/stub, and light/dark mode).
   - Merge order coordination: `SCRUM-87` carries a strict superset of `feat/SCRUM-56-http-client-and-auth-integration`'s `src/services/http-client.ts` (adding `304 Not Modified` and `X-Plan-Version`) and matches `origin/feat/SCRUM-83-plan-api-contract`'s `contract/openapi.yaml`; `origin/feat/SCRUM-95-week-day-plan-real-data` (`useMyPlan`) still needs integration behind `plan-mock.ts` / `usePlanRepository()`.
 - Fragile / not covered: interactive browser and phone airplane-mode checks could not be executed in this session (`chrome_devtools` MCP failed to connect because `DevToolsActivePort` was absent, and no physical device/Expo Go was attached), so end-to-end UI rendering, pull-to-refresh gesture, and light/dark visual checks remain for manual execution before merge.
+
+### 2026-12-08 · SCRUM-87 PR #43 review fixes
+- Done:
+  - Fixed saved-tab day matching in `src/data/field-plan.ts` (`classesForDay` now compares weekday prefixes via `dayPrefix` so `OTHER_GROUP_CLASSES` like `tue-10` display under `'tue'` from `mapOccurrencesToWeekDays`).
+  - Fixed non-network initial download error handling (`server-error`, `unavailable`, `forbidden`, `invalid-input`, `unauthorized`) via `isNonNetworkPlanError` / `initialPlanFetchErrorCopy` in `src/data/day-plan.ts`, `src/app/student/plan.tsx`, and `src/app/lecturer/(tabs)/index.tsx` so online 500/403/400 errors no longer show the `wifioff` screen.
+  - Fixed mock-mode group header (`resolveGroupsLabel` in `src/state/plan-repository-lifecycle.ts` and `src/state/plan-repository.tsx`) to prefer `user.groups` in mock mode so `group-choice.tsx`, `Grupa` tab, and starosta panel updates reflect immediately, while keeping `envelope.plan.groups` authoritative in HTTP mode.
+  - Fixed two loading-hang edge cases in `src/state/plan-repository-lifecycle.ts` (`304` when `!cachedStudent && skipIfNoneMatch` now calls `handleErrorResult('server-error', ...)`; `sameUser` token rotation now triggers a forced refresh instead of letting the old request drop silently).
+  - Serialized native `saveCachedPlan`/`clearCachedPlan` per `userKey` with unique `.tmp` filenames in `src/services/plan-cache.ts` (and awaited pending writes in `loadCachedPlan`).
+  - Added `deriveLecturerCalendar` in `src/data/plan-mapper.ts` (wired into `PlanRepositoryProvider` and `mapLecturerPlanResponse`) so lecturer plans outside `WINTER_SEMESTER_2026` derive a fallback date span from `occurrences` instead of clamping to Jan 2027, and documented the `LecturerPlanResponse.semester` contract follow-up in `docs/sections/schedule/architecture.md`.
+  - Wired foreground return (`AppState` `'active'` from background/inactive) in `src/state/plan-repository.tsx` to trigger conditional `refresh({ reason: 'start' })`, matching `docs/sections/schedule/architecture.md`.
+  - Extracted shared strict payload validators into `src/services/plan-parse.ts` used by both `src/services/plan-http.ts` and `src/services/plan-cache-parse.ts`, cleaned up post-merge whitespace in `src/services/http-client.ts` and `src/services/__tests__/http-client.test.ts`, and updated `docs/sections/schedule/schedule_todo.md` Current state.
+- Next conversation needs to know:
+  - Follow-up contract item: add optional/required `semester` to `LecturerPlanResponse` in `contract/openapi.yaml` so future-semester lecturer plans also receive exact `daysOff` and `weekAStart`.
+- Fragile / not covered: screen JSX changes (`student/plan.tsx`, `lecturer/(tabs)/index.tsx`, `PlanRepositoryProvider` `AppState` hook) are backed by pure unit tests (`field-plan.test.ts`, `day-plan.test.ts`, `plan-mapper.test.ts`, `plan-cache.test.ts`, `plan-repository-lifecycle.test.ts`), not React Native render tests.
 
 
