@@ -4,11 +4,17 @@ Epic: SCRUM-35 Plan import · Created 2026-11-24 by the bootstrap conversation �
 Sources: SCRUM-35, SCRUM-39, SCRUM-40, SCRUM-33, SCRUM-89, SCRUM-90, SCRUM-93; ROADMAP J5; `contract/openapi.yaml`; Figma "AdminImport"; Confluence "Plany zajęć na PK", "28.10".
 
 ## Current state
+
+Ticket in progress: SCRUM-79 (SCRUM-80 and SCRUM-81 done) · Branch: feat/SCRUM-80-pdf-demo-script (worktree `../TheGoodPlanner-SCRUM-80`, created 2026-12-06 from origin/main) · Next step: none in SCRUM-79; review fixes done 2026-12-06; the user opens the PR and pastes `spikes/SCRUM-79-pdf-demo/findings.md` into SCRUM-81
+
 Ticket in progress: SCRUM-93 (all steps `SCRUM-93.1`–`SCRUM-93.4` complete; ready for PR to `main`) · Branch: feat/SCRUM-93-admin-import-screen-backend · Next step: none (open PR for SCRUM-93)
 
 ~~Ticket in progress: SCRUM-40 · Branch: spike/SCRUM-40-ocr-spike (created 2026-11-24 from main) · Next step: ~~SCRUM-40.10~~ (done 2026-11-24) none in SCRUM-40; next action is the user's: paste findings.md into Jira, open the PR, decide open questions; then SCRUM-39 bootstrap~~ (2026-12-08: superseded; SCRUM-90 merged to main and SCRUM-93 started)
 
-~~Ticket in progress: SCRUM-40 (40.1 to 40.8 done; 40.9 and 40.10 added 2026-11-24 on the user's request; the "Next step" below is ~~SCRUM-39 bootstrap~~ now SCRUM-40.9) · Branch: spike/SCRUM-40-ocr-spike ~~(not created yet)~~ (created 2026-11-24 from main) · Next step: SCRUM-39 bootstrap of steps. Next action is the user's: paste `spikes/SCRUM-40-ocr/findings.md` into Jira, open the PR, decide the open questions.~~ (2026-11-24: rewritten for clarity)
+
+~~Ticket in progress: SCRUM-40 · Branch: spike/SCRUM-40-ocr-spike (created 2026-11-24 from main) · Next step: SCRUM-40.10 (struck 2026-11-24, done 2026-11-24) none in SCRUM-40; next action is the user's: paste findings.md into Jira, open the PR, decide open questions; then SCRUM-39 bootstrap~~ (2026-12-06: superseded by SCRUM-79)
+
+~~Ticket in progress: SCRUM-40 (40.1 to 40.8 done; 40.9 and 40.10 added 2026-11-24 on the user's request; the "Next step" below is SCRUM-39 bootstrap (struck 2026-11-24) now SCRUM-40.9) · Branch: spike/SCRUM-40-ocr-spike "not created yet" (struck 2026-11-24) (created 2026-11-24 from main) · Next step: SCRUM-39 bootstrap of steps. Next action is the user's: paste `spikes/SCRUM-40-ocr/findings.md` into Jira, open the PR, decide the open questions.~~ (2026-11-24: rewritten for clarity)
 
 ~~The SCRUM-40 hard stop (2026-11-24) is the day this file was created and the ticket is still To Do. Before SCRUM-40.1 starts, the team either moves the hard stop in Jira or the default decision is recorded (see Open questions).~~ (2026-11-24: hard stop moved by the team, see Open questions)
 
@@ -61,6 +67,37 @@ All files live in `spikes/SCRUM-40-ocr/`. Nothing goes into `src/` or the backen
   - Done when: the answers, the recommendation and the follow-up tickets reflect 40.8 and 40.9.
   - Depends on: SCRUM-40.8, SCRUM-40.9
 
+### SCRUM-79 PDF timetable reading demo
+Epic SCRUM-79 (not MVP; the MVP stays XLSX-only). All files live in `spikes/SCRUM-79-pdf-demo/`, which reuses `spikes/SCRUM-40-ocr/` (reader, samples, references, `score.py`) without changing it. Branch: `feat/SCRUM-80-pdf-demo-script` (one branch and PR for the whole epic).
+
+#### SCRUM-80 PDF demo script: CSV and JSON output with accuracy on the IMF plan
+- [x] SCRUM-80.1 CSV rows to the XLSX parser JSON shape (`StructuredPlan` in `src/data/plan-parser.ts`)
+  - Files: `spikes/SCRUM-79-pdf-demo/to_json.py`, `spikes/SCRUM-79-pdf-demo/test_to_json.py`
+  - Done when: `python -m unittest` passes and checks field names and nesting against `StructuredPlan`.
+  - Depends on: none
+- [x] SCRUM-80.2 One-command demo: PDF to CSV and JSON plus per-field accuracy
+  - Files: `spikes/SCRUM-79-pdf-demo/demo.py`, `spikes/SCRUM-79-pdf-demo/output/`
+  - Done when: `demo.py ../SCRUM-40-ocr/samples/imf-ft-1.pdf` writes CSV and JSON and prints 15/15 classes.
+  - Depends on: SCRUM-80.1
+- [x] SCRUM-80.3 README and fresh-clone check
+  - Files: `spikes/SCRUM-79-pdf-demo/README.md`, `spikes/SCRUM-79-pdf-demo/requirements.txt`
+  - Done when: the README commands run from a fresh clone and reproduce the IMF result.
+  - Depends on: SCRUM-80.2
+
+#### SCRUM-81 Read the Informatyka plan exported from FK Planer
+- [x] SCRUM-81.1 FK Planer PDF sample and classification
+  - Files: `spikes/SCRUM-79-pdf-demo/samples/`, `spikes/SCRUM-79-pdf-demo/samples.md`
+  - Done when: the PDF, its source and date are in `samples.md`, and `classify.py` reports text or scan.
+  - Depends on: none
+- [x] SCRUM-81.2 Hand-made reference for an agreed slice
+  - Files: `spikes/SCRUM-79-pdf-demo/reference/`
+  - Done when: the reference CSV in the shared schema exists and its slice and class count are in `samples.md`.
+  - Depends on: SCRUM-81.1
+- [x] SCRUM-81.3 Layout config and measured accuracy, or the recorded reason it cannot be read
+  - Files: `spikes/SCRUM-79-pdf-demo/demo.py`, `spikes/SCRUM-79-pdf-demo/findings.md`
+  - Done when: `demo.py` on the FK Planer PDF prints X/Y against the reference, or `findings.md` states why it cannot be read and that the demo falls back to IMF.
+  - Depends on: SCRUM-80.2, SCRUM-81.2
+
 ### P1 XLSX parser
 Covered in backend by SCRUM-90 (`backend/src/imports/plan-parser.ts`); frontend copy in `src/data/plan-parser.ts` remains until SCRUM-93 switches the admin screen.
 
@@ -106,6 +143,7 @@ Replaces client-side parsing on the admin import screen with upload to `POST /im
   - Depends on: SCRUM-93.3
 
 ## Open questions
+- [ ] FK Planer publishes the whole Informatyka plan as public JSON (`https://ii.pk.edu.pl/~fkruzel/fk-planer-lti/public/plan-st/snapshot.php`); a structured source may beat both PDF and XLSX for that faculty. Proposed new ticket; check the payload for personal data first (team, epic SCRUM-35)
 - [x] The SCRUM-40 hard stop is 2026-11-24 and the spike has not started: move the hard stop, or record the ticket's default (XLSX only in the MVP, PDF/OCR after the MVP) and close the spike (team, Jira SCRUM-40)
   - Decided 2026-11-24: hard stop moved. The new date is not yet in Jira (due date still 2026-11-24); the user updates it.
 - [x] Where the spike's sample plans live while the SCRUM-39 fixtures folder does not exist yet: wait for SCRUM-39, or let the spike create the fixtures folder (team, SCRUM-39)
@@ -195,6 +233,21 @@ Replaces client-side parsing on the admin import screen with upload to `POST /im
 - Next conversation needs to know: the spike now compares pdfplumber, Tesseract, Docling and PaddleOCR only. `results.md` still lists "no cloud OCR service was measured" as a limit of the measurement.
 - Fragile / not covered: the section `AGENTS.md` still lists "one cloud OCR" as part of spike step 2; that rule was not changed.
 
+### 2026-12-06 · SCRUM-80.1 to SCRUM-80.3
+- Done: `spikes/SCRUM-79-pdf-demo/` with `to_json.py` (CSV rows to the `StructuredPlan` shape), `demo.py` (one command: PDF to `output/<stem>.csv` and `.json`, accuracy via SCRUM-40 `score.py`), 21 unittest tests, README checked on a fresh copy. IMF: 15/15 classes, every field 15/15, 0 extra rows. SCRUM-40 files unchanged.
+- Next conversation needs to know: layouts resolve from the local `CONFIG` in `demo.py` first, then `extract_pdf_text.CONFIG`; references from `--reference`, the SCRUM-40 folder, then the local `reference/`. FK Planer has no PDF export, only browser print (Ctrl+P, "Save as PDF").
+- Fragile / not covered: JSON keeps the Polish field names of `StructuredPlan` on purpose (the ticket requires the same shape), which conflicts with the English-identifiers rule. ~~`rodzaj` uses the MAT-branch values (W, ćw, lab, proj); the XLSX parser itself uses two conventions.~~ (2026-12-06: outdated, values now follow `parseInfCell`: W/C/L/P/S, unknown `?`) `_meta.parsedAt` changes every run, so the committed sample JSON shows a diff after each demo.
+
+### 2026-12-06 · SCRUM-81.1 to SCRUM-81.3
+- Done: the user printed FK Planer from ~~Chrome~~ Opera (2026-12-06: corrected from the PDF metadata, Creator `OPR/140`) (no PDF export exists; one print shows one day): `samples/inf-st-fkplaner.pdf`, I stopień stac. sem. 5, Monday, text PDF. Hand-made reference of 8 classes with conventions in `samples.md`. FK Planer prints a list of cards, not a grid, so a new `read_cards.py` (all pages, private-use glyph mapping) is selected through `CONFIG` in `demo.py`. Result 8/8 on every field, IMF still 15/15, 31 tests pass. `findings.md` is the paste-ready Jira comment.
+- Next conversation needs to know: the user's first export was the FK Planer XLSX ("Eksport Excel"), not used here because SCRUM-81 measures PDF reading.
+- Fragile / not covered: the card reader was written and scored on the same single sample, so 8/8 is an upper bound. ~~The year line right after "PLAN ROCZNIKA / GRUPY" is required, or group lines fall into `lecturer`.~~ (2026-12-06: wrong, see below) Without the year line the group is still recognized: a line with "stopień" or "sem." or the line just before the room is the group (covered by a test). ~~The "Tydzień A" marker is lost (no week field in the CSV schema).~~ (2026-12-06: outdated, lost only in the CSV; the JSON keeps it in `tydzien`) ~~The "unreadable file -> fallback to IMF" branch has no code; it is a manual decision recorded in findings.~~ (2026-12-06: outdated, `demo.py` exits 2 with a reason and the IMF command)
+
+### 2026-12-06 · review fixes
+- Done: `demo.py` gained `--layout` (`cards` or any `CONFIG` key) and `--out`, exit codes 0/1/2 with the IMF hint on 2. JSON values mirror `parseInfCell` (`rodzaj` W/C/L/P/S or `?`, online: `sposob` `online` and `sala` null, `tydzien` = printed marker or `co tydz.`). `read_cards.py` joins wrapped subjects, drops browser chrome by margin band and patterns (en-US and Polish dates, URL n/m), accepts any private-use glyph as separator, recognizes the group without the year line, warns on stderr. README, `samples.md` and `findings.md` corrected (Opera print, not Chrome). IMF 15/15, FK Planer 8/8, all unittest tests pass.
+- Next conversation needs to know: the card reader adds a `week` key that only the JSON uses; the CSV schema is unchanged. One FK Planer PDF per day: run each with `--layout cards`.
+- Fragile / not covered: still a single FK Planer sample; robustness to other browsers, locales and font subsets is argued, not measured.
+
 ### 2026-12-07 · SCRUM-90
 - Done: fixed cohort-band filtering (`extractOfferBands` + `matchesCohortTarget`), `SELECTED_DATES` / `WEEK_A` / `WEEK_B` / `bez ...` / half-semester / biweekly occurrence generation (aligned with `week_a_start = '2026-11-09'` / `mondayOfWeek(startDate)`), 0-valid-entries safety (`status: 'ERROR'` without wiping `class_series`), whole-cohort classes (`cały rocznik / wskazani uczestnicy`) stored with `student_group_id = NULL`, group kind & hierarchy rules (`LANGUAGE`, `ELECTIVE`, no wrong `parentCode` on `LAB`/`EXERCISE` parents), lecturer name splitting, nullable PE/missing lecturers, normalized rooms, safe `ROLLBACK` + `client.release(broken)`, batch `unnest` inserts, magic-byte + filename checks, expanded unit/integration tests, and section docs.
 - Next conversation needs to know: `POST /imports/xlsx` expects the target `cohortId` to match one offer band inside the uploaded file (e.g. `Informatyka` FIRST sem 3, `Informatyka` SECOND sem 2 `CY`, `Matematyka` FIRST sem 3); `src/data/import-file.ts` still has a 15 MB limit while backend/OpenAPI use 10 MB (align in SCRUM-93); SCRUM-84 `plan-repo.ts` must include `cs.student_group_id IS NULL` so students receive whole-cohort classes.
@@ -234,3 +287,4 @@ Replaces client-side parsing on the admin import screen with upload to `POST /im
 - Done: addressed all actionable frontend findings from CodeRabbit PR #44: (1) enforced `https:` for non-loopback `EXPO_PUBLIC_API_URL` targets (keeping `http:` strictly for loopback hosts) and exported `resolveConfiguredCohortId` in `src/services/plan-import-http.ts` / `src/services/plan-import.ts`; (2) added `outcomeUncertain: true` to `server-error`, `network-error`, and `aborted` in `src/data/import-report.ts`, removed `"Obecny plan działa bez zmian"` from those ambiguous outcomes, advised checking the current plan before retrying, and split `uploadingCancelHint` vs `processingCancelHint`; (3) added `getIsOffline` submit/retry guards and exposed `targetCohortId` in `src/hooks/use-plan-import.ts`; (4) added `useNetworkStatus` + `OfflineBanner`, disabled submit/retry while offline while keeping the picked file, and displayed the resolved `targetCohortId` before confirmation in `src/app/admin/import.tsx`; (5) expanded unit tests across `plan-import-http.test.ts`, `import-report.test.ts`, and `use-plan-import.test.ts`, and updated `docs/sections/plan-import/architecture.md`.
 - Next conversation needs to know: 3 Major PR #44 findings are intentionally deferred outside `SCRUM-93` and documented in the PR thread replies / Known limitations: (a) C6 real backend auth (`src/services/auth.ts` still uses `auth-mock.ts`); (b) Sprint 4 diff-based re-import reconciliation (`DELETE FROM class_series` cascade in `backend/src/imports/import-repo.ts`); (c) backend-side superseded-upload protection (e.g., `expectedPlanVersion` / request cancellation before commit).
 - Fragile / not covered: `targetCohortId` currently displays the configured UUID (`EXPO_PUBLIC_DEFAULT_COHORT_ID`) rather than a human-readable cohort name until a `GET /cohorts` endpoint is added.
+
