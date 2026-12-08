@@ -39,7 +39,7 @@ describe('checking an assignment', () => {
     const ola = {
       id: 'u-7',
       role: 'student' as const,
-      groups: { deanGroup: 'GL2', plan: { cohortId: 'inf-1', groups: [{ code: 'GL2', kind: 'lab' as const, label: 'GL2' }] } },
+      groups: { deanGroup: 'GL2', plan: { cohortId: 'inf-1', groups: [{ code: 'GL2', kind: 'dean' as const, label: 'GL2' }] } },
     };
     expect(checkAssignment({ email: 'ola@student.pk.edu.pl', deanGroup: 'GL2', account: ola, assignments: none })).toEqual({
       ok: false,

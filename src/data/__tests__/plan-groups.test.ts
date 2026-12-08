@@ -10,16 +10,17 @@ import {
   planGroupDescription,
   planGroupName,
   sectionColumns,
+  sectionTitle,
 } from '@/data/plan-groups';
 import type { CohortGroup, CohortSummary } from '@/services/plan-groups-types';
 
 const INF1: CohortSummary = { id: 'inf:i-st-sem-1', label: 'Informatyka, I st. sem. 1' };
 
 const INF_GROUPS: CohortGroup[] = [
-  { code: 'GL1', kind: 'lab', label: 'GL1', parentCodes: [] },
-  { code: 'GL2', kind: 'lab', label: 'GL2', parentCodes: [] },
-  { code: 'GL3', kind: 'lab', label: 'GL3', parentCodes: [] },
-  { code: 'GL4', kind: 'lab', label: 'GL4', parentCodes: [] },
+  { code: 'GL1', kind: 'dean', label: 'GL1', parentCodes: [] },
+  { code: 'GL2', kind: 'dean', label: 'GL2', parentCodes: [] },
+  { code: 'GL3', kind: 'dean', label: 'GL3', parentCodes: [] },
+  { code: 'GL4', kind: 'dean', label: 'GL4', parentCodes: [] },
   { code: 'C1', kind: 'exercise', label: 'C1 (GL1+GL2)', parentCodes: ['GL1', 'GL2'] },
   { code: 'C2', kind: 'exercise', label: 'C2 (GL3+GL4)', parentCodes: ['GL3', 'GL4'] },
   { code: 'C1 (GL3+GL2)', kind: 'language', label: 'poziom C1 · GL3 + GL2', parentCodes: ['GL3', 'GL2'] },
@@ -36,7 +37,7 @@ const MAT_GROUPS: CohortGroup[] = [
 
 describe('initialPicks', () => {
   test('picks the first option of every section; the exercise group follows the GL group', () => {
-    expect(initialPicks(INF_GROUPS)).toEqual({ lab: 'GL1', exercise: 'C1', language: 'J1' });
+    expect(initialPicks(INF_GROUPS)).toEqual({ dean: 'GL1', exercise: 'C1', language: 'J1' });
   });
 
   test('a single year group is picked, its labs are offered', () => {
@@ -50,9 +51,9 @@ describe('initialPicks', () => {
 
 describe('choiceSections', () => {
   test('INF: GL to choose, exercises fixed by the GL, language groups for this GL', () => {
-    const sections = choiceSections(INF_GROUPS, { lab: 'GL3', exercise: 'C2', language: 'J1' });
+    const sections = choiceSections(INF_GROUPS, { dean: 'GL3', exercise: 'C2', language: 'J1' });
     expect(sections.map((section) => [section.kind, section.options.map((group) => group.code), section.fixed])).toEqual([
-      ['lab', ['GL1', 'GL2', 'GL3', 'GL4'], false],
+      ['dean', ['GL1', 'GL2', 'GL3', 'GL4'], false],
       ['exercise', ['C2'], true],
       ['language', ['C1 (GL3+GL2)', 'J1', 'J2'], false],
     ]);
@@ -60,7 +61,7 @@ describe('choiceSections', () => {
   });
 
   test('a GL outside a level group does not see it', () => {
-    const sections = choiceSections(INF_GROUPS, { lab: 'GL1', exercise: 'C1', language: 'J1' });
+    const sections = choiceSections(INF_GROUPS, { dean: 'GL1', exercise: 'C1', language: 'J1' });
     expect(sections[2].options.map((group) => group.code)).toEqual(['J1', 'J2']);
   });
 
@@ -85,38 +86,38 @@ describe('choiceSections', () => {
 
 describe('pickGroup', () => {
   test('changing the GL moves the exercise group and keeps a language group that still fits', () => {
-    expect(pickGroup(INF_GROUPS, { lab: 'GL1', exercise: 'C1', language: 'J2' }, 'lab', 'GL4')).toEqual({
-      lab: 'GL4',
+    expect(pickGroup(INF_GROUPS, { dean: 'GL1', exercise: 'C1', language: 'J2' }, 'dean', 'GL4')).toEqual({
+      dean: 'GL4',
       exercise: 'C2',
       language: 'J2',
     });
   });
 
   test('a language level group that no longer fits falls back to the first option', () => {
-    expect(pickGroup(INF_GROUPS, { lab: 'GL3', exercise: 'C2', language: 'C1 (GL3+GL2)' }, 'lab', 'GL1')).toEqual({
-      lab: 'GL1',
+    expect(pickGroup(INF_GROUPS, { dean: 'GL3', exercise: 'C2', language: 'C1 (GL3+GL2)' }, 'dean', 'GL1')).toEqual({
+      dean: 'GL1',
       exercise: 'C1',
       language: 'J1',
     });
   });
 
   test('an unknown code is replaced by the first option', () => {
-    expect(pickGroup(INF_GROUPS, initialPicks(INF_GROUPS), 'lab', 'GL9').lab).toBe('GL1');
+    expect(pickGroup(INF_GROUPS, initialPicks(INF_GROUPS), 'dean', 'GL9').dean).toBe('GL1');
   });
 });
 
 describe('planChoice', () => {
-  test('INF: keeps the picked groups in plan order and fills the older fields with GL and C', () => {
-    const choice = planChoice(INF1, INF_GROUPS, { lab: 'GL3', exercise: 'C2', language: 'J1' });
+  test('INF: keeps the picked groups in plan order; the GL group is the dean group, there is no lab group', () => {
+    const choice = planChoice(INF1, INF_GROUPS, { dean: 'GL3', exercise: 'C2', language: 'J1' });
     expect(choice).toEqual({
       field: 'Informatyka, I st. sem. 1',
       deanGroup: 'GL3',
-      lab: 'GL3',
+      lab: '',
       exercise: 'C2',
       plan: {
         cohortId: 'inf:i-st-sem-1',
         groups: [
-          { code: 'GL3', kind: 'lab', label: 'GL3' },
+          { code: 'GL3', kind: 'dean', label: 'GL3' },
           { code: 'C2', kind: 'exercise', label: 'C2 (GL3+GL4)' },
           { code: 'J1', kind: 'language', label: 'grupa językowa J1 (mieszana)' },
         ],
@@ -137,7 +138,7 @@ describe('planChoice', () => {
 });
 
 describe('texts for plan groups', () => {
-  const choice = planChoice(INF1, INF_GROUPS, { lab: 'GL3', exercise: 'C2', language: 'J1' });
+  const choice = planChoice(INF1, INF_GROUPS, { dean: 'GL3', exercise: 'C2', language: 'J1' });
 
   test('summary and plan header list the picked codes', () => {
     expect(choiceSummary(choice)).toBe('GL3, C2, J1');
@@ -151,30 +152,38 @@ describe('texts for plan groups', () => {
   });
 
   test('group names and descriptions for the Grupa screen', () => {
-    const [lab, exercise, language] = choice.plan!.groups;
-    expect(planGroupName(lab)).toBe('Grupa laboratoryjna GL3');
+    const [dean, exercise, language] = choice.plan!.groups;
+    expect(planGroupName(dean)).toBe('Grupa dziekańska GL3');
+    expect(planGroupName({ code: 'L1', kind: 'lab', label: 'L1' })).toBe('Grupa laboratoryjna L1');
     expect(planGroupName(exercise)).toBe('Ćwiczenia C2');
     expect(planGroupName(language)).toBe('Grupa językowa J1');
-    expect(planGroupName({ code: 'grupa 11', kind: 'dean', label: 'grupa 11' })).toBe('Grupa rocznika: grupa 11');
+    expect(planGroupName({ code: 'grupa 11', kind: 'dean', label: 'grupa 11' })).toBe('Grupa dziekańska: grupa 11');
     expect(planGroupDescription(exercise)).toBe('W planie: C2 (GL3+GL4)');
   });
 });
 
 describe('samePlanGroups', () => {
   const base: GroupChoice = { field: 'F', deanGroup: 'GL3', lab: 'GL3', exercise: 'C2' };
-  const withPlan = planChoice(INF1, INF_GROUPS, { lab: 'GL3', exercise: 'C2', language: 'J1' });
+  const withPlan = planChoice(INF1, INF_GROUPS, { dean: 'GL3', exercise: 'C2', language: 'J1' });
 
   test('two choices without plan groups are the same', () => {
     expect(samePlanGroups(base, { ...base })).toBe(true);
   });
 
   test('a different language group is a different choice', () => {
-    const other = planChoice(INF1, INF_GROUPS, { lab: 'GL3', exercise: 'C2', language: 'J2' });
+    const other = planChoice(INF1, INF_GROUPS, { dean: 'GL3', exercise: 'C2', language: 'J2' });
     expect(samePlanGroups(withPlan, other)).toBe(false);
-    expect(samePlanGroups(withPlan, planChoice(INF1, INF_GROUPS, { lab: 'GL3', exercise: 'C2', language: 'J1' }))).toBe(
+    expect(samePlanGroups(withPlan, planChoice(INF1, INF_GROUPS, { dean: 'GL3', exercise: 'C2', language: 'J1' }))).toBe(
       true,
     );
     expect(samePlanGroups(base, withPlan)).toBe(false);
+  });
+});
+
+describe('sectionTitle', () => {
+  test('GL groups and MAT year groups are both titled as the dean group', () => {
+    expect(sectionTitle('dean')).toBe('Grupa dziekańska');
+    expect(sectionTitle('lab')).toBe('Grupa laboratoryjna');
   });
 });
 

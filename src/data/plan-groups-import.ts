@@ -7,8 +7,9 @@ import type { CohortGroup, CohortSummary } from '@/services/plan-groups-types';
  * Used to build the plan-groups mock from the plan files; the plan import on the backend does the same job.
  *
  * Group labels in the PK plans:
- * - INF: "GL1"… are lab groups ("GL — grupa laboratoryjna" in the file legend), exercise groups are written
- *   "C1 (GL1+GL2)", language groups "grupa językowa J1 (mieszana)" or "poziom C1 · GL3 + GL2".
+ * - INF: "GL1", "CY_GL1", "SIRR_GL"… are dean groups, as `GET /groups` classifies them (the file legend calls GL
+ *   a lab group, but it is the group a student belongs to); exercise groups are written "C1 (GL1+GL2)",
+ *   language groups "grupa językowa J1 (mieszana)" or "poziom C1 · GL3 + GL2".
  * - MAT: one year group used by lectures and other classes ("grupa 11"), lab groups "L1", lektorat groups "1".
  * Electives, volunteers, PE groups, specializations and classes shared by two groups are not groups to choose.
  */
@@ -18,6 +19,8 @@ const NOT_CHOSEN = /obieral|ochotnik|^gr\.\s*\d+$/i;
 const LANGUAGE_LABEL = /grupa językowa|^poziom\s/i;
 const EXERCISE_OF_GROUPS = /^(\S+)\s*\(([^()]+\+[^()]+)\)$/;
 const GL_CODE = /\b(?:[A-Z]+_)?GL\d+\b/g;
+/** A GL group label, the dean group of INF plans: "GL1", "CY_GL1", "SIRR_GL". */
+const DEAN_CODE = /^(?:GL\d+|[A-Z]+_GL\d*)$/;
 
 const LECTURE_KINDS = new Set(['W', 'W+L', 'W/C', 'sem']);
 const LAB_KINDS = new Set(['L', 'lab', 'P', 'proj']);
@@ -63,6 +66,9 @@ function classify(label: string, kinds: Set<string>): CohortGroup | null {
   }
   if (label.includes(' + ')) {
     return null;
+  }
+  if (DEAN_CODE.test(label)) {
+    return { code: label, kind: 'dean', label, parentCodes: [] };
   }
   const lectures = some(kinds, LECTURE_KINDS);
   const others = [...kinds].some((kind) => !LECTURE_KINDS.has(kind) && !PE_KINDS.has(kind));

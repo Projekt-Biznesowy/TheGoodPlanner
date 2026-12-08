@@ -62,13 +62,13 @@ describe('fields of study', () => {
 describe('stored group choice', () => {
   const planChoice = {
     field: 'Informatyka, I st. sem. 1',
-    deanGroup: '',
-    lab: 'GL3',
+    deanGroup: 'GL3',
+    lab: '',
     exercise: 'C2',
     plan: {
       cohortId: 'inf-1',
       groups: [
-        { code: 'GL3', kind: 'lab' as const, label: 'GL3' },
+        { code: 'GL3', kind: 'dean' as const, label: 'GL3' },
         { code: 'C2', kind: 'exercise' as const, label: 'C2 (GL3+GL4)' },
       ],
     },

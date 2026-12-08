@@ -449,10 +449,10 @@ describe('createAuthHttp', () => {
 
     const choice = {
       field: 'Informatyka, I st. sem. 1',
-      deanGroup: '',
-      lab: 'GL3',
+      deanGroup: 'GL3',
+      lab: '',
       exercise: '',
-      plan: { cohortId: 'inf-1', groups: [{ code: 'GL3', kind: 'lab' as const, label: 'GL3' }] },
+      plan: { cohortId: 'inf-1', groups: [{ code: 'GL3', kind: 'dean' as const, label: 'GL3' }] },
     };
     const expected = JSON.parse(JSON.stringify(choice));
     const saved = await service.saveGroupChoice('u-9', choice);

@@ -9,12 +9,12 @@ export const MOCK_PLAN_COHORTS: CohortGroups[] = [
   {
     cohort: { id: 'inf-zima-2026-2027:i-st-sem-1', label: 'Informatyka, I st. sem. 1' },
     groups: [
-      { code: 'GL1', kind: 'lab', label: 'GL1', parentCodes: [] },
-      { code: 'GL2', kind: 'lab', label: 'GL2', parentCodes: [] },
-      { code: 'GL3', kind: 'lab', label: 'GL3', parentCodes: [] },
-      { code: 'GL4', kind: 'lab', label: 'GL4', parentCodes: [] },
-      { code: 'GL5', kind: 'lab', label: 'GL5', parentCodes: [] },
-      { code: 'GL6', kind: 'lab', label: 'GL6', parentCodes: [] },
+      { code: 'GL1', kind: 'dean', label: 'GL1', parentCodes: [] },
+      { code: 'GL2', kind: 'dean', label: 'GL2', parentCodes: [] },
+      { code: 'GL3', kind: 'dean', label: 'GL3', parentCodes: [] },
+      { code: 'GL4', kind: 'dean', label: 'GL4', parentCodes: [] },
+      { code: 'GL5', kind: 'dean', label: 'GL5', parentCodes: [] },
+      { code: 'GL6', kind: 'dean', label: 'GL6', parentCodes: [] },
       { code: 'C1', kind: 'exercise', label: 'C1 (GL1+GL2)', parentCodes: ['GL1', 'GL2'] },
       { code: 'C2', kind: 'exercise', label: 'C2 (GL3+GL4)', parentCodes: ['GL3', 'GL4'] },
       { code: 'C3', kind: 'exercise', label: 'C3 (GL5+GL6)', parentCodes: ['GL5', 'GL6'] },
@@ -29,8 +29,8 @@ export const MOCK_PLAN_COHORTS: CohortGroups[] = [
   {
     cohort: { id: 'inf-zima-2026-2027:cp-i-st-sem-1', label: 'Informatyka z Cyberpsychologią, CP I st. sem. 1' },
     groups: [
-      { code: 'GL1', kind: 'lab', label: 'GL1', parentCodes: [] },
-      { code: 'GL2', kind: 'lab', label: 'GL2', parentCodes: [] },
+      { code: 'GL1', kind: 'dean', label: 'GL1', parentCodes: [] },
+      { code: 'GL2', kind: 'dean', label: 'GL2', parentCodes: [] },
       { code: 'C1', kind: 'exercise', label: 'C1 (GL1+GL2)', parentCodes: ['GL1', 'GL2'] },
       { code: 'J1', kind: 'language', label: 'grupa językowa J1 (mieszana)', parentCodes: [] },
       { code: 'J2', kind: 'language', label: 'grupa językowa J2 (mieszana)', parentCodes: [] },
@@ -39,12 +39,12 @@ export const MOCK_PLAN_COHORTS: CohortGroups[] = [
   {
     cohort: { id: 'inf-zima-2026-2027:i-st-sem-3', label: 'Informatyka, I st. sem. 3' },
     groups: [
-      { code: 'GL1', kind: 'lab', label: 'GL1', parentCodes: [] },
-      { code: 'GL2', kind: 'lab', label: 'GL2', parentCodes: [] },
-      { code: 'GL3', kind: 'lab', label: 'GL3', parentCodes: [] },
-      { code: 'GL4', kind: 'lab', label: 'GL4', parentCodes: [] },
-      { code: 'GL5', kind: 'lab', label: 'GL5', parentCodes: [] },
-      { code: 'GL6', kind: 'lab', label: 'GL6', parentCodes: [] },
+      { code: 'GL1', kind: 'dean', label: 'GL1', parentCodes: [] },
+      { code: 'GL2', kind: 'dean', label: 'GL2', parentCodes: [] },
+      { code: 'GL3', kind: 'dean', label: 'GL3', parentCodes: [] },
+      { code: 'GL4', kind: 'dean', label: 'GL4', parentCodes: [] },
+      { code: 'GL5', kind: 'dean', label: 'GL5', parentCodes: [] },
+      { code: 'GL6', kind: 'dean', label: 'GL6', parentCodes: [] },
       { code: 'C1', kind: 'exercise', label: 'C1 (GL1+GL2)', parentCodes: ['GL1', 'GL2'] },
       { code: 'C2', kind: 'exercise', label: 'C2 (GL3+GL4)', parentCodes: ['GL3', 'GL4'] },
       { code: 'C3', kind: 'exercise', label: 'C3 (GL5+GL6)', parentCodes: ['GL5', 'GL6'] },
@@ -58,10 +58,10 @@ export const MOCK_PLAN_COHORTS: CohortGroups[] = [
   {
     cohort: { id: 'inf-zima-2026-2027:i-st-sem-5', label: 'Informatyka, I st. sem. 5' },
     groups: [
-      { code: 'GL1', kind: 'lab', label: 'GL1', parentCodes: [] },
-      { code: 'GL2', kind: 'lab', label: 'GL2', parentCodes: [] },
-      { code: 'GL3', kind: 'lab', label: 'GL3', parentCodes: [] },
-      { code: 'GL4', kind: 'lab', label: 'GL4', parentCodes: [] },
+      { code: 'GL1', kind: 'dean', label: 'GL1', parentCodes: [] },
+      { code: 'GL2', kind: 'dean', label: 'GL2', parentCodes: [] },
+      { code: 'GL3', kind: 'dean', label: 'GL3', parentCodes: [] },
+      { code: 'GL4', kind: 'dean', label: 'GL4', parentCodes: [] },
     ],
   },
   {
@@ -74,17 +74,17 @@ export const MOCK_PLAN_COHORTS: CohortGroups[] = [
   {
     cohort: { id: 'inf-zima-2026-2027:erasmus', label: 'ERASMUS' },
     groups: [
-      { code: 'GL1', kind: 'lab', label: 'GL1', parentCodes: [] },
-      { code: 'GL2', kind: 'lab', label: 'GL2', parentCodes: [] },
+      { code: 'GL1', kind: 'dean', label: 'GL1', parentCodes: [] },
+      { code: 'GL2', kind: 'dean', label: 'GL2', parentCodes: [] },
     ],
   },
   {
     cohort: { id: 'inf-zima-2026-2027:ii-st-sem-2-cy', label: 'Informatyka, II st. sem. 2 CY' },
     groups: [
-      { code: 'CY_GL1', kind: 'lab', label: 'CY_GL1', parentCodes: [] },
-      { code: 'CY_GL2', kind: 'lab', label: 'CY_GL2', parentCodes: [] },
-      { code: 'CY_GL3', kind: 'lab', label: 'CY_GL3', parentCodes: [] },
-      { code: 'CY_GL4', kind: 'lab', label: 'CY_GL4', parentCodes: [] },
+      { code: 'CY_GL1', kind: 'dean', label: 'CY_GL1', parentCodes: [] },
+      { code: 'CY_GL2', kind: 'dean', label: 'CY_GL2', parentCodes: [] },
+      { code: 'CY_GL3', kind: 'dean', label: 'CY_GL3', parentCodes: [] },
+      { code: 'CY_GL4', kind: 'dean', label: 'CY_GL4', parentCodes: [] },
       { code: 'CY_C1', kind: 'exercise', label: 'CY_C1', parentCodes: [] },
       { code: 'CY_C2', kind: 'exercise', label: 'CY_C2', parentCodes: [] },
     ],
@@ -92,10 +92,10 @@ export const MOCK_PLAN_COHORTS: CohortGroups[] = [
   {
     cohort: { id: 'inf-zima-2026-2027:ii-st-sem-2-ds', label: 'Informatyka, II st. sem. 2 DS' },
     groups: [
-      { code: 'DS_GL1', kind: 'lab', label: 'DS_GL1', parentCodes: [] },
-      { code: 'DS_GL2', kind: 'lab', label: 'DS_GL2', parentCodes: [] },
-      { code: 'DS_GL3', kind: 'lab', label: 'DS_GL3', parentCodes: [] },
-      { code: 'DS_GL4', kind: 'lab', label: 'DS_GL4', parentCodes: [] },
+      { code: 'DS_GL1', kind: 'dean', label: 'DS_GL1', parentCodes: [] },
+      { code: 'DS_GL2', kind: 'dean', label: 'DS_GL2', parentCodes: [] },
+      { code: 'DS_GL3', kind: 'dean', label: 'DS_GL3', parentCodes: [] },
+      { code: 'DS_GL4', kind: 'dean', label: 'DS_GL4', parentCodes: [] },
       { code: 'DS_C1', kind: 'exercise', label: 'DS_C1', parentCodes: [] },
       { code: 'DS_C2', kind: 'exercise', label: 'DS_C2', parentCodes: [] },
     ],
@@ -103,9 +103,9 @@ export const MOCK_PLAN_COHORTS: CohortGroups[] = [
   {
     cohort: { id: 'inf-zima-2026-2027:ii-st-sem-2-sirr', label: 'Informatyka, II st. sem. 2 SIRR' },
     groups: [
-      { code: 'SIRR_GL', kind: 'lab', label: 'SIRR_GL', parentCodes: [] },
-      { code: 'SIRR_GL1', kind: 'lab', label: 'SIRR_GL1', parentCodes: [] },
-      { code: 'SIRR_GL2', kind: 'lab', label: 'SIRR_GL2', parentCodes: [] },
+      { code: 'SIRR_GL', kind: 'dean', label: 'SIRR_GL', parentCodes: [] },
+      { code: 'SIRR_GL1', kind: 'dean', label: 'SIRR_GL1', parentCodes: [] },
+      { code: 'SIRR_GL2', kind: 'dean', label: 'SIRR_GL2', parentCodes: [] },
       { code: 'SIRR_C', kind: 'exercise', label: 'SIRR_C', parentCodes: [] },
     ],
   },

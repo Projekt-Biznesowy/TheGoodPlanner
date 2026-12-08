@@ -101,12 +101,12 @@ describe('groups picked from the imported plan', () => {
   const planChoice: GroupChoice = {
     field: 'Informatyka, I st. sem. 1',
     deanGroup: 'GL3',
-    lab: 'GL3',
+    lab: '',
     exercise: 'C2',
     plan: {
       cohortId: 'inf:i-st-sem-1',
       groups: [
-        { code: 'GL3', kind: 'lab', label: 'GL3' },
+        { code: 'GL3', kind: 'dean', label: 'GL3' },
         { code: 'C2', kind: 'exercise', label: 'C2 (GL3+GL4)' },
       ],
     },

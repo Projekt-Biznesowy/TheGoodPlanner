@@ -76,12 +76,12 @@ describe('groups picked from the imported plan', () => {
     groups: {
       field: 'Informatyka, I st. sem. 1',
       deanGroup: 'GL3',
-      lab: 'GL3',
+      lab: '',
       exercise: 'C2',
       plan: {
         cohortId: 'inf-zima-2026-2027:i-st-sem-1',
         groups: [
-          { code: 'GL3', kind: 'lab', label: 'GL3' },
+          { code: 'GL3', kind: 'dean', label: 'GL3' },
           { code: 'C2', kind: 'exercise', label: 'C2 (GL3+GL4)' },
           { code: 'J1', kind: 'language', label: 'grupa językowa J1 (mieszana)' },
         ],
@@ -93,7 +93,7 @@ describe('groups picked from the imported plan', () => {
     const mine = valueOf(await fresh().getMyGroups(planStudent));
     expect(mine.choice).toEqual(planStudent.groups);
     expect(mine.groups.map((group) => [group.code, group.kind, group.name])).toEqual([
-      ['GL3', 'lab', 'Grupa laboratoryjna GL3'],
+      ['GL3', 'dean', 'Grupa dziekańska GL3'],
       ['C2', 'exercise', 'Ćwiczenia C2'],
       ['J1', 'language', 'Grupa językowa J1'],
     ]);
@@ -105,7 +105,7 @@ describe('groups picked from the imported plan', () => {
     const service = fresh();
     const gl1PlanStudent: GroupChangesUser = {
       ...planStudent,
-      groups: { ...planStudent.groups!, deanGroup: 'GL1', lab: 'GL1' },
+      groups: { ...planStudent.groups!, deanGroup: 'GL1' },
     };
     await service.getMyGroups(gl1PlanStudent);
     const members = valueOf(await service.listMembers(marek));
