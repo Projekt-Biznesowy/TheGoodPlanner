@@ -1,0 +1,74 @@
+name: PR Review Guide
+
+on:
+  pull_request:
+    types: [opened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  post-guide:
+    name: Post workflow guide
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post PR workflow & CodeRabbit commands
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const body = [
+              '### Jak pracujemy z tym PR (CI + CodeRabbit)',
+              '',
+              '1. **Automatyczne CI** (`App` i `Backend`) uruchamia się samo przy każdym pushu.',
+              '2. **CodeRabbit działa na żądanie** (nie zużywa limitu bez potrzeby). Gdy kod jest gotowy, wklej w komentarzu jedną z komend poniżej.',
+              '3. **Po uwagach bota** popraw kod, kliknij **Resolve conversation** przy wątkach (albo użyj komendy resolve) i po zielonym CI możesz mergować — lub opcjonalnie zawołać bota ponownie.',
+              '',
+              '---',
+              '',
+              '#### Komendy do skopiowania w komentarzu PR',
+              '',
+              '**1. Standardowe review** (na podstawie opisu PR i reguł z `.coderabbit.yaml`):',
+              '```text',
+              '@coderabbitai review',
+              '```',
+              '',
+              '**2. Review z własnym poleceniem pod ten konkretny PR:**',
+              '````markdown',
+              '@coderabbitai review --with-config',
+              '```yaml',
+              'inheritance: true',
+              'reviews:',
+              '  path_instructions:',
+              '    - path: "**/*"',
+              '      instructions: |',
+              '        Polecenie dla tego PR: <opisz zadanie / kryteria akceptacji z Jira SCRUM-N>.',
+              '        Sprawdź kod pod kątem realizacji tego polecenia i podziel uwagi na [ZMIANA KONIECZNA] oraz [ZMIANA MOŻLIWA].',
+              '```',
+              '````',
+              '',
+              '**3. Ponowne sprawdzenie po poprawkach:**',
+              '```text',
+              '@coderabbitai review',
+              '```',
+              '*(sprawdza tylko nowe commity)* albo pełne od zera:',
+              '```text',
+              '@coderabbitai full review',
+              '```',
+              '',
+              '**4. Zamknięcie wszystkich wątków CodeRabbita jednym poleceniem:**',
+              '```text',
+              '@coderabbitai resolve',
+              '```',
+              '',
+              '**5. Dopytanie bota w czacie (bez pełnego review diffu):**',
+              '```text',
+              '@coderabbitai Sprawdź czy obsłużyliśmy wszystkie przypadki brzegowe w tym PR.',
+              '```',
+            ].join('\n');
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body,
+            });

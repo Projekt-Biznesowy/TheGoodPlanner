@@ -43,9 +43,12 @@ Exists (auth switches between the mock and the Fastify backend via `EXPO_PUBLIC_
 - Backend skeleton in `backend/` (Node 24, TypeScript, Fastify v5, PostgreSQL 17 in Docker Compose, `node-pg-migrate` `.sql` migrations, `GET /health`, `node:test` unit and integration tests) and GitHub Actions CI in `.github/workflows/ci.yml` (SCRUM-48).
 - Backend accounts (SCRUM-42, SCRUM-49): `POST /auth/sign-up`, `POST /auth/sign-in`, `GET /auth/me`, sign-out of one or all sessions (by the user or by an admin), server-side sessions in PostgreSQL (`session` with 32-byte SHA-256 `token_hash`), argon2id password hashing, sign-in attempt limit, route guard with default deny, 5-table accounts schema (`app_user` with `email_verified_at` and lowercase e-mail check, `role_assignment`, `session`, `email_domain_role` seeded with `student.pk.edu.pl`, `doktorant.pk.edu.pl`, `pk.edu.pl` and connected to sign-up/sign-in/`seed:admin`, and `email_verification` table schema), first-admin seed script (`seed:admin`), dev/test demo seed (`db:seed` using `SEED_DEMO_PASSWORD`, blocked when `NODE_ENV=production`), and PostgreSQL integration tests (plus `db:reset` + `db:seed` smoke test in CI). What does not work yet is listed in `backend/README.md`.
 - Backend authorization (SCRUM-53): the pure `can` module `backend/src/auth/permissions.ts` with the 15-action by 4-role matrix, a guard that checks role, action and ownership with default deny (routes declare `'public'`, a role list or `{ action, resource }`), security headers on every response, CORS limited to `CORS_ORIGINS`, log redaction of secrets. Proved with test-only routes, since no class endpoints exist yet. The matrix is in `docs/sections/accounts/permissions.md`, the threat table in `docs/sections/accounts/security.md`.
-- Backend e-mail verification and password reset (SCRUM-52): `POST /auth/verify-email`, `/auth/resend-code`, `/auth/password-reset/request` and `/auth/password-reset/confirm`, and sign-up that mails a 6-digit code (HMAC-SHA-256 hashed with `CODE_HMAC_KEY`, 15 minutes, 5 attempts, single use). Mail goes only through SMTP (`SMTP_URL`, `MAIL_FROM`); development uses the Mailpit container from Docker Compose (inbox on `127.0.0.1:54332`). Resend, daily, per-IP and sign-in/reset attempt limits (in memory), a reset revokes every session and verifies the account. Auth endpoints are integrated via `src/services/auth-http.ts` (`SCRUM-56`); see `docs/sections/accounts/architecture.md` for interim `saveGroupChoice` and profile hydration notes.
 
-Planned, does not exist yet: the Phase 0 API contract and mock API, backend domain endpoints and database schema other than accounts, plan parsing, offline storage of the plan, sync, push notifications, change notices on a server, plan export from the backend (the app's own `.ics` export exists, SCRUM-61). Do not search for them, import them or describe them as existing. Their status is in Jira and in the section todo files.
+- Backend e-mail verification and password reset (SCRUM-52): `POST /auth/verify-email`, `/auth/resend-code`, `/auth/password-reset/request` and `/auth/password-reset/confirm`, and sign-up that mails a 6-digit code (HMAC-SHA-256 hashed with `CODE_HMAC_KEY`, 15 minutes, 5 attempts, single use). Mail goes only through SMTP (`SMTP_URL`, `MAIL_FROM`); development uses the Mailpit container from Docker Compose (inbox on `127.0.0.1:54332`). Resend, daily, per-IP and sign-in attempt limits (in memory), a reset revokes every session and verifies the account. Differences from `src/services/auth-types.ts` are in the contract note in `docs/sections/accounts/architecture.md`; the app still runs on the mock.
+- Backend XLSX plan import (SCRUM-90): `POST /imports/xlsx` (admin-only via `import-plan`, 10 MB multipart limit, extension + ZIP/OLE2 magic-byte validation) parses PK INF (`.xlsx`) and MAT (`.xls`) timetables per cohort offer band (`backend/src/imports/plan-parser.ts`), generates semester `class_occurrence` rows with recurrence/holiday handling, and persists `plan_import`, `student_group`, `subject`, `room`, `lecturer`, `class_series`, and `class_occurrence` (`backend/src/imports/import-repo.ts`). A second import replaces `class_series` for that cohort while keeping `student_group` and `group_membership`; files with 0 valid entries record `status: 'ERROR'` without deleting the existing plan.
+
+
+Planned, does not exist yet: the remaining domain endpoints (schedule, changes, notifications), offline storage sync, push notifications, change notices on a server, plan export from the backend (the app's own `.ics` export exists, SCRUM-61). Do not search for them, import them or describe them as existing. Their status is in Jira and in the section todo files.
 
 ## Repository map
 
@@ -61,12 +64,15 @@ src/
 backend/
   src/          Fastify v5 app, env/config validation, pg pool, server entrypoint;
                 accounts/ (sign-up, sign-in, sign-out, e-mail codes, password reset), auth/ (route guard, permission matrix),
+                imports/ (admin-only INF/MAT XLSX plan parser, transactional plan import repository, POST /imports/xlsx),
                 mail/ (Mailer, SMTP transport, code e-mail text), session/ (session store)
   migrations/   numbered .sql migrations applied by node-pg-migrate
   scripts/      db:migrate, db:reset, db:seed, seed:admin runners
   test/         unit and PostgreSQL integration tests (node:test)
   docker-compose.yml  local PostgreSQL 17 (127.0.0.1:54330) and Mailpit dev inbox (SMTP 127.0.0.1:54331, web 127.0.0.1:54332)
   README.md     setup, env vars, and backend workflow
+contract/
+  openapi.yaml  OpenAPI 3.1 API contract with example payloads (SCRUM-83)
 .github/
   workflows/ci.yml    GitHub Actions CI for app and backend
 assets/         images, icons, fonts

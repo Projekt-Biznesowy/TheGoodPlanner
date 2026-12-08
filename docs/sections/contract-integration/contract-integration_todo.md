@@ -7,7 +7,8 @@ Sources: SCRUM-56, SCRUM-54, SCRUM-53, SCRUM-52, SCRUM-50, SCRUM-49, SCRUM-48, S
 
 Ticket complete (ready for PR): SCRUM-56 · Branch: `feat/SCRUM-56-http-client-and-auth-integration` (from `main` at `0d4f137`, all steps `SCRUM-56.1`–`SCRUM-56.6` complete) · Next step: PR & merge to `main`, then OpenAPI contract / next C6 integration (`plan`)
 
-~~Ticket in progress: SCRUM-50 (all steps complete; ready for PR) · Branch: `feat/SCRUM-50-university-schedule-groups-schema` · Next step: PR & merge to `main`, then API contract (ticket TBD)~~ (2026-12-07: PR #22 merged to main)
+Ticket in progress: SCRUM-83 (all steps complete; ready for PR) · Branch: `feat/SCRUM-83-plan-api-contract` · Next step: PR & merge to `main`, then backend/app plan implementation (SCRUM-84+)
+
 
 ## Steps
 
@@ -79,9 +80,17 @@ Completes the accounts database schema on top of merged `SCRUM-48` (`backend/` s
   - Done when: `npm --prefix backend test` passes all constraint and seed cases against PostgreSQL 17
   - Depends on: SCRUM-50.1, SCRUM-50.2
 
+
 ### API contract and mock API (ticket TBD)
 
 Steps will be added once the Jira ticket key for the OpenAPI 3.1 contract (`contract/openapi.yaml`) and mock API is confirmed.
+
+### SCRUM-83 Plan API contract with example payloads and plan logic page
+- [x] SCRUM-83.1 OpenAPI 3.1 plan contract (`contract/openapi.yaml`) and Confluence plan logic draft
+  - Files: `contract/openapi.yaml`, `docs/sections/contract-integration/plan-logic-confluence-draft.md`, `docs/sections/contract-integration/architecture.md`, `docs/sections/contract-integration/contract-integration_todo.md`, `AGENTS.md`
+  - Done when: `contract/openapi.yaml` defines method, path, roles, request, response, error cases, and example payloads for XLSX import, my plan, plan version, lecturer plan, group plan, field plan search, group list, save my groups, group change requests, and lecturer change notices; `plan-logic-confluence-draft.md` includes Mermaid diagrams of the four plan layers and online/offline flow aligned with the ERD; YAML parses cleanly and repo checks pass.
+  - Depends on: SCRUM-50
+
 
 ### C1 API client layer and C6 feature-by-feature integration
 
@@ -137,6 +146,7 @@ Acceptance criteria:
   - Decided 2026-12-01: keep `app_user.base_role` (preserves `SCRUM-42` and `SCRUM-50` compatibility) and `session` without `absolute_expires_at`; rename `verified_at` → `email_verified_at`; define `email_verification` with `code_hash` `bytea` (32 bytes, matching `session.token_hash`) and `purpose` `text CHECK` (`'email_verify' | 'password_reset'`) (matching `0002_accounts.sql`). Further ERD alignment stays for future migrations.
 - [x] **Migration numbering coordination with unmerged `SCRUM-50`:** `feat/SCRUM-50-university-schedule-groups-schema` currently uses `0004_university_schedule.sql` and `0005_groups.sql`. Adding `0004_users_schema_completion.sql` in `SCRUM-49` (which blocks `SCRUM-50`) requires renumbering `SCRUM-50`'s migrations to `0005_` and `0006_` when merging `main` alongside its planned PR review fixes. Note: keeping `app_user.base_role` and `app_user(id)` ensures `SCRUM-50`'s SQL and `seed-plan.ts` (which inserts lowercase `seed-system@thegoodplanner.internal`) remain compatible (team, `SCRUM-49` / `SCRUM-50`).
   - Decided 2026-12-01: because `backend/scripts/migrate.ts` uses `checkOrder: true`, skipping to `0006_` before `SCRUM-50` merges would break existing DBs when `0004_`/`0005_` land later. `SCRUM-49` uses `0004_users_schema_completion.sql` and the `SCRUM-50` author will rename their two migrations to `0005_`/`0006_` on rebase (if `SCRUM-50` happens to merge first, `SCRUM-49` takes `0006_` instead).
+
 - [ ] **Jira ticket key for OpenAPI 3.1 contract (`contract/openapi.yaml`) and mock API:** earlier `SCRUM-48` notes assumed `SCRUM-49`/`SCRUM-50`; confirm the new Jira key so `architecture.md` and this todo stay in sync (user, epic `SCRUM-45`; non-blocking for `SCRUM-49`).
 - [x] **Section mapping cross-reference (`SCRUM-36` vs `contract-integration`):** Jira places `SCRUM-56` under Epic `SCRUM-36` (`accounts`), while root `AGENTS.md` assigns ROADMAP `C1`/`C6`, the shared HTTP client, and `<domain>.ts` backend switches to `contract-integration`. Tracked in `contract-integration_todo.md` with handoff to `accounts` (user, `SCRUM-56`).
   - Decided 2026-12-07: stays tracked in `contract-integration_todo.md` with handoff to `accounts`.
@@ -146,6 +156,7 @@ Acceptance criteria:
   - Decided 2026-12-07: hydrate `name` from registration memory or e-mail local-part, preserve local `name`/`field`/`groups` on `GET /auth/me` in `session-lifecycle.ts`, and persist `saveGroupChoice` locally until C6 groups integration.
 - [x] **Jira DoD "Deployed to staging/production":** confirm N/A for `SCRUM-56` since no staging/production environment exists yet, matching `SCRUM-42` and `SCRUM-53` (user/team, `SCRUM-56`).
   - Decided 2026-12-07: N/A (no staging environment exists yet).
+
 
 ## Handoff log
 
@@ -245,6 +256,7 @@ Acceptance criteria:
 - Next conversation needs to know: all steps of `SCRUM-50` are complete; open PR to `main` and proceed with API contract (ticket TBD).
 - Fragile / not covered: `db:seed` seeds `app_meta` and demo accounts, while the demo plan seed runs via `db:seed-plan`; `db:seed` / `db:seed-plan` integration can be unified later if needed.
 
+
 ### 2026-12-07 · SCRUM-56 todo preparation
 
 - Done: audited `main` (`0d4f137`, including merged `SCRUM-52` PR #33/#39 with `320fe2e` separate `resetAttemptLimiter` and Mailpit on `127.0.0.1:54332`) on branch `feat/SCRUM-56-http-client-and-auth-integration`; updated `Current state`, struck through outdated `SCRUM-50` state and `EMAIL_DOMAINS` note, added `SCRUM-56.1`–`SCRUM-56.6` and 4 open questions. Zero production code written.
@@ -280,3 +292,4 @@ Acceptance criteria:
 - Done: started Docker Compose PostgreSQL 17 (`127.0.0.1:54330`) + Mailpit (`127.0.0.1:54331` / `http://127.0.0.1:54332`), applied migrations (`0005`–`0007`), and ran live backend (`npm --prefix backend run dev` with `CORS_ORIGINS=http://localhost:8081`, `SMTP_URL`, `MAIL_FROM`, and runtime `CODE_HMAC_KEY`) alongside Expo Web (`EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web --port 8081`, Metro web bundle `200`, `4,002,219` bytes with `http://localhost:3000` inlined); verified live HTTP + Mailpit end-to-end flow via `createHttpClient` (`GET /health` `200`, `OPTIONS /auth/sign-up` CORS `204` for `http://localhost:8081`, `POST /auth/sign-up` `201`, 6-digit code extracted from Mailpit `http://127.0.0.1:54332/api/v1/messages`, `POST /auth/verify-email` `200`, `GET /auth/me` `200`, `POST /auth/sign-out` `204`, revoked token `401 unauthorized` on `GET /auth/me`, `POST /auth/sign-in` `200`, `POST /auth/password-reset/request` `200`, Mailpit reset code → `POST /auth/password-reset/confirm` `200` revoking active sessions and invalidating old password, sign-in with new password `200`), verified `resetAttemptLimiter` separation (`5` failed sign-ins → `429` while `password-reset/confirm` still succeeds `200` and unlocks sign-in), and verified backend-down typed `{ ok: false, kind: 'network-error', message: 'fetch failed' }` with no uncaught exception; updated `docs/sections/contract-integration/architecture.md`, `docs/sections/accounts/architecture.md`, `AGENTS.md`, `SETUP.md`, and this todo file; verified root DoD (`npx expo lint`, `npx tsc --noEmit`, `npm test` — 53 suites, 644 tests passing, including `auth.test.ts` AC2 mock fallback tests); prepared PR description and Jira `SCRUM-56` summary comment.
 - Next conversation needs to know: all `SCRUM-56` steps (`SCRUM-56.1`–`SCRUM-56.6`) are done; open the PR from `feat/SCRUM-56-http-client-and-auth-integration` to `main`, paste the Jira `SCRUM-56` summary comment, and proceed with the OpenAPI contract / next C6 integration (`plan`).
 - Fragile / not covered: interactive Chrome UI driving (clicking through the web screens and toggling light/dark mode in the browser) could not be automated on this host because Chrome DevTools remote debugging (`DevToolsActivePort`) was unavailable — Metro bundling (`200`), CORS preflight, live backend + Mailpit HTTP round-trips, and theme/unit tests all passed, and the PR's "How to test" section includes the manual browser light/dark UI spot-check. `saveGroupChoice` continues to persist locally until C6 groups integration. On Windows, `npx expo lint` and Docker/loopback checks required running outside the sandbox.
+
