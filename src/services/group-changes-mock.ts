@@ -1,4 +1,4 @@
-import { exerciseCodes, type GroupChoice, labCodes } from '@/data/groups';
+import { copyGroupChoice, exerciseCodes, type GroupChoice, labCodes } from '@/data/groups';
 import {
   baseGroupSize,
   buildSeedRequests,
@@ -8,6 +8,7 @@ import {
   SEED_MEMBERS,
   STAROSTA_NAMES,
 } from '@/data/mock-group-changes';
+import { planGroupName } from '@/data/plan-groups';
 import type {
   ChangeableKind,
   GroupChangeRequest,
@@ -76,6 +77,10 @@ export function createGroupChangesMock({
     }
     if (!user.groups) {
       return null;
+    }
+    if (user.groups.plan) {
+      // Plan groups only share codes with the demo groups (GL1 of another cohort), so they stay out of its members.
+      return user.groups;
     }
     assignments.set(user.id, { name: user.name, choice: { ...user.groups }, changedByService: false });
     return user.groups;
@@ -188,6 +193,27 @@ export function createGroupChangesMock({
       if (!choice) {
         return fail('no-groups');
       }
+      if (choice.plan) {
+        // Groups picked from the imported plan: requests do not cover them yet, so no sizes and no targets.
+        const copy = copyGroupChoice(choice);
+        const plan = copy.plan!;
+        return {
+          ok: true,
+          value: {
+            choice: copy,
+            groups: plan.groups.map((group) => ({
+              code: group.code,
+              kind: group.kind,
+              name: planGroupName(group),
+              parentCode: null,
+              size: 0,
+              capacity: null,
+            })),
+            options: { lab: [], exercise: [] },
+            starostaName: null,
+          },
+        };
+      }
       return {
         ok: true,
         value: {
@@ -209,6 +235,9 @@ export function createGroupChangesMock({
       const choice = choiceOf(user);
       if (!choice) {
         return fail('no-groups');
+      }
+      if (choice.plan) {
+        return fail('invalid-target');
       }
       if (!starostaNameOf(choice.deanGroup)) {
         return fail('no-starosta');

@@ -1,6 +1,7 @@
 import type { StatusTone } from '@/components/ui/status-badge';
 import type { SegmentedOption } from '@/components/ui/segmented-control';
-import type { GroupChoice } from '@/data/groups';
+import { copyGroupChoice, type GroupChoice, samePlanGroups } from '@/data/groups';
+import { planGroupDescription } from '@/data/plan-groups';
 import { settle } from '@/hooks/use-request';
 import type { AuthUser } from '@/services/auth-types';
 import type {
@@ -56,6 +57,43 @@ export function groupDescription(group: GroupInfo): string {
       return `Podgrupa ${group.parentCode ?? ''} · ${people}`;
   }
 }
+
+/** Second line of a row in "TWOJE GRUPY": for a group picked from the imported plan, its name in the plan. */
+export function myGroupDescription(choice: GroupChoice, group: GroupInfo): string {
+  const planned = choice.plan?.groups.find((item) => item.kind === group.kind && item.code === group.code);
+  return planned ? planGroupDescription(planned) : groupDescription(group);
+}
+
+/**
+ * Code in the round badge of a row, at most four characters: short codes stay as they are, long ones from the plan
+ * lose the brackets, "grupa" and the cohort prefix ("C1 (GL3+GL2)" → "C1", "grupa 11 S" → "11 S", "CY_GL1" → "GL1"),
+ * and names become initials ("Modelowanie Mat" → "MM").
+ */
+export function groupBadge(code: string): string {
+  if (code.length <= 4) {
+    return code;
+  }
+  const head = code
+    .replace(/\s*\(.*\)\s*$/, '')
+    .replace(/^grupa\s+/i, '')
+    .replace(/^[A-Z]+_/, '');
+  if (head.length <= 4) {
+    return head;
+  }
+  const initials = head
+    .split(/[\s.]+/)
+    .filter((word) => word.length > 0)
+    .map((word) => word[0].toUpperCase())
+    .join('');
+  return initials.slice(0, 4);
+}
+
+/** Note in place of the change form while requests do not cover groups picked from the imported plan. */
+export const PLAN_GROUPS_CHANGE_NOTE =
+  'Prośby o zmianę grup z wgranego planu jeszcze nie działają w aplikacji. Do tego czasu zmianę uzgodnij ze starostą roku.';
+
+/** "TWOJE GRUPY" for a cohort the plan does not split into groups. */
+export const WHOLE_YEAR_NOTE = 'Plan Twojego rocznika nie dzieli studentów na grupy. Widzisz zajęcia całego rocznika.';
 
 /** "Informatyka, I st., rok 2" + "sem. zimowy" → "Informatyka I st. · rok 2 · sem. zimowy". */
 export function groupScreenEyebrow(field: string | null, semester: string): string {
@@ -214,11 +252,12 @@ function sameChoice(a: GroupChoice | null, b: GroupChoice): boolean {
     a.field === b.field &&
     a.deanGroup === b.deanGroup &&
     a.lab === b.lab &&
-    a.exercise === b.exercise
+    a.exercise === b.exercise &&
+    samePlanGroups(a, b)
   );
 }
 
 /** The session user with the service's groups, or null when the session already has them. */
 export function syncedUser(user: AuthUser, choice: GroupChoice): AuthUser | null {
-  return sameChoice(user.groups, choice) ? null : { ...user, groups: { ...choice } };
+  return sameChoice(user.groups, choice) ? null : { ...user, groups: copyGroupChoice(choice) };
 }

@@ -1,15 +1,19 @@
 import { describe, expect, test } from '@jest/globals';
 
+import { MOCK_PLAN_COHORTS } from '@/data/mock-plan-groups';
+
 import {
   CANCEL_ERROR_MESSAGE,
   cancelOutcome,
   canSendRequest,
   changeLabel,
   formatRequestDate,
+  groupBadge,
   groupDescription,
   groupScreenEyebrow,
   groupsNote,
   kindOptions,
+  myGroupDescription,
   newGroupLabel,
   normalizeReason,
   optionLabel,
@@ -25,7 +29,7 @@ import {
   syncedUser,
   waitingForStarosta,
 } from '@/data/group-changes';
-import { INITIAL_CHOICE } from '@/data/groups';
+import { type GroupChoice, INITIAL_CHOICE } from '@/data/groups';
 import type { AuthUser } from '@/services/auth-types';
 import type { GroupChangeRequest, GroupInfo } from '@/services/group-changes-types';
 
@@ -90,6 +94,58 @@ describe('groupDescription', () => {
       'Podgrupa GL1 · 31 osób',
     );
     expect(groupDescription(group({ code: 'B2', kind: 'language', size: 18 }))).toBe('Lektorat · 18 osób');
+  });
+});
+
+describe('groups picked from the imported plan', () => {
+  const planChoice: GroupChoice = {
+    field: 'Informatyka, I st. sem. 1',
+    deanGroup: 'GL3',
+    lab: '',
+    exercise: 'C2',
+    plan: {
+      cohortId: 'inf:i-st-sem-1',
+      groups: [
+        { code: 'GL3', kind: 'dean', label: 'GL3' },
+        { code: 'C2', kind: 'exercise', label: 'C2 (GL3+GL4)' },
+      ],
+    },
+  };
+  const info = (code: string, kind: GroupInfo['kind']): GroupInfo => ({
+    code,
+    kind,
+    name: code,
+    parentCode: null,
+    size: 0,
+    capacity: null,
+  });
+
+  test('rows show the group as written in the plan instead of demo sizes', () => {
+    expect(myGroupDescription(planChoice, info('C2', 'exercise'))).toBe('W planie: C2 (GL3+GL4)');
+  });
+
+  test('demo choices keep the prototype descriptions', () => {
+    expect(myGroupDescription(INITIAL_CHOICE, { ...info('L3', 'lab'), parentCode: 'GL1', size: 16 })).toBe(
+      'Podgrupa GL1 · 16 osób',
+    );
+  });
+
+  test('badges keep short codes and shorten the long ones from the plan', () => {
+    expect(['GL1', 'L3', 'B2', 'J5'].map(groupBadge)).toEqual(['GL1', 'L3', 'B2', 'J5']);
+    expect(groupBadge('C1 (GL3+GL2)')).toBe('C1');
+    expect(groupBadge('grupa 11')).toBe('11');
+  });
+
+  test('badges tell apart the groups of one cohort and fit the round badge', () => {
+    expect(['grupa 11 S', 'grupa 12 S', '13 S'].map(groupBadge)).toEqual(['11 S', '12 S', '13 S']);
+    expect(['CY_GL1', 'CY_C2', 'SIRR_GL1', 'SIRR_GL', 'SIRR_C'].map(groupBadge)).toEqual(['GL1', 'C2', 'GL1', 'GL', 'C']);
+    expect(groupBadge('Modelowanie Mat')).toBe('MM');
+    expect(groupBadge('Mat Finanse i Ekon.')).toBe('MFIE');
+  });
+
+  test('every group of the imported plans gets a badge of at most four characters', () => {
+    const codes = MOCK_PLAN_COHORTS.flatMap((cohort) => cohort.groups.map((group) => group.code));
+    expect(codes.map(groupBadge).filter((badge) => badge.length > 4)).toEqual([]);
   });
 });
 

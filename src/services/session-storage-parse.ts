@@ -1,3 +1,4 @@
+import { parseGroupChoice } from '@/data/groups';
 import type { AuthSession, AuthUser, UserRole } from '@/services/auth-types';
 import { normalizeApiBaseUrl } from '@/services/http-client';
 
@@ -40,14 +41,7 @@ function parseGroups(raw: unknown): AuthUser['groups'] | undefined {
   if (raw === null) {
     return null;
   }
-  if (!isRecord(raw)) {
-    return undefined;
-  }
-  const { field, deanGroup, lab, exercise } = raw;
-  if (typeof field !== 'string' || typeof deanGroup !== 'string' || typeof lab !== 'string' || typeof exercise !== 'string') {
-    return undefined;
-  }
-  return { field, deanGroup, lab, exercise };
+  return parseGroupChoice(raw) ?? undefined;
 }
 
 function parseUser(raw: unknown): AuthUser | null {

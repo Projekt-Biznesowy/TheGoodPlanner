@@ -68,6 +68,58 @@ describe('getMyGroups', () => {
   });
 });
 
+describe('groups picked from the imported plan', () => {
+  const planStudent: GroupChangesUser = {
+    id: 'u-new',
+    role: 'student',
+    name: 'Nowy Student',
+    groups: {
+      field: 'Informatyka, I st. sem. 1',
+      deanGroup: 'GL3',
+      lab: '',
+      exercise: 'C2',
+      plan: {
+        cohortId: 'inf-zima-2026-2027:i-st-sem-1',
+        groups: [
+          { code: 'GL3', kind: 'dean', label: 'GL3' },
+          { code: 'C2', kind: 'exercise', label: 'C2 (GL3+GL4)' },
+          { code: 'J1', kind: 'language', label: 'grupa językowa J1 (mieszana)' },
+        ],
+      },
+    },
+  };
+
+  test('lists the picked plan groups with no demo targets or starosta', async () => {
+    const mine = valueOf(await fresh().getMyGroups(planStudent));
+    expect(mine.choice).toEqual(planStudent.groups);
+    expect(mine.groups.map((group) => [group.code, group.kind, group.name])).toEqual([
+      ['GL3', 'dean', 'Grupa dziekańska GL3'],
+      ['C2', 'exercise', 'Ćwiczenia C2'],
+      ['J1', 'language', 'Grupa językowa J1'],
+    ]);
+    expect(mine.options).toEqual({ lab: [], exercise: [] });
+    expect(mine.starostaName).toBeNull();
+  });
+
+  test('plan students stay out of the demo starosta members, even with the same code', async () => {
+    const service = fresh();
+    const gl1PlanStudent: GroupChangesUser = {
+      ...planStudent,
+      groups: { ...planStudent.groups!, deanGroup: 'GL1' },
+    };
+    await service.getMyGroups(gl1PlanStudent);
+    const members = valueOf(await service.listMembers(marek));
+    expect(members.map((member) => member.id)).not.toContain('u-new');
+  });
+
+  test('a request on plan groups is refused', async () => {
+    await expect(fresh().sendRequest(planStudent, { kind: 'lab', toGroup: 'L10', reason: null })).resolves.toEqual({
+      ok: false,
+      error: 'invalid-target',
+    });
+  });
+});
+
 describe('student requests', () => {
   test('the demo student starts with one rejected request', async () => {
     const requests = await fresh().listMyRequests(kasia);

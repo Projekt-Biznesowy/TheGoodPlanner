@@ -11,7 +11,7 @@ import {
   validateResetEmail,
   validateVerificationCode,
 } from '@/data/auth-rules';
-import { type GroupChoice, INITIAL_CHOICE } from '@/data/groups';
+import { copyGroupChoice, type GroupChoice, INITIAL_CHOICE } from '@/data/groups';
 import { MOCK_ACCOUNTS, type MockAccount } from '@/data/mock-accounts';
 import { effectiveRole } from '@/data/role-assignments';
 import type {
@@ -73,7 +73,10 @@ function parseSeededToken(token: string): { isDemo: boolean; userId: string } | 
 }
 
 function copyGroups(groups: GroupChoice | null): GroupChoice | null {
-  return groups ? { ...groups } : null;
+  if (!groups) {
+    return null;
+  }
+  return copyGroupChoice(groups);
 }
 
 function toUser(account: StoredMockAccount, fallbackGroups: GroupChoice | null = null): AuthUser {
@@ -429,7 +432,9 @@ export function createAuthMock({
       if (!account) {
         throw new Error(`Unknown user ${userId}`);
       }
-      account.groups = { ...choice };
+      account.groups = copyGroups(choice);
+      // The cohort picked in step 2 is the account's field from now on.
+      account.field = choice.field;
       return asUser(account);
     },
   };
