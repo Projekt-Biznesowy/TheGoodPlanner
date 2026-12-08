@@ -1,5 +1,6 @@
 import type { Writable } from 'node:stream';
 import cors from '@fastify/cors';
+import multipart from '@fastify/multipart';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyServerOptions, type LogLevel } from 'fastify';
 import type { AccountsRepo } from './accounts/accounts-repo.ts';
 import type { AttemptLimiter } from './accounts/attempt-limiter.ts';
@@ -11,12 +12,15 @@ import { registerGuard, type CallerFactsLoader } from './auth/guard.ts';
 import type { VerificationRepo } from './accounts/verification-repo.ts';
 import type { Mailer } from './mail/mailer.ts';
 import { checkDatabaseConnection, type Queryable } from './db.ts';
+import type { PlanImportRepo } from './imports/import-repo.ts';
+import { importRoutes, MAX_XLSX_UPLOAD_BYTES } from './imports/routes.ts';
 import type { SessionStore } from './session/session-store.ts';
 
 export interface AppDeps {
   db: Queryable;
   sessionStore: SessionStore;
   accounts: AccountsRepo;
+  planImports?: PlanImportRepo;
   mailer: Mailer;
   verification: VerificationRepo;
   verifyPassword?: PasswordVerifier;
@@ -196,7 +200,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       },
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       allowedHeaders: ['authorization', 'content-type'],
-      exposedHeaders: ['retry-after'],
+      exposedHeaders: ['retry-after', 'x-plan-version', 'x-plan-hash'],
       maxAge: 600,
       credentials: false,
     });
@@ -216,6 +220,16 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     await dispatches.settled();
   });
   accountRoutes(app, { ...deps, dispatches });
+  if (deps.planImports) {
+    app.register(multipart, {
+      limits: {
+        fileSize: MAX_XLSX_UPLOAD_BYTES,
+        files: 1,
+        fields: 10,
+      },
+    });
+    importRoutes(app, { planImports: deps.planImports });
+  }
 
   return app;
 }

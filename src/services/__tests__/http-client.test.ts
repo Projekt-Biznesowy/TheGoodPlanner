@@ -75,6 +75,7 @@ describe('parseRetryAfter', () => {
     expect(parseRetryAfter('-5')).toBeUndefined();
     expect(parseRetryAfter('12.5')).toBeUndefined();
     expect(parseRetryAfter('12abc')).toBeUndefined();
+    expect(parseRetryAfter('99999999999999999999')).toBeUndefined();
     expect(parseRetryAfter(null)).toBeUndefined();
   });
 
@@ -205,6 +206,7 @@ describe('createHttpClient', () => {
       data: { classes: [] },
       etag: '"plan-v2"',
       planVersion: 2,
+
       planHash: 'sha256-abc',
     });
   });
@@ -286,7 +288,6 @@ describe('createHttpClient', () => {
     });
     expect(result.ok && result.planVersion).toBeUndefined();
   });
-
   test('maps 4xx { error } and parses Retry-After header and body fallback', async () => {
     const nowMs = Date.parse('2026-12-07T12:00:00.000Z');
     const fetchFn = jest
@@ -507,5 +508,72 @@ describe('createHttpClient', () => {
       kind: 'network-error',
       message: expect.any(String),
     });
+  });
+
+  test('requires HTTPS for passwords and tokens in production builds while keeping HTTPS intact', async () => {
+    const fetchFn = jest.fn<HttpFetch>(async () => makeResponse({ status: 204 }));
+    const prodHttps = createHttpClient({ baseUrl: 'https://api.thegoodplanner.pl', fetchFn, isProduction: true });
+    await expect(prodHttps.post('/auth/sign-out', { token: 'bearer-tok' })).resolves.toEqual({
+      ok: true,
+      status: 204,
+      data: undefined,
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+
+    const prodHttpLoopback = createHttpClient({ baseUrl: 'http://localhost:3000', fetchFn, isProduction: true });
+    const prodHttpLan = createHttpClient({ baseUrl: 'http://192.168.1.42:3000', fetchFn, isProduction: true });
+
+    for (const req of [
+      () => prodHttpLoopback.get('/auth/me', { token: 'tok-1' }),
+      () => prodHttpLoopback.get('/auth/me', { headers: { Authorization: 'Bearer tok-1' } }),
+      () => prodHttpLoopback.post('/auth/sign-in', { body: { email: 'a@pk.edu.pl', password: 'secret' } }),
+      () => prodHttpLan.post('/auth/password-reset/confirm', { body: { email: 'a@pk.edu.pl', code: '123456', newPassword: 'secret' } }),
+    ]) {
+      const result = await req();
+      expect(result).toEqual({
+        ok: false,
+        kind: 'network-error',
+        message: expect.stringContaining('HTTPS'),
+      });
+    }
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+
+    await expect(prodHttpLoopback.get('/health')).resolves.toEqual({
+      ok: true,
+      status: 204,
+      data: undefined,
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  test('allows explicit http://192.168.x.x:3000 and loopback for credentials only in dev builds', async () => {
+    const fetchFn = jest.fn<HttpFetch>(async () => makeResponse({ status: 200, body: JSON.stringify({ ok: true }) }));
+
+    const devLan = createHttpClient({ baseUrl: 'http://192.168.15.20:3000', fetchFn, isProduction: false });
+    await expect(devLan.post('/auth/sign-in', { body: { email: 'a@pk.edu.pl', password: 'secret' } })).resolves.toEqual({
+      ok: true,
+      status: 200,
+      data: { ok: true },
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+
+    const devWrongPort = createHttpClient({ baseUrl: 'http://192.168.15.20:4000', fetchFn, isProduction: false });
+    await expect(devWrongPort.get('/auth/me', { token: 'tok-1' })).resolves.toEqual({
+      ok: false,
+      kind: 'network-error',
+      message: expect.any(String),
+    });
+
+    const devPublicHttp = createHttpClient({ baseUrl: 'http://api.example.com', fetchFn, isProduction: false });
+    await expect(devPublicHttp.post('/auth/sign-in', { body: { email: 'a@pk.edu.pl', password: 'secret' } })).resolves.toEqual({
+      ok: false,
+      kind: 'network-error',
+      message: expect.any(String),
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fetchFn).toHaveBeenCalledWith(
+      'http://192.168.15.20:3000/auth/sign-in',
+      expect.objectContaining({ redirect: 'error' }),
+    );
   });
 });

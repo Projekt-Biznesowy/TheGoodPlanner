@@ -1,5 +1,5 @@
 import type { AuthSession } from '@/services/auth-types';
-import { parseSession, serializeSession, SESSION_STORAGE_KEY } from '@/services/session-storage-parse';
+import { getSessionStorageKey, parseSession, serializeSession } from '@/services/session-storage-parse';
 
 function getLocalStorage(): Storage | null {
   try {
@@ -19,7 +19,7 @@ export async function loadSession(): Promise<AuthSession | null> {
     return null;
   }
   try {
-    return parseSession(storage.getItem(SESSION_STORAGE_KEY));
+    return parseSession(storage.getItem(getSessionStorageKey(process.env.EXPO_PUBLIC_API_URL)));
   } catch {
     return null;
   }
@@ -32,7 +32,7 @@ export async function saveSession(session: AuthSession): Promise<void> {
     return;
   }
   try {
-    storage.setItem(SESSION_STORAGE_KEY, serializeSession(session));
+    storage.setItem(getSessionStorageKey(process.env.EXPO_PUBLIC_API_URL), serializeSession(session));
   } catch {
     // Ignore storage quota or privacy mode errors on web.
   }
@@ -45,7 +45,7 @@ export async function clearSession(): Promise<void> {
     return;
   }
   try {
-    storage.removeItem(SESSION_STORAGE_KEY);
+    storage.removeItem(getSessionStorageKey(process.env.EXPO_PUBLIC_API_URL));
   } catch {
     // Ignore storage access errors on web.
   }
