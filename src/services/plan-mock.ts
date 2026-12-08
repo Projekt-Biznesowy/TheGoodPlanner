@@ -30,7 +30,7 @@ import type {
   SemesterCalendar as ApiSemesterCalendar,
   SemesterDayOff,
 } from '@/services/plan-types';
-import { studentDaysForToken } from '@/services/student-plan-mock';
+import { sampleChangesForToken, studentDaysForToken } from '@/services/student-plan-mock';
 
 /**
  * Contract-compliant mock implementation of `PlanService` (`SCRUM-83`, `SCRUM-87.3`)
@@ -95,6 +95,8 @@ export interface PlanMockOptions {
   scheduleDays?: readonly ScheduleDay[];
   /** Optional dynamic student template resolver (e.g. per cohort/groups from `MOCK_PLAN_CLASSES`). */
   resolveStudentDays?: (token: string) => readonly ScheduleDay[] | null;
+  /** Optional last step on the student's occurrences before the plan hash (e.g. demo changes for plan-file accounts). */
+  adjustStudentOccurrences?: (token: string, occurrences: PlanOccurrence[], today: string) => PlanOccurrence[];
   lecturerId?: string;
   lecturerName?: string;
   lecturerDays?: readonly ScheduleDay[];
@@ -362,6 +364,7 @@ export function createPlanMock({
   calendar = WINTER_SEMESTER_2026,
   scheduleDays = SCHEDULE_DAYS,
   resolveStudentDays,
+  adjustStudentOccurrences,
   lecturerId = DEFAULT_LECTURER_ID,
   lecturerName = DEFAULT_LECTURER_NAME,
   lecturerDays = buildDefaultLecturerDays(lecturerName),
@@ -396,11 +399,12 @@ export function createPlanMock({
     const todayIso = localIsoDate(now());
     const liveMonday = currentWeekMonday(calendar, todayIso);
     const activeDays = resolveStudentDays?.(token) ?? scheduleDays;
-    const occurrences = buildMockOccurrencesFromSchedule(activeDays, calendar, {
+    const built = buildMockOccurrencesFromSchedule(activeDays, calendar, {
       weekStart: weekStart?.trim() || undefined,
       liveMonday,
       groups,
     });
+    const occurrences = adjustStudentOccurrences ? adjustStudentOccurrences(token, built, todayIso) : built;
     const planHash = computePlanHash({
       planVersion,
       cohortId: cohort.id,
@@ -511,6 +515,7 @@ export function createPlanMock({
 
 export const planService: PlanService = createPlanMock({
   scenario: scenarioFromEnv(process.env.EXPO_PUBLIC_PLAN_SCENARIO),
-  // Accounts with groups picked from the plan get their week from the PK plan files (SCRUM-95).
+  // Accounts with groups picked from the plan get their week from the PK plan files, with two demo changes (SCRUM-95).
   resolveStudentDays: studentDaysForToken,
+  adjustStudentOccurrences: sampleChangesForToken,
 });

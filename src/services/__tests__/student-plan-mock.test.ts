@@ -11,7 +11,8 @@ import { studentPlanTemplate } from '@/data/student-plan';
 import { createAuthMock, MOCK_VERIFICATION_CODE } from '@/services/auth-mock';
 import { createMockDirectory, type DirectoryAccount } from '@/services/mock-directory';
 import { createPlanMock } from '@/services/plan-mock';
-import { studentDaysForToken } from '@/services/student-plan-mock';
+import type { PlanOccurrence } from '@/services/plan-types';
+import { sampleChangesForToken, studentDaysForToken, withSampleChanges } from '@/services/student-plan-mock';
 
 const INF1 = 'inf-zima-2026-2027:i-st-sem-1';
 
@@ -134,5 +135,97 @@ describe('.ics export of a plan-file account', () => {
       perSeries.set(item.seriesId, (perSeries.get(item.seriesId) ?? 0) + 1);
     }
     expect([...perSeries.values()].some((count) => count < teachingWeeks / 2 + 1)).toBe(true);
+  });
+});
+
+describe('sample changes of a plan-file account', () => {
+  const directory = directoryWith([account('u-9', PLAN_GROUPS), account('u-1', { ...INITIAL_CHOICE })]);
+
+  async function semesterOccurrences(): Promise<PlanOccurrence[]> {
+    const plans = createPlanMock({
+      delayMs: 0,
+      now: () => new Date('2026-12-09T08:00:00.000Z'),
+      resolveStudentDays: (token) => studentDaysForToken(token, directory),
+    });
+    const result = await plans.getMyPlan('mock-token-u-9-1');
+    if (!result.ok || result.status !== 'ok') {
+      throw new Error('Expected a plan');
+    }
+    return result.data.occurrences;
+  }
+
+  const roomKinds = ['LAB', 'EXERCISE', 'PROJECT'];
+  const ahead = (item: PlanOccurrence, today: string) =>
+    item.date >= today && item.date < '2026-12-14' && item.status !== 'CANCELLED';
+
+  test('from today in the current week the first class in a room moves to s. 3.12 and the first lecture is cancelled', async () => {
+    const occurrences = await semesterOccurrences();
+    const changed = withSampleChanges(occurrences, '2026-12-09');
+
+    const touched = changed.filter((item, index) => item !== occurrences[index]);
+    expect(touched).toHaveLength(2);
+
+    const movedIndex = changed.findIndex((item) => item.changeNotice?.kind === 'ROOM_CHANGE');
+    const moved = changed[movedIndex];
+    expect(moved.status).toBe('CHANGED');
+    expect(moved.roomCode).toBe('3.12');
+    expect(moved.changeNotice?.comment).toBe(`Sala zmieniona: ${occurrences[movedIndex].roomCode} → 3.12`);
+    expect(roomKinds).toContain(moved.kind);
+    expect(ahead(occurrences[movedIndex], '2026-12-09')).toBe(true);
+    expect(
+      occurrences
+        .slice(0, movedIndex)
+        .some((item) => ahead(item, '2026-12-09') && roomKinds.includes(item.kind) && item.deliveryMode === 'IN_PERSON'),
+    ).toBe(false);
+
+    const cancelledIndex = changed.findIndex((item) => item.changeNotice?.kind === 'CANCELLATION');
+    const cancelled = changed[cancelledIndex];
+    expect(cancelled.status).toBe('CANCELLED');
+    expect(cancelled.kind).toBe('LECTURE');
+    expect(cancelled.changeNotice?.comment).toBe('Odwołane przez prowadzącego');
+    expect(ahead(occurrences[cancelledIndex], '2026-12-09')).toBe(true);
+    expect(occurrences.slice(0, cancelledIndex).some((item) => ahead(item, '2026-12-09') && item.kind === 'LECTURE')).toBe(false);
+  });
+
+  test('a day off gets no sample change', async () => {
+    const occurrences = await semesterOccurrences();
+    const changed = withSampleChanges(occurrences, '2026-11-11');
+    expect(changed.filter((item) => item.changeNotice).every((item) => item.date > '2026-11-11')).toBe(true);
+  });
+
+  test('only plan-file accounts get them', async () => {
+    const occurrences = await semesterOccurrences();
+    expect(sampleChangesForToken('mock-token-u-1-1', occurrences, '2026-12-09', directory)).toBe(occurrences);
+    expect(sampleChangesForToken('mock-token-u-9-1', occurrences, '2026-12-09', directory)).toEqual(
+      withSampleChanges(occurrences, '2026-12-09'),
+    );
+  });
+
+  test('the plan mock applies them before the plan hash, so the version and the plan agree', async () => {
+    const plans = createPlanMock({
+      delayMs: 0,
+      now: () => new Date('2026-12-09T08:00:00.000Z'),
+      resolveStudentDays: (token) => studentDaysForToken(token, directory),
+      adjustStudentOccurrences: (token, occurrences, today) => sampleChangesForToken(token, occurrences, today, directory),
+    });
+    const plan = await plans.getMyPlan('mock-token-u-9-1');
+    const version = await plans.getPlanVersion('mock-token-u-9-1');
+    if (!plan.ok || plan.status !== 'ok' || !version.ok) {
+      throw new Error('Expected a plan');
+    }
+    expect(plan.data.occurrences.filter((item) => item.changeNotice)).toHaveLength(2);
+    expect(version.planHash).toBe(plan.planHash);
+
+    const withoutChanges = createPlanMock({
+      delayMs: 0,
+      now: () => new Date('2026-12-09T08:00:00.000Z'),
+      resolveStudentDays: (token) => studentDaysForToken(token, directory),
+    });
+    const plain = await withoutChanges.getMyPlan('mock-token-u-9-1');
+    if (!plain.ok || plain.status !== 'ok') {
+      throw new Error('Expected a plan');
+    }
+    expect(plain.data.occurrences.filter((item) => item.changeNotice)).toHaveLength(0);
+    expect(plain.planHash).not.toBe(plan.planHash);
   });
 });
