@@ -6,6 +6,8 @@ import type { SessionStore } from '../src/session/session-store.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
 import { assignRole } from './support/groups.ts';
+import { createMemoryMailer } from './support/memory-mailer.ts';
+import { createTestVerification } from './support/test-verification.ts';
 
 type Ctx = { after: (fn: () => Promise<void> | void) => void };
 
@@ -18,12 +20,12 @@ async function setup(t: Ctx) {
   const issued: string[] = [];
   const sessionStore: SessionStore = {
     ...base,
-    async issue(userId) {
+    async issue(userId, credential) {
       issued.push(userId);
-      return base.issue(userId);
+      return base.issue(userId, credential);
     },
   };
-  const app = buildApp({ db: pool, sessionStore, accounts: createAccountsRepo(pool) });
+  const app = buildApp({ mailer: createMemoryMailer(), db: pool, sessionStore, accounts: createAccountsRepo(pool), verification: createTestVerification(pool) });
   t.after(() => app.close());
   const signUp = (email: string, password = PASSWORD) =>
     app.inject({ method: 'POST', url: '/auth/sign-up', payload: { email, password } });
@@ -31,18 +33,38 @@ async function setup(t: Ctx) {
     app.inject({ method: 'POST', url: '/auth/sign-in', payload: payload as object });
   const verify = (email: string) =>
     pool.query('UPDATE app_user SET email_verified_at = now() WHERE email = $1', [email]);
-  return { pool, sessionStore, issued, signUp, signIn, verify };
+  const idOf = async (email: string): Promise<string> =>
+    (await pool.query('SELECT id FROM app_user WHERE email = $1', [email])).rows[0].id;
+  return { pool, sessionStore, issued, signUp, signIn, verify, idOf };
 }
 
 test('a verified account with the right password gets 200, a token and its user', async (t) => {
-  const { sessionStore, signUp, signIn, verify } = await setup(t);
-  const created = (await signUp(EMAIL)).json();
+  const { sessionStore, signUp, signIn, verify, idOf } = await setup(t);
+  await signUp(EMAIL);
+  const created = { id: await idOf(EMAIL) };
   await verify(EMAIL);
   const response = await signIn({ email: EMAIL, password: PASSWORD });
   assert.equal(response.statusCode, 200);
   const body = response.json();
   assert.deepEqual(body.user, { id: created.id, email: EMAIL, role: 'student' });
   assert.equal(await sessionStore.resolve(body.token), created.id);
+});
+
+test('a session refused for a changed password hash answers 401 invalid-credentials', async (t) => {
+  const { pool } = await createMigratedTestDatabase(t);
+  const app = buildApp({
+    mailer: createMemoryMailer(),
+    db: pool,
+    sessionStore: createMemorySessionStore({ currentHash: async () => 'changed-in-between' }),
+    accounts: createAccountsRepo(pool),
+    verification: createTestVerification(pool),
+  });
+  t.after(() => app.close());
+  await app.inject({ method: 'POST', url: '/auth/sign-up', payload: { email: EMAIL, password: PASSWORD } });
+  await pool.query('UPDATE app_user SET email_verified_at = now() WHERE email = $1', [EMAIL]);
+  const response = await app.inject({ method: 'POST', url: '/auth/sign-in', payload: { email: EMAIL, password: PASSWORD } });
+  assert.equal(response.statusCode, 401);
+  assert.equal(response.body, '{"error":"invalid-credentials"}');
 });
 
 test('the response body does not contain the password or its hash', async (t) => {
@@ -109,8 +131,9 @@ test('extra fields in the sign-in body are stripped and sign-in still succeeds',
 });
 
 test('an active starosta assignment makes the signed-in role starosta', async (t) => {
-  const { pool, signUp, signIn, verify } = await setup(t);
-  const { id } = (await signUp(EMAIL)).json();
+  const { pool, signUp, signIn, verify, idOf } = await setup(t);
+  await signUp(EMAIL);
+  const id = await idOf(EMAIL);
   await verify(EMAIL);
   await assignRole(pool, id, 'starosta');
   const response = await signIn({ email: EMAIL, password: PASSWORD });
@@ -118,8 +141,9 @@ test('an active starosta assignment makes the signed-in role starosta', async (t
 });
 
 test('an active admin assignment wins over starosta', async (t) => {
-  const { pool, signUp, signIn, verify } = await setup(t);
-  const { id } = (await signUp(EMAIL)).json();
+  const { pool, signUp, signIn, verify, idOf } = await setup(t);
+  await signUp(EMAIL);
+  const id = await idOf(EMAIL);
   await verify(EMAIL);
   await assignRole(pool, id, 'starosta');
   await assignRole(pool, id, 'admin');
@@ -128,8 +152,9 @@ test('an active admin assignment wins over starosta', async (t) => {
 });
 
 test('an inactive assignment is ignored', async (t) => {
-  const { pool, signUp, signIn, verify } = await setup(t);
-  const { id } = (await signUp(EMAIL)).json();
+  const { pool, signUp, signIn, verify, idOf } = await setup(t);
+  await signUp(EMAIL);
+  const id = await idOf(EMAIL);
   await verify(EMAIL);
   await pool.query("INSERT INTO role_assignment (user_id, role, active, revoked_by, revoked_at) VALUES ($1, 'admin', false, $1, now())", [id]);
   const response = await signIn({ email: EMAIL, password: PASSWORD });

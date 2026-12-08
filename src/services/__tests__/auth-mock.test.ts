@@ -212,6 +212,7 @@ describe('signUp', () => {
     const verifiedLecturer = await service.verifyEmail({
       email: 'prowadzacy@pk.edu.pl',
       code: MOCK_VERIFICATION_CODE,
+      password: newStudent.password,
     });
     expect(verifiedLecturer.ok).toBe(true);
     if (verifiedLecturer.ok) {
@@ -229,6 +230,7 @@ describe('verifyEmail and resendCode', () => {
     const verified = await service.verifyEmail({
       email: ' DOKTORANT@DOKTORANT.PK.EDU.PL ',
       code: ' 123-456 ',
+      password: newStudent.password,
     });
     expect(verified.ok).toBe(true);
     if (verified.ok) {
@@ -242,24 +244,66 @@ describe('verifyEmail and resendCode', () => {
     expect(signedIn.ok).toBe(true);
 
     expect(
-      await service.verifyEmail({ email: 'doktorant@doktorant.pk.edu.pl', code: MOCK_VERIFICATION_CODE }),
+      await service.verifyEmail({
+        email: 'doktorant@doktorant.pk.edu.pl',
+        code: MOCK_VERIFICATION_CODE,
+        password: newStudent.password,
+      }),
     ).toEqual({ ok: false, error: 'invalid-code' });
   });
 
-  test('malformed code or email returns invalid-input without consuming verification attempts', async () => {
+  test('malformed code, email, or missing password returns invalid-input without consuming verification attempts', async () => {
     const service = fresh();
     await service.signUp(newStudent);
 
-    expect(await service.verifyEmail({ email: newStudent.email, code: '123' })).toEqual({
+    expect(await service.verifyEmail({ email: newStudent.email, code: '123', password: newStudent.password })).toEqual({
       ok: false,
       error: 'invalid-input',
     });
-    expect(await service.verifyEmail({ email: 'bad-email', code: MOCK_VERIFICATION_CODE })).toEqual({
+    expect(
+      await service.verifyEmail({ email: 'bad-email', code: MOCK_VERIFICATION_CODE, password: newStudent.password }),
+    ).toEqual({
+      ok: false,
+      error: 'invalid-input',
+    });
+    expect(await service.verifyEmail({ email: newStudent.email, code: MOCK_VERIFICATION_CODE })).toEqual({
+      ok: false,
+      error: 'invalid-input',
+    });
+    expect(await service.verifyEmail({ email: newStudent.email, code: MOCK_VERIFICATION_CODE, password: '' })).toEqual({
       ok: false,
       error: 'invalid-input',
     });
 
-    expect((await service.verifyEmail({ email: newStudent.email, code: MOCK_VERIFICATION_CODE })).ok).toBe(true);
+    expect(
+      (await service.verifyEmail({ email: newStudent.email, code: MOCK_VERIFICATION_CODE, password: newStudent.password }))
+        .ok,
+    ).toBe(true);
+  });
+
+  test('wrong password on verifyEmail returns invalid-code without consuming code attempts or revealing expiry', async () => {
+    const { service, advanceSeconds } = createControlledMock();
+    await service.signUp(newStudent);
+
+    for (let attempt = 0; attempt < 6; attempt++) {
+      expect(
+        await service.verifyEmail({ email: newStudent.email, code: '100001', password: 'wrong-password' }),
+      ).toEqual({ ok: false, error: 'invalid-code' });
+    }
+
+    expect(
+      (await service.verifyEmail({ email: newStudent.email, code: '100001', password: newStudent.password })).ok,
+    ).toBe(true);
+
+    const secondEmail = 'drugi@student.pk.edu.pl';
+    await service.signUp({ ...newStudent, email: secondEmail });
+    advanceSeconds(CODE_TTL_SECONDS);
+    expect(
+      await service.verifyEmail({ email: secondEmail, code: '100002', password: 'wrong-password' }),
+    ).toEqual({ ok: false, error: 'invalid-code' });
+    expect(
+      await service.verifyEmail({ email: secondEmail, code: '100002', password: newStudent.password }),
+    ).toEqual({ ok: false, error: 'code-expired' });
   });
 
   test('five wrong verification codes lock further attempts with code-blocked until resendCode issues a new code', async () => {
@@ -267,28 +311,38 @@ describe('verifyEmail and resendCode', () => {
     await service.signUp(newStudent);
 
     for (let attempt = 0; attempt < 4; attempt++) {
-      expect(await service.verifyEmail({ email: newStudent.email, code: '999999' })).toEqual({
+      expect(
+        await service.verifyEmail({ email: newStudent.email, code: '999999', password: newStudent.password }),
+      ).toEqual({
         ok: false,
         error: 'invalid-code',
       });
     }
 
-    expect(await service.verifyEmail({ email: newStudent.email, code: '999999' })).toEqual({
+    expect(
+      await service.verifyEmail({ email: newStudent.email, code: '999999', password: newStudent.password }),
+    ).toEqual({
       ok: false,
       error: 'code-blocked',
     });
-    expect(await service.verifyEmail({ email: newStudent.email, code: '100001' })).toEqual({
+    expect(
+      await service.verifyEmail({ email: newStudent.email, code: '100001', password: newStudent.password }),
+    ).toEqual({
       ok: false,
       error: 'code-blocked',
     });
 
     advanceSeconds(RESEND_COOLDOWN_SECONDS);
     expect((await service.resendCode({ email: newStudent.email, purpose: 'email-verify' })).ok).toBe(true);
-    expect(await service.verifyEmail({ email: newStudent.email, code: '100001' })).toEqual({
+    expect(
+      await service.verifyEmail({ email: newStudent.email, code: '100001', password: newStudent.password }),
+    ).toEqual({
       ok: false,
       error: 'invalid-code',
     });
-    expect((await service.verifyEmail({ email: newStudent.email, code: '100002' })).ok).toBe(true);
+    expect(
+      (await service.verifyEmail({ email: newStudent.email, code: '100002', password: newStudent.password })).ok,
+    ).toBe(true);
   });
 
   test('verification code expires after 15 minutes and resendCode respects the 60-second cooldown', async () => {
@@ -304,7 +358,9 @@ describe('verifyEmail and resendCode', () => {
     });
 
     advanceSeconds(CODE_TTL_SECONDS - 20);
-    expect(await service.verifyEmail({ email: newStudent.email, code: '100001' })).toEqual({
+    expect(
+      await service.verifyEmail({ email: newStudent.email, code: '100001', password: newStudent.password }),
+    ).toEqual({
       ok: false,
       error: 'code-expired',
     });
@@ -316,7 +372,27 @@ describe('verifyEmail and resendCode', () => {
       expiresInSeconds: CODE_TTL_SECONDS,
       resendAfterSeconds: RESEND_COOLDOWN_SECONDS,
     });
-    expect((await service.verifyEmail({ email: newStudent.email, code: '100002' })).ok).toBe(true);
+    expect(
+      (await service.verifyEmail({ email: newStudent.email, code: '100002', password: newStudent.password })).ok,
+    ).toBe(true);
+  });
+
+  test('repeated signUp within cooldown returns resend-cooldown before email-taken', async () => {
+    const { service, advanceSeconds } = createControlledMock();
+    expect((await service.signUp(newStudent)).ok).toBe(true);
+
+    advanceSeconds(15);
+    expect(await service.signUp(newStudent)).toEqual({
+      ok: false,
+      error: 'resend-cooldown',
+      retryAfterSeconds: RESEND_COOLDOWN_SECONDS - 15,
+    });
+
+    advanceSeconds(RESEND_COOLDOWN_SECONDS - 15);
+    expect(await service.signUp(newStudent)).toEqual({
+      ok: false,
+      error: 'email-taken',
+    });
   });
 });
 
@@ -431,6 +507,34 @@ describe('getCurrentUser, saveGroupChoice, and signOut', () => {
     expect(again.ok && again.session.user.groups).toEqual(INITIAL_CHOICE);
   });
 
+  test('groups picked from the plan are kept as a copy and the picked cohort becomes the field', async () => {
+    const service = fresh();
+    const signedIn = await service.signIn(student.email, student.password);
+    if (!signedIn.ok) throw new Error('sign-in failed');
+
+    const choice = {
+  field: 'Informatyka, I st. sem. 1',
+  deanGroup: 'GL3',
+  lab: '',
+  exercise: 'C2',
+  plan: {
+    cohortId: 'inf-zima-2026-2027:i-st-sem-1',
+    groups: [
+      { code: 'GL3', kind: 'dean' as const, label: 'GL3' },
+      { code: 'C2', kind: 'exercise' as const, label: 'C2 (GL3+GL4)' },
+      { code: 'J1', kind: 'language' as const, label: 'grupa językowa J1 (mieszana)' },
+    ],
+  },
+};
+    const saved = await service.saveGroupChoice(signedIn.session.user.id, choice);
+    expect(saved.groups).toEqual(choice);
+    expect(saved.field).toBe('Informatyka, I st. sem. 1');
+
+    choice.plan.groups.pop();
+    const current = await service.getCurrentUser(signedIn.session.token);
+    expect(current.ok && current.user.groups?.plan?.groups).toHaveLength(3);
+  });
+
   test('unknown tokens return unauthorized and signOut revokes the session token', async () => {
     const service = fresh();
     expect(await service.getCurrentUser('')).toEqual({ ok: false, error: 'unauthorized' });
@@ -439,7 +543,10 @@ describe('getCurrentUser, saveGroupChoice, and signOut', () => {
     const signedIn = await service.signIn(student.email, student.password);
     if (!signedIn.ok) throw new Error('sign-in failed');
 
-    await service.signOut(signedIn.session.token);
+    expect(await service.signOut('')).toEqual({ ok: false, error: 'unauthorized' });
+    expect(await service.signOut('unknown-token')).toEqual({ ok: false, error: 'unauthorized' });
+    expect(await service.signOut(signedIn.session.token)).toEqual({ ok: true });
+    expect(await service.signOut(signedIn.session.token)).toEqual({ ok: false, error: 'unauthorized' });
     expect(await service.getCurrentUser(signedIn.session.token)).toEqual({ ok: false, error: 'unauthorized' });
   });
 
@@ -459,7 +566,8 @@ describe('getCurrentUser, saveGroupChoice, and signOut', () => {
       user: demoSession.user,
     });
 
-    await reloadedRuntime.signOut(demoSession.token);
+    expect(await reloadedRuntime.signOut(demoSession.token)).toEqual({ ok: true });
+    expect(await reloadedRuntime.signOut(demoSession.token)).toEqual({ ok: false, error: 'unauthorized' });
     expect(await reloadedRuntime.getCurrentUser(demoSession.token)).toEqual({ ok: false, error: 'unauthorized' });
 
     await reloadedRuntime.requestPasswordReset(student.email);
@@ -474,6 +582,29 @@ describe('getCurrentUser, saveGroupChoice, and signOut', () => {
     });
   });
 
+  test('confirmPasswordReset verifies an unverified account and invalidates its email-verify code', async () => {
+    const { service } = createControlledMock();
+    await service.signUp(newStudent);
+    await service.requestPasswordReset(newStudent.email);
+
+    expect(
+      await service.confirmPasswordReset({
+        email: newStudent.email,
+        code: '100002',
+        newPassword: 'odzyskane-10',
+      }),
+    ).toEqual({ ok: true });
+
+    expect(
+      await service.verifyEmail({
+        email: newStudent.email,
+        code: '100001',
+        password: 'odzyskane-10',
+      }),
+    ).toEqual({ ok: false, error: 'invalid-code' });
+    expect((await service.signIn(newStudent.email, 'odzyskane-10')).ok).toBe(true);
+  });
+
   test('an unknown user id is an error on saveGroupChoice', async () => {
     await expect(fresh().saveGroupChoice('u-nobody', INITIAL_CHOICE)).rejects.toThrow();
   });
@@ -483,7 +614,11 @@ test('two instances do not share accounts, codes, or active tokens', async () =>
   const first = fresh();
   const second = fresh();
   await first.signUp(newStudent);
-  const verified = await first.verifyEmail({ email: newStudent.email, code: MOCK_VERIFICATION_CODE });
+  const verified = await first.verifyEmail({
+    email: newStudent.email,
+    code: MOCK_VERIFICATION_CODE,
+    password: newStudent.password,
+  });
   expect(verified.ok).toBe(true);
   if (verified.ok) {
     expect(await second.getCurrentUser(verified.session.token)).toEqual({ ok: false, error: 'unauthorized' });

@@ -1,5 +1,6 @@
+import { copyGroupChoice, samePlanGroups } from '@/data/groups';
 import type { NetworkStatus } from '@/hooks/use-network-status';
-import type { AuthSession, AuthUser, CurrentUserResult, UserRole } from '@/services/auth-types';
+import type { AuthSession, AuthUser, CurrentUserResult, SignOutResult, UserRole } from '@/services/auth-types';
 
 export type ConnectivityPhase = 'unknown' | 'offline' | 'online';
 
@@ -22,7 +23,7 @@ export interface SessionLifecycleDeps {
   saveSession: (session: AuthSession) => Promise<void>;
   clearSession: () => Promise<void>;
   getCurrentUser: (token: string) => Promise<CurrentUserResult>;
-  revokeSession: (token: string) => Promise<void>;
+  revokeSession: (token: string) => Promise<SignOutResult | void>;
   signInDemo?: (role: UserRole) => Promise<AuthSession>;
   isDemoAvailable: () => boolean;
   onSnapshot: (snapshot: SessionSnapshot) => void;
@@ -94,8 +95,37 @@ export function areAuthUsersEqual(a: AuthUser | null, b: AuthUser | null): boole
     a.groups.field === b.groups.field &&
     a.groups.deanGroup === b.groups.deanGroup &&
     a.groups.lab === b.groups.lab &&
-    a.groups.exercise === b.groups.exercise
+    a.groups.exercise === b.groups.exercise &&
+    samePlanGroups(a.groups, b.groups)
   );
+}
+
+/**
+ * Preserves locally known `name`, `field`, and `groups` when `/auth/me` returns a minimal backend
+ * user (`{ id, email, role }`) until dedicated profile/group endpoints exist.
+ */
+export function mergeRefreshedUser(
+  current: AuthUser | null,
+  result: Extract<CurrentUserResult, { ok: true }>,
+): AuthUser {
+  const incoming = result.user;
+  if (!current || current.id !== incoming.id) {
+    return incoming;
+  }
+  const isMinimal = result.profileSource === 'minimal';
+  const preserveLocalName = (isMinimal || !incoming.name.trim()) && current.name.trim().length > 0;
+  return {
+    id: incoming.id,
+    role: incoming.role,
+    email: incoming.email,
+    name: preserveLocalName ? current.name : incoming.name,
+    field: incoming.field ?? current.field,
+    groups: incoming.groups
+      ? copyGroupChoice(incoming.groups)
+      : current.groups
+        ? copyGroupChoice(current.groups)
+        : null,
+  };
 }
 
 /**
@@ -179,11 +209,14 @@ export function createSessionLifecycle(deps: SessionLifecycleDeps): SessionLifec
         return;
       }
       if (!result.ok) {
-        await expireSession(token, requestGeneration, requestSeq);
+        if (result.error === 'unauthorized') {
+          await expireSession(token, requestGeneration, requestSeq);
+        }
         return;
       }
-      if (!areAuthUsersEqual(session?.user ?? null, result.user)) {
-        const nextSession: AuthSession = { token, user: result.user };
+      const mergedUser = mergeRefreshedUser(session?.user ?? null, result);
+      if (!areAuthUsersEqual(session?.user ?? null, mergedUser)) {
+        const nextSession: AuthSession = { token, user: mergedUser };
         await deps.saveSession(nextSession);
         if (!isCurrent()) {
           return;
@@ -282,7 +315,7 @@ export function createSessionLifecycle(deps: SessionLifecycleDeps): SessionLifec
 
     async updateUser(nextUser: AuthUser) {
       const current = session;
-      if (disposed || !current) {
+      if (disposed || !current || current.user.id !== nextUser.id) {
         return;
       }
       const nextGen = ++generation;

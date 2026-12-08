@@ -2,13 +2,14 @@ import { describe, expect, test } from '@jest/globals';
 
 import {
   choiceSummary,
+  copyGroupChoice,
   DEAN_GROUPS,
   exerciseCodes,
   FIELDS,
   groupsHeader,
   INITIAL_CHOICE,
-  initialGroupField,
   labCodes,
+  parseGroupChoice,
   selectDeanGroup,
 } from '@/data/groups';
 
@@ -53,18 +54,50 @@ describe('labels', () => {
 });
 
 describe('fields of study', () => {
-  test('sign-up and group choice offer the same list', () => {
+  test('demo accounts use these fields', () => {
     expect(FIELDS).toEqual(['Informatyka, I st., rok 2', 'Informatyka, I st., rok 1', 'Teleinformatyka, I st., rok 2']);
   });
+});
 
-  test('every field picked at sign-up carries over to the group choice', () => {
-    for (const field of FIELDS) {
-      expect(initialGroupField(field)).toBe(field);
-    }
+describe('stored group choice', () => {
+  const planChoice = {
+    field: 'Informatyka, I st. sem. 1',
+    deanGroup: 'GL3',
+    lab: '',
+    exercise: 'C2',
+    plan: {
+      cohortId: 'inf-1',
+      groups: [
+        { code: 'GL3', kind: 'dean' as const, label: 'GL3' },
+        { code: 'C2', kind: 'exercise' as const, label: 'C2 (GL3+GL4)' },
+      ],
+    },
+  };
+
+  test('keeps the plan groups of a stored choice', () => {
+    expect(parseGroupChoice(JSON.parse(JSON.stringify(planChoice)))).toEqual(planChoice);
   });
 
-  test('falls back to the first field when there is none', () => {
-    expect(initialGroupField(null)).toBe(FIELDS[0]);
-    expect(initialGroupField('Inny kierunek')).toBe(FIELDS[0]);
+  test('accepts a cohort without exercises', () => {
+    const noExercise = { field: 'Matematyka stosowana, I st. sem. 1', deanGroup: 'grupa 11 S', lab: '', exercise: '' };
+    expect(parseGroupChoice(noExercise)).toEqual(noExercise);
+  });
+
+  test('accepts a cohort without groups', () => {
+    const wholeYear = { ...planChoice, deanGroup: '', lab: '', exercise: '', plan: { cohortId: 'mat-1', groups: [] } };
+    expect(parseGroupChoice(wholeYear)).toEqual(wholeYear);
+  });
+
+  test('rejects malformed choices', () => {
+    expect(parseGroupChoice(null)).toBeNull();
+    expect(parseGroupChoice({ field: 'x', deanGroup: 'GL1', lab: 'L1' })).toBeNull();
+    expect(parseGroupChoice({ ...planChoice, plan: { cohortId: 'inf-1', groups: [{ code: 'GL3', kind: 'gym', label: 'GL3' }] } })).toBeNull();
+  });
+
+  test('copies the plan groups deeply', () => {
+    const copy = copyGroupChoice(planChoice);
+    expect(copy).toEqual(planChoice);
+    copy.plan!.groups[0].code = 'GL4';
+    expect(planChoice.plan.groups[0].code).toBe('GL3');
   });
 });

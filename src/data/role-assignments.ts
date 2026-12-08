@@ -34,6 +34,7 @@ export type AssignError =
   | 'not-student'
   | 'no-account'
   | 'other-group'
+  | 'plan-groups'
   | 'already-starosta'
   | 'group-taken'
   | 'not-found';
@@ -43,7 +44,8 @@ export type AssignFailure = { error: AssignError | 'network'; otherGroup?: strin
 export interface AssignCandidate {
   id: string;
   role: UserRole;
-  groups: { deanGroup: string } | null;
+  /** `plan`: groups picked from the imported plan, which the starosta panel does not cover yet. */
+  groups: { deanGroup: string; plan?: unknown } | null;
 }
 
 const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -74,6 +76,9 @@ export function checkAssignment(input: {
   if (leads) {
     return { ok: false, error: 'already-starosta', otherGroup: leads.scope ?? '' };
   }
+  if (account.groups?.plan) {
+    return { ok: false, error: 'plan-groups' };
+  }
   if (account.groups?.deanGroup !== deanGroup) {
     return { ok: false, error: 'other-group' };
   }
@@ -90,6 +95,8 @@ export function assignErrorMessage(failure: AssignFailure, deanGroup: string): s
       return 'Nie ma konta z tym adresem. Student musi najpierw założyć konto.';
     case 'other-group':
       return `Ten student nie należy do grupy ${deanGroup}.`;
+    case 'plan-groups':
+      return 'Ten student ma grupy z wgranego planu, a panel starosty działa na razie tylko na grupach demo.';
     case 'already-starosta':
       return `Ten student jest już starostą grupy ${failure.otherGroup ?? ''}.`;
     case 'group-taken':

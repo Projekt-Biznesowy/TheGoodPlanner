@@ -11,14 +11,13 @@ import {
   validateResetEmail,
   validateVerificationCode,
 } from '@/data/auth-rules';
-import { type GroupChoice, INITIAL_CHOICE } from '@/data/groups';
+import { copyGroupChoice, type GroupChoice, INITIAL_CHOICE } from '@/data/groups';
 import { MOCK_ACCOUNTS, type MockAccount } from '@/data/mock-accounts';
 import { effectiveRole } from '@/data/role-assignments';
 import type {
   AuthService,
   AuthUser,
   CodeDispatchResult,
-  CodeVerifyError,
   VerificationPurpose,
 } from '@/services/auth-types';
 import { type MockDirectory, mockDirectory } from '@/services/mock-directory';
@@ -54,7 +53,8 @@ interface ActiveTokenRecord {
   fallbackGroups: GroupChoice | null;
 }
 
-function parseSeededToken(token: string): { isDemo: boolean; userId: string } | null {
+/** The account a mock token was issued for (`mock-token-<userId>-<n>`, demo tokens too), or null. */
+export function parseSeededToken(token: string): { isDemo: boolean; userId: string } | null {
   if (!token.startsWith('mock-token-')) {
     return null;
   }
@@ -74,7 +74,10 @@ function parseSeededToken(token: string): { isDemo: boolean; userId: string } | 
 }
 
 function copyGroups(groups: GroupChoice | null): GroupChoice | null {
-  return groups ? { ...groups } : null;
+  if (!groups) {
+    return null;
+  }
+  return copyGroupChoice(groups);
 }
 
 function toUser(account: StoredMockAccount, fallbackGroups: GroupChoice | null = null): AuthUser {
@@ -178,7 +181,7 @@ export function createAuthMock({
     email: string,
     purpose: VerificationPurpose,
     normalizedCode: string,
-  ): { ok: true } | { ok: false; error: CodeVerifyError } => {
+  ): { ok: true } | { ok: false; error: 'invalid-code' | 'code-expired' | 'code-blocked' } => {
     const key = codeKey(email, purpose);
     const record = codes.get(key);
     if (!record) {
@@ -242,6 +245,10 @@ export function createAuthMock({
       ) {
         return { ok: false, error: 'invalid-input' };
       }
+      const cooldown = checkResendCooldown(email, 'email-verify');
+      if (cooldown && !cooldown.ok && cooldown.error === 'resend-cooldown') {
+        return cooldown;
+      }
       const role = roleForEmail(email);
       if (!role) {
         return { ok: false, error: 'unsupported-domain' };
@@ -272,20 +279,25 @@ export function createAuthMock({
       };
     },
 
-    async verifyEmail({ email, code }) {
+    async verifyEmail({ email, code, password }) {
       await wait();
       const normalizedEmail = normalizeEmail(email);
       const normalizedCode = normalizeVerificationCode(code);
-      if (validateResetEmail(normalizedEmail) || validateVerificationCode(normalizedCode)) {
+      if (
+        validateResetEmail(normalizedEmail) ||
+        validateVerificationCode(normalizedCode) ||
+        !password ||
+        password.length > MAX_PASSWORD_LENGTH
+      ) {
         return { ok: false, error: 'invalid-input' };
       }
       const account = findByEmail(normalizedEmail);
+      if (!account || account.verified || account.password !== password) {
+        return { ok: false, error: 'invalid-code' };
+      }
       const check = consumeCode(normalizedEmail, 'email-verify', normalizedCode);
       if (!check.ok) {
         return check;
-      }
-      if (!account) {
-        return { ok: false, error: 'invalid-code' };
       }
       account.verified = true;
       return { ok: true, session: { token: issueToken(account.id), user: asUser(account) } };
@@ -316,8 +328,26 @@ export function createAuthMock({
 
     async signOut(token) {
       await wait();
-      activeTokens.delete(token);
+      if (!token) {
+        return { ok: false, error: 'unauthorized' };
+      }
+      if (activeTokens.delete(token)) {
+        revokedTokens.add(token);
+        return { ok: true };
+      }
+      if (revokedTokens.has(token)) {
+        return { ok: false, error: 'unauthorized' };
+      }
+      const parsed = parseSeededToken(token);
+      if (!parsed || !seededVerifiedIds.has(parsed.userId) || revokedSeedUsers.has(parsed.userId)) {
+        return { ok: false, error: 'unauthorized' };
+      }
+      const account = store.find((candidate) => candidate.id === parsed.userId);
+      if (!account || !account.verified) {
+        return { ok: false, error: 'unauthorized' };
+      }
       revokedTokens.add(token);
+      return { ok: true };
     },
 
     async getCurrentUser(token) {
@@ -391,6 +421,8 @@ export function createAuthMock({
         return { ok: false, error: 'invalid-code' };
       }
       account.password = newPassword;
+      account.verified = true;
+      codes.delete(codeKey(normalizedEmail, 'email-verify'));
       revokeAllTokensFor(account.id);
       return { ok: true };
     },
@@ -401,7 +433,9 @@ export function createAuthMock({
       if (!account) {
         throw new Error(`Unknown user ${userId}`);
       }
-      account.groups = { ...choice };
+      account.groups = copyGroups(choice);
+      // The cohort picked in step 2 is the account's field from now on.
+      account.field = choice.field;
       return asUser(account);
     },
   };

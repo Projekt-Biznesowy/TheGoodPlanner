@@ -1,24 +1,22 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { PixelRatio, StyleSheet, Text, View } from 'react-native';
 
 import { ClassKindColors, ClassKindLabels, type ClassKindAll, font } from '@/constants/theme';
-import type { ChangeKind, ScheduleDay } from '@/data/mock-schedule';
+import type { ScheduleDay } from '@/data/mock-schedule';
 import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
 import { toMinutes } from '@/data/schedule-changes';
 import { dayOffLabel } from '@/data/semester';
-import { dayLanes, type LaneSlot } from '@/data/week-lanes';
+import { dayLanes, gridHours, type LaneSlot } from '@/data/week-lanes';
+import { laneBox, signLabel, TILE, tileContent, tileWidth } from '@/data/week-tile';
 import { useTheme } from '@/hooks/use-theme';
 
-/** Week grid from the prototype screen "Student · Plan (tydzień)" (StudentTydzien). 1 minute = 1 dp. */
-const DAY_START = 8 * 60;
-const GRID_HEIGHT = 480;
-const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16];
+/**
+ * Week grid from the prototype screen "Student · Plan (tydzień)" (StudentTydzien). 1 minute = 1 dp.
+ * The prototype's 8:00–16:00 grows to the hours of the shown week (plan files run from 7:30 to 21:15).
+ */
 const LEGEND: ClassKindAll[] = ['lecture', 'exercise', 'lab', 'project', 'language'];
-const SIGNS: Record<ChangeKind, string> = {
-  room: 'ZMIANA SALI',
-  time: 'PRZENIESIONE',
-  cancellation: 'ODWOŁANE',
-  extra: 'DODATKOWE',
-};
+const HOURS_WIDTH = 32;
+const COLUMN_GAP = 4;
 
 /** Tiles show bare rooms ("2.14", "A-1"), as in the prototype. */
 function tileRoom(room: string): string {
@@ -34,6 +32,14 @@ interface WeekGridProps {
 export function WeekGrid({ days, todayId }: WeekGridProps) {
   const theme = useTheme();
   const lanesByDay = Object.fromEntries(days.map((day) => [day.id, dayLanes(day.classes)]));
+  const { first, last } = gridHours(days, WINTER_SEMESTER_2026);
+  const dayStart = first * 60;
+  const gridHeight = (last - first) * 60;
+  const hours = Array.from({ length: last - first + 1 }, (_, index) => first + index);
+  // Tiles pick what fits by the column width, known after the first layout.
+  const [rowWidth, setRowWidth] = useState<number | null>(null);
+  const columnWidth = rowWidth ? (rowWidth - HOURS_WIDTH - COLUMN_GAP * days.length) / days.length : null;
+  const fontScale = PixelRatio.getFontScale();
 
   return (
     <View style={styles.wrapper}>
@@ -48,14 +54,15 @@ export function WeekGrid({ days, todayId }: WeekGridProps) {
         ))}
       </View>
 
-      <View style={styles.gridRow}>
-        <View style={styles.hours}>
-          {HOURS.map((hour) => (
+      <View style={styles.gridRow} onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
+        <View style={[styles.hours, { height: gridHeight }]}>
+          {hours.map((hour) => (
             <Text
               key={hour}
+              numberOfLines={1}
               style={[
                 styles.hourText,
-                { color: theme.textSecondary, top: (hour - 8) * 60 - (hour === 8 ? 0 : 6) },
+                { color: theme.textSecondary, top: (hour - first) * 60 - (hour === first ? 0 : 6) },
               ]}>
               {hour}:00
             </Text>
@@ -69,13 +76,15 @@ export function WeekGrid({ days, todayId }: WeekGridProps) {
               <View
                 key={day.id}
                 accessibilityLabel={`${day.shortLabel} ${day.dayNumber}: ${holiday}`}
-                style={[styles.column, styles.holiday, { backgroundColor: theme.backgroundElement }]}>
-                <Text style={[styles.holidayText, { color: theme.textSecondary }]}>{holiday}</Text>
+                style={[styles.column, styles.holiday, { height: gridHeight, backgroundColor: theme.backgroundElement }]}>
+                <Text style={[styles.holidayText, { width: gridHeight - 24, color: theme.textSecondary }]}>
+                  {holiday}
+                </Text>
               </View>
             );
           }
           return (
-            <View key={day.id} style={[styles.column, { backgroundColor: theme.weekColumn }]}>
+            <View key={day.id} style={[styles.column, { height: gridHeight, backgroundColor: theme.weekColumn }]}>
               {day.classes.map((item) => {
                 const slot: LaneSlot = lanesByDay[day.id]?.[item.id] ?? { lane: 0, lanes: 1 };
                 const kind = ClassKindColors[item.kind];
@@ -88,6 +97,13 @@ export function WeekGrid({ days, todayId }: WeekGridProps) {
                     : item.changeKind === 'room' || item.changeKind === 'time'
                       ? { borderWidth: 2, borderColor: theme.warning }
                       : { borderWidth: 1, borderColor: 'transparent' };
+                const content = tileContent({
+                  minutes: end - start,
+                  width: columnWidth ? tileWidth(columnWidth, slot) : Infinity,
+                  border: border.borderWidth,
+                  change: item.changeKind,
+                  fontScale,
+                });
 
                 return (
                   <View
@@ -96,24 +112,38 @@ export function WeekGrid({ days, todayId }: WeekGridProps) {
                       styles.tile,
                       slot.lanes > 1 && laneStyle(slot),
                       border,
-                      { top: start - DAY_START + 1, height: end - start - 2, backgroundColor: theme[kind.bg] },
+                      { top: start - dayStart + 1, height: end - start - 2, backgroundColor: theme[kind.bg] },
                     ]}>
-                    <Text style={[styles.tileKind, { color: fg }]}>{ClassKindLabels[item.kind]}</Text>
+                    {content.kind ? (
+                      <Text numberOfLines={1} ellipsizeMode="clip" style={[styles.tileKind, { color: fg }]}>
+                        {ClassKindLabels[item.kind]}
+                      </Text>
+                    ) : null}
                     <Text
-                      numberOfLines={2}
+                      numberOfLines={content.titleLines}
                       style={[styles.tileTitle, { color: fg }, item.cancelled && styles.cancelled]}>
                       {item.title}
                     </Text>
-                    <Text numberOfLines={1} style={[styles.tileRoom, { color: fg }]}>
-                      {tileRoom(item.room)}
-                    </Text>
-                    {item.changeKind ? (
-                      <Text
-                        numberOfLines={SIGNS[item.changeKind].includes(' ') ? 2 : 1}
-                        ellipsizeMode="clip"
-                        style={[styles.tileSign, { color: fg }]}>
-                        {SIGNS[item.changeKind]}
+                    {content.room ? (
+                      <Text numberOfLines={1} style={[styles.tileRoom, { color: fg }]}>
+                        {tileRoom(item.room)}
                       </Text>
+                    ) : null}
+                    {item.changeKind && content.sign ? (
+                      // The sign row takes some of the side padding back (the text alone stays within its parent).
+                      <View
+                        style={[
+                          styles.tileSignRow,
+                          { marginHorizontal: TILE.signPadding - (slot.lanes > 1 ? TILE.lanePadding : TILE.padding) },
+                        ]}>
+                        <Text
+                          accessibilityLabel={signLabel(item.changeKind)}
+                          numberOfLines={content.sign.split('\n').length}
+                          ellipsizeMode="clip"
+                          style={[styles.tileSign, { color: fg }]}>
+                          {content.sign}
+                        </Text>
+                      </View>
                     ) : null}
                   </View>
                 );
@@ -142,10 +172,9 @@ export function WeekGrid({ days, todayId }: WeekGridProps) {
   );
 }
 
-/** Narrow tile for classes that overlap, placed in its lane (see `dayLanes`). */
+/** Narrow tile for classes that overlap, placed in its lane (see `dayLanes`), with less side padding to fit the text. */
 function laneStyle(slot: LaneSlot) {
-  const width = 100 / slot.lanes;
-  return { left: `${slot.lane * width}%` as const, width: `${width}%` as const, right: undefined };
+  return { ...laneBox(slot), paddingHorizontal: TILE.lanePadding };
 }
 
 const styles = StyleSheet.create({
@@ -154,7 +183,7 @@ const styles = StyleSheet.create({
   },
   headRow: {
     flexDirection: 'row',
-    paddingLeft: 32,
+    paddingLeft: 36,
     gap: 4,
     marginBottom: 6,
   },
@@ -174,11 +203,10 @@ const styles = StyleSheet.create({
   },
   gridRow: {
     flexDirection: 'row',
-    gap: 4,
+    gap: COLUMN_GAP,
   },
   hours: {
-    width: 28,
-    height: GRID_HEIGHT,
+    width: HOURS_WIDTH,
   },
   hourText: {
     position: 'absolute',
@@ -189,7 +217,6 @@ const styles = StyleSheet.create({
   column: {
     flex: 1,
     minWidth: 0,
-    height: GRID_HEIGHT,
     borderRadius: 10,
   },
   holiday: {
@@ -198,7 +225,6 @@ const styles = StyleSheet.create({
   },
   /** Vertical label as in the prototype (writing-mode: vertical-rl). */
   holidayText: {
-    width: GRID_HEIGHT - 24,
     fontSize: 12,
     textAlign: 'center',
     transform: [{ rotate: '90deg' }],
@@ -206,15 +232,16 @@ const styles = StyleSheet.create({
   },
   tile: {
     position: 'absolute',
-    left: 2,
-    right: 2,
+    left: TILE.inset,
+    right: TILE.inset,
     borderRadius: 8,
-    padding: 5,
+    padding: TILE.padding,
     gap: 2,
     overflow: 'hidden',
   },
   tileKind: {
     fontSize: 9,
+    lineHeight: 11,
     letterSpacing: 0.36,
     ...font(800),
   },
@@ -228,9 +255,12 @@ const styles = StyleSheet.create({
     lineHeight: 12,
     ...font(400),
   },
-  tileSign: {
+  tileSignRow: {
     marginTop: 'auto',
+  },
+  tileSign: {
     fontSize: 9,
+    lineHeight: 11,
     ...font(800),
   },
   cancelled: {
@@ -241,7 +271,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 6,
     marginTop: 12,
-    paddingLeft: 32,
+    paddingLeft: 36,
   },
   legendChip: {
     fontSize: 11,

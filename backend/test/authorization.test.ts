@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createAccountsRepo } from '../src/accounts/accounts-repo.ts';
+import { createTestVerification } from './support/test-verification.ts';
 import { buildApp } from '../src/app.ts';
 import type { Access } from '../src/auth/guard.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
 import { assignRole } from './support/groups.ts';
+import { createMemoryMailer } from './support/memory-mailer.ts';
 
 type Ctx = { after: (fn: () => Promise<void> | void) => void };
 type Role = 'student' | 'starosta' | 'lecturer' | 'admin';
@@ -16,7 +18,7 @@ const ROLES: readonly Role[] = ['student', 'starosta', 'lecturer', 'admin'];
 async function setup(t: Ctx, routes: Record<string, unknown>) {
   const { pool } = await createMigratedTestDatabase(t);
   const sessionStore = createMemorySessionStore();
-  const app = buildApp({ db: pool, sessionStore, accounts: createAccountsRepo(pool) });
+  const app = buildApp({ mailer: createMemoryMailer(), db: pool, sessionStore, accounts: createAccountsRepo(pool), verification: createTestVerification(pool) });
   const calls: string[] = [];
   for (const [path, action] of Object.entries(routes)) {
     app.get(path, { config: { access: { action } as Access } }, async () => {
@@ -37,7 +39,7 @@ async function setup(t: Ctx, routes: Record<string, unknown>) {
     if (role === 'starosta' || role === 'admin') {
       await assignRole(pool, id, role);
     }
-    return sessionStore.issue(id);
+    return (await sessionStore.issue(id, { passwordHash: 'not-a-real-hash' }))!;
   }
   const get = (url: string, token?: string) =>
     app.inject({ method: 'GET', url, ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}) });
@@ -98,9 +100,10 @@ test('an action row that allows every role lets each role through to the handler
 test('a malformed action declaration fails at registration', async (t) => {
   const { pool } = await createMigratedTestDatabase(t);
   const app = buildApp({
+    mailer: createMemoryMailer(),
     db: pool,
     sessionStore: createMemorySessionStore(),
-    accounts: createAccountsRepo(pool),
+    accounts: createAccountsRepo(pool), verification: createTestVerification(pool),
   });
   t.after(() => app.close());
   for (const access of [{ action: 42 }, {}, { action: '' }, { action: ['import-plan'] }]) {

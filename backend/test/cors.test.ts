@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import type { AccountsRepo } from '../src/accounts/accounts-repo.ts';
 import { buildApp } from '../src/app.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
+import { createMemoryMailer } from './support/memory-mailer.ts';
+import { stubAccountDeps } from './support/app-stubs.ts';
 
 type Ctx = { after: (fn: () => Promise<void>) => void };
 
@@ -13,6 +15,7 @@ function build(t: Ctx, corsOrigins?: string[]) {
   const sessionStore = createMemorySessionStore();
   const accounts: AccountsRepo = {
     findByEmail: async () => undefined,
+    findByPkEmail: async () => undefined,
     findDomainRole: async () => undefined,
     findPrincipalById: async (id) => ({
       id,
@@ -21,11 +24,20 @@ function build(t: Ctx, corsOrigins?: string[]) {
       assignmentRoles: [],
       verifiedAt: new Date(),
     }),
-    createAccount: async () => {
+    registerPending: async () => {
+      throw new Error('not used');
+    },
+    inTransaction: async () => {
+      throw new Error('not used');
+    },
+    verifyPendingEmail: async () => {
+      throw new Error('not used');
+    },
+    resetPassword: async () => {
       throw new Error('not used');
     },
   };
-  const app = buildApp({ db: { query: async () => ({}) }, sessionStore, accounts, corsOrigins });
+  const app = buildApp({ mailer: createMemoryMailer(), db: { query: async () => ({}) }, sessionStore, accounts, verification: stubAccountDeps().verification, corsOrigins });
   let handlerCalls = 0;
   app.get('/test/protected', { config: { access: ['student'] } }, async () => {
     handlerCalls += 1;
@@ -113,7 +125,7 @@ test('a protected route still demands a token for a listed origin', async (t) =>
 
 test('a protected route works with a token from a listed origin', async (t) => {
   const { app, sessionStore, handlerCalls } = build(t, [LISTED]);
-  const token = await sessionStore.issue('11111111-1111-1111-1111-111111111111');
+  const token = (await sessionStore.issue('11111111-1111-1111-1111-111111111111', { passwordHash: 'h' }))!;
   const response = await app.inject({
     method: 'GET',
     url: '/test/protected',
@@ -159,10 +171,26 @@ test('a listed preflight sets a ten-minute max age', async (t) => {
   assert.equal(response.headers['access-control-max-age'], '600');
 });
 
-test('a listed-origin response exposes retry-after', async (t) => {
+test('a listed-origin response exposes retry-after, etag, and plan version headers and preflight allows if-none-match', async (t) => {
   const { app } = build(t, [LISTED]);
   const response = await app.inject({ method: 'GET', url: '/health', headers: { origin: LISTED } });
-  assert.match(String(response.headers['access-control-expose-headers']), /retry-after/i);
+  const exposed = String(response.headers['access-control-expose-headers']);
+  assert.match(exposed, /retry-after/i);
+  assert.match(exposed, /x-plan-version/i);
+  assert.match(exposed, /x-plan-hash/i);
+  assert.match(exposed, /etag/i);
+
+  const pre = await app.inject({
+    method: 'OPTIONS',
+    url: '/plans/my',
+    headers: {
+      origin: LISTED,
+      'access-control-request-method': 'GET',
+      'access-control-request-headers': 'authorization, if-none-match',
+    },
+  });
+  assert.equal(pre.statusCode, 204);
+  assert.match(String(pre.headers['access-control-allow-headers']), /if-none-match/i);
 });
 
 test('a user-defined OPTIONS wildcard route without an access declaration still fails registration', (t) => {

@@ -1,3 +1,4 @@
+import { choiceSummary } from '@/data/groups';
 import type { NotificationPreferenceKey, Preferences } from '@/data/preferences';
 import type { AuthUser } from '@/services/auth-types';
 
@@ -83,7 +84,7 @@ export function profileDescription(user: Pick<AuthUser, 'role' | 'field' | 'grou
     parts.push(user.field);
   }
   if (user.groups) {
-    parts.push(`${user.groups.deanGroup}, ${user.groups.lab}`);
+    parts.push(user.groups.plan ? choiceSummary(user.groups) : `${user.groups.deanGroup}, ${user.groups.lab}`);
   }
   return parts.join(' · ');
 }

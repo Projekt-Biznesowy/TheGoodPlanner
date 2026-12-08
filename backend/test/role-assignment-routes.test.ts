@@ -6,7 +6,9 @@ import { createRoleAssignmentsRepo } from '../src/accounts/role-assignments-repo
 import { buildApp } from '../src/app.ts';
 import { createPgSessionStore } from '../src/session/pg-session-store.ts';
 import { createDeanGroup } from './support/groups.ts';
+import { createMemoryMailer } from './support/memory-mailer.ts';
 import { createMigratedTestDatabase, type CleanupContext } from './support/test-db.ts';
+import { createTestVerification } from './support/test-verification.ts';
 
 const PASSWORD = 'correct-horse-battery';
 const ADMIN = 'admin@pk.edu.pl';
@@ -24,6 +26,8 @@ async function setup(t: CleanupContext) {
     db: pool,
     sessionStore: createPgSessionStore(pool),
     accounts: createAccountsRepo(pool),
+    mailer: createMemoryMailer(),
+    verification: createTestVerification(pool),
     roleAssignments,
   });
   t.after(() => app.close());
@@ -31,7 +35,8 @@ async function setup(t: CleanupContext) {
   const createUser = async (email: string, { verified = true } = {}) => {
     const created = await app.inject({ method: 'POST', url: '/auth/sign-up', payload: { email, password: PASSWORD } });
     assert.equal(created.statusCode, 201);
-    const id: string = created.json().id;
+    const { rows } = await pool.query<{ id: string }>('SELECT id FROM app_user WHERE email = $1', [email]);
+    const id = rows[0]!.id;
     if (verified) await pool.query('UPDATE app_user SET email_verified_at = now() WHERE id = $1', [id]);
     return id;
   };

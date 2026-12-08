@@ -50,13 +50,15 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         styles.base,
-        { height, borderRadius: radius, backgroundColor: colors.bg, borderColor: colors.border },
+        { minHeight: height, borderRadius: radius, backgroundColor: colors.bg, borderColor: colors.border },
         pressed && !blocked && styles.pressed,
       ]}>
       <View style={styles.content}>
         {loading ? <ActivityIndicator size="small" color={colors.fg} /> : null}
         {icon && !loading ? <Icon name={icon} size={18} color={colors.fg} /> : null}
-        <Text style={[styles.label, { color: colors.fg, fontSize }]}>{label}</Text>
+        <Text numberOfLines={2} style={[styles.label, { color: colors.fg, fontSize }]}>
+          {label}
+        </Text>
       </View>
     </Pressable>
   );
@@ -69,13 +71,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 14,
+    paddingVertical: 6,
   },
   content: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    maxWidth: '100%',
   },
   label: {
+    flexShrink: 1,
+    textAlign: 'center',
     ...font(700),
   },
   pressed: {

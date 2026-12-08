@@ -65,7 +65,7 @@ export function planOccurrences({ week, base, series, calendar }: PlanSource): P
       continue;
     }
     for (const item of day.classes) {
-      if (!item.cancelled && meetsOn(calendar, item.recurrence, day.date)) {
+      if (!item.cancelled && meetsOn(calendar, item, day.date)) {
         occurrences.push(toOccurrence(item, day.date));
       }
     }
@@ -91,7 +91,7 @@ export function planOccurrences({ week, base, series, calendar }: PlanSource): P
         }
         const meeting = liveTeamsUrls.has(item.id) ? { ...item, teamsUrl: liveTeamsUrls.get(item.id) } : item;
         for (const date of dates) {
-          if (!shownDates.has(date) && teachingDay(calendar, date) && meetsOn(calendar, meeting.recurrence, date)) {
+          if (!shownDates.has(date) && teachingDay(calendar, date) && meetsOn(calendar, meeting, date)) {
             occurrences.push(toOccurrence(meeting, date));
           }
         }
@@ -174,9 +174,12 @@ function utcStamp(now: Date): string {
 }
 
 function eventLines(occurrence: PlanOccurrence, stamp: string, kindLabels: Record<ClassKind, string>): string[] {
-  const description = occurrence.teamsUrl
-    ? `Prowadzący: ${occurrence.lecturer}\nTeams: ${occurrence.teamsUrl}`
-    : `Prowadzący: ${occurrence.lecturer}`;
+  const description = [
+    occurrence.lecturer ? `Prowadzący: ${occurrence.lecturer}` : '',
+    occurrence.teamsUrl ? `Teams: ${occurrence.teamsUrl}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
   return [
     'BEGIN:VEVENT',
     `UID:${occurrence.classId}-${compactDate(occurrence.date)}@thegoodplanner`,
@@ -185,7 +188,7 @@ function eventLines(occurrence: PlanOccurrence, stamp: string, kindLabels: Recor
     `DTEND;TZID=Europe/Warsaw:${localStamp(occurrence.date, occurrence.endTime)}`,
     `SUMMARY:${escapeText(`${occurrence.title} (${kindLabels[occurrence.kind]})`)}`,
     `LOCATION:${escapeText(occurrence.room)}`,
-    `DESCRIPTION:${escapeText(description)}`,
+    ...(description ? [`DESCRIPTION:${escapeText(description)}`] : []),
     'END:VEVENT',
   ];
 }

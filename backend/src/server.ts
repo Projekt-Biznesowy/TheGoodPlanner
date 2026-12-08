@@ -1,17 +1,27 @@
 import { createAccountsRepo } from './accounts/accounts-repo.ts';
+import { createVerificationRepo } from './accounts/verification-repo.ts';
 import { getDummyHash } from './accounts/password.ts';
 import { createRoleAssignmentsRepo } from './accounts/role-assignments-repo.ts';
 import { buildApp } from './app.ts';
-import { loadConfig } from './config.ts';
+import { loadCodeHmacKey, loadConfig, loadMailConfig } from './config.ts';
 import { createPool } from './db.ts';
 import { loadLocalEnv } from './env.ts';
+import { createGroupsRepo } from './groups/groups-repo.ts';
+import { createPlanImportRepo } from './imports/import-repo.ts';
+import { createPlansRepo } from './plans/plan-repo.ts';
+import { createSmtpMailer } from './mail/smtp-mailer.ts';
 import { createPgSessionStore } from './session/pg-session-store.ts';
 
 loadLocalEnv();
 
 let config: ReturnType<typeof loadConfig>;
+let codeHmacKey: Buffer;
+let mailer: ReturnType<typeof createSmtpMailer>;
 try {
   config = loadConfig();
+  codeHmacKey = loadCodeHmacKey();
+  const mailConfig = loadMailConfig();
+  mailer = createSmtpMailer({ url: mailConfig.smtpUrl, from: mailConfig.from, requireTls: mailConfig.requireTls });
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   console.error(`Invalid configuration: ${message}`);
@@ -24,6 +34,14 @@ const app = buildApp({
   sessionStore: createPgSessionStore(pool),
   accounts: createAccountsRepo(pool),
   roleAssignments: createRoleAssignmentsRepo(pool),
+  planImports: createPlanImportRepo(pool),
+
+  groups: createGroupsRepo(pool),
+
+  plans: createPlansRepo(pool),
+
+  mailer,
+  verification: createVerificationRepo(pool, { key: codeHmacKey }),
   corsOrigins: config.corsOrigins,
   logger: true,
 });

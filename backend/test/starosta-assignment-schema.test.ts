@@ -28,7 +28,7 @@ const insertStarosta =
 const revoke =
   'UPDATE role_assignment SET active = false, revoked_by = $2, revoked_at = now() WHERE id = $1';
 
-async function migrateDownTo0006(databaseUrl: string) {
+async function migrateDownOne(databaseUrl: string) {
   return runner({
     databaseUrl,
     dir: DEFAULT_MIGRATIONS_DIR,
@@ -144,14 +144,14 @@ test('deleting a group that has a starosta assignment is rejected', async (t) =>
   await rejects(pool, 'DELETE FROM student_group WHERE id = $1', [groupId], '23503');
 });
 
-test('migration 0008 down restores the group code as text scope and drops the new columns', async (t) => {
+test('migration 0010 down restores the group code as text scope and drops the new columns', async (t) => {
   const { pool, databaseUrl } = await createMigratedTestDatabase(t);
   const userId = await createUser(pool, 'a@student.pk.edu.pl');
   const { groupId } = await createDeanGroup(pool, 'GL4');
   await pool.query(insertStarosta, [userId, groupId]);
 
-  const down = await migrateDownTo0006(databaseUrl);
-  assert.deepEqual(down.map((m) => m.name), ['0008_starosta_assignment_scope']);
+  const down = await migrateDownOne(databaseUrl);
+  assert.deepEqual(down.map((m) => m.name), ['0010_starosta_assignment_scope']);
 
   const { rows: columns } = await pool.query<{ column_name: string }>(
     "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'role_assignment' ORDER BY column_name",
@@ -163,9 +163,9 @@ test('migration 0008 down restores the group code as text scope and drops the ne
   assert.deepEqual(rows, [{ role: 'starosta', scope: 'GL4', active: true }]);
 });
 
-test('migration 0008 up maps a unique dean group code to its group and drops starosta rows it cannot resolve', async (t) => {
+test('migration 0010 up maps a unique dean group code to its group and drops starosta rows it cannot resolve', async (t) => {
   const { pool, databaseUrl } = await createMigratedTestDatabase(t);
-  await migrateDownTo0006(databaseUrl);
+  await migrateDownOne(databaseUrl);
   const unique = await createDeanGroup(pool, 'GL5');
   await createDeanGroup(pool, 'GL6');
   await createDeanGroup(pool, 'GL6');
@@ -184,7 +184,7 @@ test('migration 0008 up maps a unique dean group code to its group and drops sta
   );
 
   const up = await runMigrations(databaseUrl, { logger: silentMigrationLogger });
-  assert.deepEqual(up.map((m) => m.name), ['0008_starosta_assignment_scope']);
+  assert.deepEqual(up.map((m) => m.name), ['0010_starosta_assignment_scope']);
 
   const { rows } = await pool.query(
     'SELECT user_id, role, student_group_id, active FROM role_assignment ORDER BY role',
@@ -195,9 +195,9 @@ test('migration 0008 up maps a unique dean group code to its group and drops sta
   ]);
 });
 
-test('migration 0008 up keeps only the oldest active starosta when old rows would break the new uniqueness', async (t) => {
+test('migration 0010 up keeps only the oldest active starosta when old rows would break the new uniqueness', async (t) => {
   const { pool, databaseUrl } = await createMigratedTestDatabase(t);
-  await migrateDownTo0006(databaseUrl);
+  await migrateDownOne(databaseUrl);
   await createDeanGroup(pool, 'GL7');
   await createDeanGroup(pool, 'GL8');
   const older = await createUser(pool, 'older@student.pk.edu.pl');

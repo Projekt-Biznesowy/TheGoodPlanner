@@ -8,6 +8,8 @@ import { createAccountsRepo } from '../src/accounts/accounts-repo.ts';
 import { buildApp } from '../src/app.ts';
 import { createPgSessionStore } from '../src/session/pg-session-store.ts';
 import { createThrowawayDatabase, type CleanupContext } from './support/test-db.ts';
+import { createMemoryMailer } from './support/memory-mailer.ts';
+import { createTestVerification } from './support/test-verification.ts';
 
 const DEMO_PASSWORD = 'demo-integration-password-2026';
 
@@ -23,9 +25,10 @@ async function setup(t: CleanupContext) {
   });
 
   const app = buildApp({
+    mailer: createMemoryMailer(),
     db: pool,
     sessionStore: createPgSessionStore(pool),
-    accounts: createAccountsRepo(pool),
+    accounts: createAccountsRepo(pool), verification: createTestVerification(pool),
   });
   t.after(() => app.close());
 
@@ -259,4 +262,20 @@ test('student tokens are forbidden on admin endpoints and sign-out revokes the s
   });
   assert.equal(adminSignOutLecturer.statusCode, 204);
   assert.equal((await me(lecturer.token)).statusCode, 401);
+});
+
+test('findByPkEmail returns an account only while its domain is in email_domain_role', async (t) => {
+  const { pool } = await setup(t);
+  const accountsRepo = createAccountsRepo(pool);
+  const email = 'student.demo@student.pk.edu.pl';
+
+  const found = await accountsRepo.findByPkEmail({ email, domain: 'student.pk.edu.pl' });
+  assert.equal(found?.email, email);
+  assert.equal(found?.baseRole, 'student');
+  assert.ok(found?.passwordHash.startsWith('$argon2id$'));
+  assert.equal(await accountsRepo.findByPkEmail({ email, domain: 'gmail.com' }), undefined);
+  assert.equal(await accountsRepo.findByPkEmail({ email: 'nobody@student.pk.edu.pl', domain: 'student.pk.edu.pl' }), undefined);
+
+  await pool.query("DELETE FROM email_domain_role WHERE domain = 'student.pk.edu.pl'");
+  assert.equal(await accountsRepo.findByPkEmail({ email, domain: 'student.pk.edu.pl' }), undefined);
 });

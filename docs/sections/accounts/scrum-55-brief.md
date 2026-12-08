@@ -41,7 +41,7 @@ After: an admin calls the API to list, assign and revoke; the write records `ass
 3. **Requests follow the app contract**: assign takes `{ email, deanGroup }`, revoke takes the dean group; the server resolves them to ids. A dean group code that matches several cohorts' groups is a 4xx with its own error id, never a silent pick. Differences from `src/services/role-assignments-types.ts` go to the contract note in `architecture.md`.
 4. **Revocation history**: add `revoked_by` and `revoked_at`, set together with `active = false` (a CHECK keeps them consistent).
 5. **No group membership required**: a verified student and an existing group are enough. Requiring a `group_membership` row is an open question for when group choice has a backend.
-6. **Migration number `0008`**, because SCRUM-52 (not merged yet) owns `0007`.
+~~6. **Migration number `0008`**, because SCRUM-52 (not merged yet) owns `0007`.~~ (2026-12-08: renumbered `0010`, because `main` took `0008` and `0009`.)
 
 ## Rules that are easy to break
 

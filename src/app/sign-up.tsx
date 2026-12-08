@@ -4,33 +4,41 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icon';
-import { Button, FormError, SelectField, StepHeader, TextField } from '@/components/ui';
+import { Button, ErrorState, FormError, LoadingState, SelectField, StepHeader, TextField } from '@/components/ui';
 import { font, MaxContentWidth, Radius } from '@/constants/theme';
-import { AUTH_ERRORS, REQUEST_FAILED } from '@/data/auth-messages';
+import { AUTH_ERRORS, REQUEST_FAILED, resendCooldownMessage } from '@/data/auth-messages';
 import { normalizeEmail, roleForEmail, validateSignUp } from '@/data/auth-rules';
-import { FIELDS } from '@/data/groups';
+import { useCohorts } from '@/hooks/use-plan-groups';
 import { useRequest } from '@/hooks/use-request';
 import { useTheme } from '@/hooks/use-theme';
 import { authService } from '@/services/auth';
+import { setPendingVerification } from '@/state/pending-verification';
 
-const FIELD_OPTIONS = FIELDS.map((field) => ({ value: field, label: field }));
-
-/** Sign-up, step 1 of 2 (Rejestracja.dc.html). Role comes from the PK e-mail domain; verification follows. */
+/**
+ * Sign-up, step 1 of 2 (Rejestracja.dc.html). Role comes from the PK e-mail domain; verification follows.
+ * "Kierunek i rocznik" lists the cohorts of the imported plan; step 2 starts on the one picked here.
+ */
 export default function SignUpScreen() {
   const theme = useTheme();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [field, setField] = useState(FIELDS[0]);
+  const cohorts = useCohorts();
+  const [pickedField, setField] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [takenEmail, setTakenEmail] = useState<string | null>(null);
   const [unsupportedEmail, setUnsupportedEmail] = useState<string | null>(null);
+  const [signUpError, setSignUpError] = useState<string | null>(null);
   const request = useRequest();
 
   const normalizedEmail = normalizeEmail(email);
   const detectedRole = roleForEmail(email);
   const isStudent = detectedRole === 'student';
+  const fieldOptions = cohorts.cohorts.map((cohort) => ({ value: cohort.label, label: cohort.label }));
+  const field = pickedField ?? fieldOptions[0]?.value ?? null;
+  // A student signs up with a cohort; the button waits until the cohorts of the imported plan are in.
+  const waitsForCohorts = isStudent && !field;
 
   const errors = submitted ? validateSignUp({ name, email, password }) : {};
   const emailError =
@@ -56,20 +64,45 @@ export default function SignUpScreen() {
     }
   };
 
+  const editName = (value: string) => {
+    setName(value);
+    setSignUpError(null);
+  };
+
   const editEmail = (value: string) => {
     setEmail(value);
     setTakenEmail(null);
     setUnsupportedEmail(null);
+    setSignUpError(null);
+  };
+
+  const editPassword = (value: string) => {
+    setPassword(value);
+    setSignUpError(null);
+  };
+
+  const editField = (value: string) => {
+    setField(value);
+    setSignUpError(null);
   };
 
   const submit = () => {
+    if (waitsForCohorts) {
+      return;
+    }
     setSubmitted(true);
+    setSignUpError(null);
     if (Object.keys(validateSignUp({ name, email, password })).length > 0) {
       return;
     }
     request.run(async () => {
       const result = await authService.signUp({ name, email, password, field: isStudent ? field : null });
       if (result.ok) {
+        setPendingVerification(result.email, {
+          password,
+          name: name.trim(),
+          field: isStudent ? field : null,
+        });
         router.push({
           pathname: '/verify-email',
           params: {
@@ -80,15 +113,26 @@ export default function SignUpScreen() {
         });
         return;
       }
-      if (result.error === 'email-taken') {
-        setTakenEmail(normalizeEmail(email));
-        return;
+      switch (result.error) {
+        case 'email-taken':
+          setTakenEmail(normalizeEmail(email));
+          return;
+        case 'unsupported-domain':
+          setUnsupportedEmail(normalizeEmail(email));
+          return;
+        case 'resend-cooldown':
+          setSignUpError(resendCooldownMessage(result.retryAfterSeconds));
+          return;
+        case 'invalid-input':
+          setSignUpError(AUTH_ERRORS.invalidInput);
+          return;
+        case 'network-error':
+          setSignUpError(AUTH_ERRORS.networkError);
+          return;
+        case 'server-error':
+          setSignUpError(AUTH_ERRORS.serverError);
+          return;
       }
-      if (result.error === 'unsupported-domain') {
-        setUnsupportedEmail(normalizeEmail(email));
-        return;
-      }
-      return false;
     });
   };
 
@@ -110,7 +154,7 @@ export default function SignUpScreen() {
           <TextField
             label="Imię i nazwisko"
             value={name}
-            onChangeText={setName}
+            onChangeText={editName}
             placeholder="np. Kasia Wiśniewska"
             autoCapitalize="words"
             autoComplete="name"
@@ -130,15 +174,34 @@ export default function SignUpScreen() {
           <TextField
             label="Hasło"
             value={password}
-            onChangeText={setPassword}
+            onChangeText={editPassword}
             placeholder="min. 10 znaków"
             secureTextEntry
             autoCapitalize="none"
             autoComplete="new-password"
             error={errors.password}
           />
-          {isStudent ? (
-            <SelectField label="Kierunek i rocznik" value={field} options={FIELD_OPTIONS} onChange={setField} />
+          {isStudent && field ? (
+            <SelectField label="Kierunek i rocznik" value={field} options={fieldOptions} onChange={editField} />
+          ) : null}
+          {isStudent && cohorts.status === 'loading' ? (
+            <LoadingState variant="cards" label="Wczytujemy kierunki i roczniki…" count={1} />
+          ) : null}
+          {isStudent && cohorts.status === 'error' ? (
+            <ErrorState
+              variant="banner"
+              title="Nie udało się wczytać kierunków"
+              description="Bez kierunku nie założysz konta studenta."
+              onRetry={cohorts.reload}
+            />
+          ) : null}
+          {isStudent && cohorts.status === 'ready' && !field ? (
+            <ErrorState
+              variant="banner"
+              title="Nie ma jeszcze planu"
+              description="Administrator nie wgrał jeszcze planu zajęć. Wróć tu, gdy plan będzie gotowy."
+              onRetry={cohorts.reload}
+            />
           ) : null}
         </View>
 
@@ -152,8 +215,15 @@ export default function SignUpScreen() {
 
       <View style={[styles.footer, { borderTopColor: theme.border, backgroundColor: theme.background }]}>
         <View style={[styles.shellWidth, styles.footerContent]}>
+          {signUpError ? <FormError message={signUpError} /> : null}
           {request.failed ? <FormError message={REQUEST_FAILED.signUp} /> : null}
-          <Button label="Załóż konto" height={50} loading={request.busy} onPress={submit} />
+          <Button
+            label="Załóż konto"
+            height={50}
+            disabled={waitsForCohorts}
+            loading={request.busy}
+            onPress={submit}
+          />
         </View>
       </View>
     </SafeAreaView>

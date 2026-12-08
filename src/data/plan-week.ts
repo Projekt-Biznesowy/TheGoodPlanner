@@ -51,8 +51,18 @@ function moveDay(day: ScheduleDay, calendar: SemesterCalendar, monday: string): 
     date,
     dayNumber: String(dayOfMonth(date)),
     fullDateLabel: `${WEEKDAYS[weekdayIndex(date)]}, ${dayOfMonth(date)} ${monthName(date)}`,
-    classes: inSemester(calendar, date) ? day.classes.filter((item) => meetsOn(calendar, item.recurrence, date)) : [],
+    classes: inSemester(calendar, date) ? day.classes.filter((item) => meetsOn(calendar, item, date)) : [],
   };
+}
+
+/** Text under a class title: room, plan-browser group, lecturer and the plan file's note, empty parts left out. */
+export function classMeta(item: ScheduleClassItem): string {
+  return [item.room, item.groupLabel, item.lecturer, item.note].filter(Boolean).join(' · ');
+}
+
+/** Line under the TERAZ title: room, lecturer and time, empty parts left out. */
+export function runningMeta(item: ScheduleClassItem): string {
+  return [item.room, item.lecturer, `${item.startTime}–${item.endTime}`].filter(Boolean).join(' · ');
 }
 
 /** The live plan moved to the week of `monday`: lecturers' changes kept, week A / B and semester bounds applied. */

@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { FastifyRequest } from 'fastify';
 import { createAccountsRepo } from '../src/accounts/accounts-repo.ts';
+import { createTestVerification } from './support/test-verification.ts';
 import { buildApp, type AppDeps } from '../src/app.ts';
 import type { Access } from '../src/auth/guard.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
 import { assignRole } from './support/groups.ts';
+import { createMemoryMailer } from './support/memory-mailer.ts';
 
 type Ctx = { after: (fn: () => Promise<void> | void) => void };
 
@@ -40,9 +42,10 @@ async function setup(t: Ctx, options: Options = {}) {
       ? options.callerFacts
       : async (principal: { id: string }) => ({ lecturerId: lecturerIds.get(principal.id) });
   const app = buildApp({
+    mailer: createMemoryMailer(),
     db: pool,
     sessionStore,
-    accounts: createAccountsRepo(pool),
+    accounts: createAccountsRepo(pool), verification: createTestVerification(pool),
     ...(callerFacts ? { callerFacts } : {}),
   });
   const access = { action: ACTION, resource: loader } as Access;
@@ -81,7 +84,7 @@ async function setup(t: Ctx, options: Options = {}) {
       await assignRole(pool, id, role);
     }
     if (lecturerId) lecturerIds.set(id, lecturerId);
-    return sessionStore.issue(id);
+    return (await sessionStore.issue(id, { passwordHash: 'not-a-real-hash' }))!;
   }
   const get = (url: string, token?: string) =>
     app.inject({ method: 'GET', url, ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}) });
@@ -166,7 +169,7 @@ test('the loader is not called without a token', async (t) => {
 
 async function unstarted(t: Ctx) {
   const { pool } = await createMigratedTestDatabase(t);
-  const app = buildApp({ db: pool, sessionStore: createMemorySessionStore(), accounts: createAccountsRepo(pool) });
+  const app = buildApp({ mailer: createMemoryMailer(), db: pool, sessionStore: createMemorySessionStore(), accounts: createAccountsRepo(pool), verification: createTestVerification(pool) });
   t.after(() => app.close());
   return app;
 }
@@ -222,9 +225,10 @@ test('an ownership route in an encapsulated plugin gets 403 for a non-owner and 
   const { pool } = await createMigratedTestDatabase(t);
   const sessionStore = createMemorySessionStore();
   const app = buildApp({
+    mailer: createMemoryMailer(),
     db: pool,
     sessionStore,
-    accounts: createAccountsRepo(pool),
+    accounts: createAccountsRepo(pool), verification: createTestVerification(pool),
     callerFacts: async () => ({ lecturerId: 'L1' }),
   });
   const access = {
@@ -242,7 +246,7 @@ test('an ownership route in an encapsulated plugin gets 403 for a non-owner and 
     `INSERT INTO app_user (email, password_hash, base_role, email_verified_at)
      VALUES ('n@pk.edu.pl', 'not-a-real-hash', 'lecturer', now()) RETURNING id`,
   );
-  const headers = { authorization: `Bearer ${await sessionStore.issue(rows[0]!.id)}` };
+  const headers = { authorization: `Bearer ${(await sessionStore.issue(rows[0]!.id, { passwordHash: 'not-a-real-hash' }))!}` };
   const own = await app.inject({ method: 'GET', url: '/nested/classes/c1', headers });
   const foreign = await app.inject({ method: 'GET', url: '/nested/classes/c2', headers });
   assert.equal(own.statusCode, 200);

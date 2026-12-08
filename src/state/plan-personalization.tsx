@@ -13,7 +13,9 @@ import {
   type SavedTab,
   serializePersonalizationStore,
   setTabAutoAdd,
+  restoreHidden,
   toggleAddedClass,
+  toggleHiddenClass,
   type UserPlanPersonalization,
   userData,
   withoutUser,
@@ -31,6 +33,10 @@ interface PlanPersonalizationValue {
   toggleAdded: (item: FieldClass) => void;
   saveTab: (filters: FieldFilters, autoAdd: boolean) => void;
   setTabAutoAdd: (tabId: string, autoAdd: boolean) => void;
+  /** Classes the user hid with "Ukryj u mnie" (SCRUM-60). */
+  hiddenClassIds: string[];
+  toggleHidden: (classId: string) => void;
+  restoreHidden: () => void;
   /** Removes the signed-in user's tabs and added classes (used when the account is deleted). */
   clearForCurrentUser: () => Promise<void>;
 }
@@ -39,7 +45,7 @@ const PlanPersonalizationContext = createContext<PlanPersonalizationValue | null
 
 /**
  * Saved plan tabs and classes added from the plan browser, kept on the device for each user.
- * The official plan in `ScheduleProvider` is never changed.
+ * The official plan in `PlanRepositoryProvider` is never changed.
  */
 export function PlanPersonalizationProvider({ children }: { children: ReactNode }) {
   const { user } = useSession();
@@ -94,6 +100,9 @@ export function PlanPersonalizationProvider({ children }: { children: ReactNode 
       saveTab: (filters, autoAdd) =>
         update((current) => saveTab(current, filters, autoAdd, tabLabel(filters, ClassKindLabels))),
       setTabAutoAdd: (tabId, autoAdd) => update((current) => setTabAutoAdd(current, tabId, autoAdd)),
+      hiddenClassIds: mine.hiddenClassIds ?? [],
+      toggleHidden: (classId) => update((current) => toggleHiddenClass(current, classId)),
+      restoreHidden: () => update((current) => restoreHidden(current)),
       clearForCurrentUser: async () => {
         if (userKey) {
           write(withoutUser(latest.current, userKey));

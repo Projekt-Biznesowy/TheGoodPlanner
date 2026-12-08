@@ -5,10 +5,12 @@ import { promisify } from 'node:util';
 import { test } from 'node:test';
 import type { Pool } from 'pg';
 import { createAccountsRepo } from '../src/accounts/accounts-repo.ts';
+import { createTestVerification } from './support/test-verification.ts';
 import { buildApp } from '../src/app.ts';
 import { seedAdmin } from '../scripts/seed-admin.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
+import { createMemoryMailer } from './support/memory-mailer.ts';
 
 type Ctx = { after: (fn: () => Promise<void> | void) => void };
 
@@ -179,9 +181,10 @@ test('the seeded admin signs in and reaches an admin-only route', async (t) => {
   const { pool, seed } = await setup(t);
   await seed();
   const app = buildApp({
+    mailer: createMemoryMailer(),
     db: pool,
     sessionStore: createMemorySessionStore(),
-    accounts: createAccountsRepo(pool),
+    accounts: createAccountsRepo(pool), verification: createTestVerification(pool),
   });
   t.after(() => app.close());
   app.get('/test/admin', { config: { access: ['admin'] } }, async () => ({ ok: true }));

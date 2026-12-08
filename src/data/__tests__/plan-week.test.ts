@@ -2,7 +2,7 @@ import { describe, expect, test } from '@jest/globals';
 
 import { SCHEDULE_DAYS, type ScheduleClassItem, type ScheduleDay } from '@/data/mock-schedule';
 import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
-import { browsedWeek, datedWeek, runningClass, seriesWeek, weekLabel } from '@/data/plan-week';
+import { browsedWeek, classMeta, datedWeek, runningClass, runningMeta, seriesWeek, weekLabel } from '@/data/plan-week';
 
 const calendar = WINTER_SEMESTER_2026;
 
@@ -145,5 +145,33 @@ describe('browsed week', () => {
 
   test('9.11 shows the holiday on Wednesday', () => {
     expect(pick('2026-11-09')[2].date).toBe('2026-11-11');
+  });
+});
+
+describe('classMeta', () => {
+  const demo = SCHEDULE_DAYS[0].classes[1];
+
+  test('the demo plan keeps its card text', () => {
+    expect(classMeta(demo)).toBe('s. 2.14 · dr Anna Nowak');
+    expect(classMeta({ ...demo, groupLabel: 'GL2 · L5' })).toBe('s. 2.14 · GL2 · L5 · dr Anna Nowak');
+  });
+
+  test('a note from the plan file comes last and an empty lecturer is left out', () => {
+    expect(classMeta({ ...demo, room: 's. 1/15', lecturer: 'Ból Marcin', note: 'co 2 tygodnie' })).toBe(
+      's. 1/15 · Ból Marcin · co 2 tygodnie',
+    );
+    expect(classMeta({ ...demo, room: 's. S2', lecturer: '' })).toBe('s. S2');
+  });
+});
+
+describe('runningMeta', () => {
+  const demo = SCHEDULE_DAYS[0].classes[1];
+
+  test('room, lecturer and time of the class running now', () => {
+    expect(runningMeta(demo)).toBe('s. 2.14 · dr Anna Nowak · 10:15–11:45');
+  });
+
+  test('a class without a lecturer has no empty part', () => {
+    expect(runningMeta({ ...demo, lecturer: '' })).toBe('s. 2.14 · 10:15–11:45');
   });
 });

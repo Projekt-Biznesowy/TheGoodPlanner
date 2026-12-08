@@ -8,7 +8,9 @@ import { buildApp } from '../src/app.ts';
 import type { Access } from '../src/auth/guard.ts';
 import { createPgSessionStore } from '../src/session/pg-session-store.ts';
 import { createDeanGroup } from './support/groups.ts';
+import { createMemoryMailer } from './support/memory-mailer.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
+import { createTestVerification } from './support/test-verification.ts';
 
 type Ctx = { after: (fn: () => Promise<void> | void) => void };
 
@@ -27,7 +29,14 @@ async function setup(t: Ctx) {
   const { pool } = await createMigratedTestDatabase(t);
   const sessionStore = createPgSessionStore(pool);
   const roleAssignments = createRoleAssignmentsRepo(pool);
-  const app = buildApp({ db: pool, sessionStore, accounts: createAccountsRepo(pool), roleAssignments });
+  const app = buildApp({
+    db: pool,
+    sessionStore,
+    accounts: createAccountsRepo(pool),
+    mailer: createMemoryMailer(),
+    verification: createTestVerification(pool),
+    roleAssignments,
+  });
 
   const counts = { handler: 0 };
   const access = {
@@ -57,7 +66,7 @@ async function setup(t: Ctx) {
 
   async function signedInStudent(email: string) {
     const id = await createUser(pool, email);
-    return { id, token: await sessionStore.issue(id) };
+    return { id, token: (await sessionStore.issue(id, { passwordHash: 'not-a-real-hash' }))! };
   }
   async function assign(email: string, deanGroup: string) {
     const result = await roleAssignments.assign({ email, deanGroup, assignedBy: adminId });

@@ -19,13 +19,15 @@ Run these commands from the repository root:
    cp backend/.env.example backend/.env
    ```
 
+   Then put a value after `CODE_HMAC_KEY=` in `backend/.env` (the server refuses to start without it; the generator command is in the table below).
+
 2. Install backend dependencies:
 
    ```sh
    npm --prefix backend install
    ```
 
-3. Start PostgreSQL 17 in Docker Compose and wait until it is healthy:
+3. Start PostgreSQL 17 and the Mailpit inbox in Docker Compose and wait until both are healthy:
 
    ```sh
    docker compose -f backend/docker-compose.yml up -d --wait
@@ -66,6 +68,9 @@ Configuration is loaded by [`src/env.ts`](./src/env.ts) (which reads `backend/.e
 |---|---|---|---|
 | `PORT` | No | `3000` | HTTP listen port (`1`–`65535`). |
 | `CORS_ORIGINS` | No | none | Comma-separated exact origins (`scheme://host[:port]`, no path, no `*`) allowed to call the API from a browser, e.g. `http://localhost:8081` for Expo web. Empty or unset allows no origin. The phone app sends no `Origin` and is unaffected. |
+| `CODE_HMAC_KEY` | Yes (server) | — | Server secret for hashing one-time e-mail codes: 64 hex characters (32 bytes). The server refuses to start without it. Generate with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Changing it invalidates every code that is still live. Not needed for `db:*` scripts or tests. |
+| `SMTP_URL` | Yes (server) | — | SMTP connection URL (`smtp://` or `smtps://`) the server sends one-time codes through. In development it points at the Mailpit container, e.g. `smtp://planner:change-me@127.0.0.1:54331`. With `NODE_ENV=production` the host must not be `localhost`, `127.0.0.1`, `::1` or `mailpit`. Error messages never echo the URL. Not needed for `db:*` scripts or tests. |
+| `MAIL_FROM` | Yes (server) | — | Sender address of the codes, e.g. `TheGoodPlanner <no-reply@thegoodplanner.test>`; one line. The server refuses to start without it. |
 | `DATABASE_URL` | Yes* | — | Primary PostgreSQL connection URL (`postgres://` or `postgresql://`, with host and database name). |
 | `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | Yes* | — | Libpq-style fallback used when `DATABASE_URL` is not set; if any is set, all five are required. |
 | `TEST_DATABASE_URL` | For tests | — | PostgreSQL URL used by `npm test` to create and drop isolated throwaway databases. Must not point to the same host, port, and database as `DATABASE_URL` / `PG*`. |
@@ -77,6 +82,18 @@ Configuration is loaded by [`src/env.ts`](./src/env.ts) (which reads `backend/.e
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | For `seed:admin` | — | First admin account, see below. Set them in the shell, never in a committed file. |
 
 \* Either `DATABASE_URL` or the full set of `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` must be provided.
+
+## Development inbox (Mailpit)
+
+The server sends e-mail only through SMTP. In development the SMTP server is [Mailpit](https://mailpit.axllent.org/), a container that accepts any message and keeps it in memory; nothing leaves your machine and nothing is written to the backend log.
+
+```sh
+docker compose -f backend/docker-compose.yml up -d --wait mailpit
+```
+
+- SMTP: `127.0.0.1:54331` (set `SMTP_URL` and `MAIL_FROM` from `.env.example`).
+- Inbox (web UI): http://127.0.0.1:54332. A sign-up code appears there as a Polish message with the 6-digit code.
+- Both ports are bound to `127.0.0.1` only. `docker compose down` clears the inbox.
 
 ## Scripts
 
@@ -100,7 +117,7 @@ Run inside `backend/` (or from the repository root with `npm --prefix backend ru
 - **Migrations** live in [`migrations/`](./migrations) as numbered SQL files (for example `0001_init.sql`) containing `-- Up Migration` and `-- Down Migration` markers for `node-pg-migrate`. All pending migrations run in one transaction, so a file must not contain its own `BEGIN`/`COMMIT` or `CONCURRENTLY` statements.
 - **Tests** use `TEST_DATABASE_URL` (separate from `DATABASE_URL`). Each integration test creates a throwaway database via the `/postgres` admin database on the `TEST_DATABASE_URL` server, runs migrations on it, and drops it with `DROP DATABASE ... WITH (FORCE)` in `t.after()`. Make sure the `TEST_DATABASE_URL` role has `CREATEDB` privileges (the default `planner` role in Docker Compose and `postgres` in CI both do).
 
-### Accounts schema (`0002`–`0004`, `0008`)
+### Accounts schema (`0002`–`0004`, `0010`)
 
 | Table | Purpose | Key columns & constraints |
 |---|---|---|
@@ -108,7 +125,7 @@ Run inside `backend/` (or from the repository root with `npm --prefix backend ru
 | `email_domain_role` | PK e-mail domain → base role mapping | `id`, lowercase unique `domain`, `role` (`student` \| `lecturer`); seeded with `student.pk.edu.pl` → `student`, `doktorant.pk.edu.pl` → `student`, `pk.edu.pl` → `lecturer` |
 | `email_verification` | OTP hashes for e-mail verification and password reset | `id`, `user_id` (`ON DELETE CASCADE`), `purpose` (`email_verify` \| `password_reset`), 32-byte `bytea` `code_hash`, `attempts`, `max_attempts`, `expires_at`, `used_at`, `created_at` |
 | `session` | Server-side opaque session hashes | `id`, 32-byte SHA-256 `token_hash`, `user_id` (`ON DELETE CASCADE`), `created_at`, `last_used_at`, `expires_at`, `revoked_at` |
-| `role_assignment` | Elevated role grants (`starosta`, `admin`) | `id`, `user_id` (`ON DELETE CASCADE`), `role`, `student_group_id` (FK `student_group`, required for `starosta`, empty for `admin`; replaced the text `scope` in `0008`), `assigned_by`, `active`, `revoked_by`, `revoked_at` (both set only on an inactive row), `created_at`; at most one active admin row per user, one active starosta per group and one active group per starosta (partial unique indexes) |
+| `role_assignment` | Elevated role grants (`starosta`, `admin`) | `id`, `user_id` (`ON DELETE CASCADE`), `role`, `student_group_id` (FK `student_group`, required for `starosta`, empty for `admin`; replaced the text `scope` in `0010`), `assigned_by`, `active`, `revoked_by`, `revoked_at` (both set only on an inactive row), `created_at`; at most one active admin row per user, one active starosta per group and one active group per starosta (partial unique indexes) |
 
 ## Seeding dev demo accounts (`db:seed`)
 
@@ -139,7 +156,11 @@ ADMIN_EMAIL=admin@pk.edu.pl ADMIN_PASSWORD='<long secret>' npm run seed:admin
 | Method & path | Access | Responses |
 |---|---|---|
 | `GET /health` | public | `200 {"status":"ok","database":"ok"}` or `503 {"status":"error","database":"unreachable"}` |
-| `POST /auth/sign-up` | public | `201 {id, email, role, verified}`; `400 invalid-input`; `409 email-taken` |
+| `POST /auth/sign-up` | public | `201 {status: 'pending-verification', email, role, expiresInSeconds, resendAfterSeconds}` and a 6-digit code by e-mail; `400 invalid-input` or `unsupported-domain`; `409 email-taken`; `429 resend-cooldown` with `retryAfterSeconds` and `Retry-After` |
+| `POST /auth/verify-email` | public | body `{email, code, password}`; `200 {token, user: {id, email, role}}`; `400 invalid-input`, `invalid-code`, `code-expired`, `code-blocked`; `429 too-many-attempts` with `Retry-After` |
+| `POST /auth/resend-code` | public | body `{email, purpose}` (`email-verify` or `password-reset`); `200 {email, expiresInSeconds, resendAfterSeconds}` for every address; `400 invalid-input`; `429 resend-cooldown` with `retryAfterSeconds` and `Retry-After` |
+| `POST /auth/password-reset/request` | public | body `{email}`; same answers as `resend-code` with `password-reset` |
+| `POST /auth/password-reset/confirm` | public | body `{email, code, newPassword}`; `200 {ok: true}`, revokes every session of the account and verifies it; `400 invalid-input`, `invalid-code`, `code-expired`, `code-blocked`; `429 too-many-attempts` with `Retry-After` |
 | `POST /auth/sign-in` | public | `200 {token, user: {id, email, role}}`; `400 invalid-input`; `401 invalid-credentials`; `403 unverified`; `429 too-many-attempts` with `Retry-After` |
 | `GET /auth/me` | any signed-in role | `200 {id, email, role}`; `401 unauthorized` |
 | `POST /auth/sign-out` | any signed-in role | `204`, ends the current session; `401 unauthorized` |
@@ -148,6 +169,8 @@ ADMIN_EMAIL=admin@pk.edu.pl ADMIN_PASSWORD='<long secret>' npm run seed:admin
 | `GET /admin/starostas` | admin (action `assign-starosta`) | `200 {groups: [{groupId, cohortId, deanGroup, starosta: {userId, email, assignedBy, assignedByEmail, assignedAt} \| null}]}`; `401`; `403 forbidden` |
 | `POST /admin/starostas` | admin (action `assign-starosta`) | body `{email, deanGroup}`; `201` the group with its new starosta; `400 invalid-input`; `401`; `403 forbidden`; `404 no-account`, `unknown-group`; `422 not-verified-student`, `target-is-admin`, `not-dean-group`, `ambiguous-group`; `409 group-taken`, `already-starosta` (with `otherGroup`) |
 | `DELETE /admin/starostas/:deanGroup` | admin (action `assign-starosta`) | `200 {groupId, cohortId, deanGroup, userId, revokedBy, revokedAt}`; `400 invalid-input`; `401`; `403 forbidden`; `404 unknown-group`, `no-active-starosta`; `422 not-dean-group`, `ambiguous-group` |
+| `GET /groups` | any signed-in role | query `?cohortId=&kind=&parentGroupId=`; `200 {cohortId, groups}` (falls back to caller's `group_membership` cohort when `cohortId` omitted); `400 invalid-input`; `401 unauthorized`; `404 not-found` |
+| `PUT /users/me/groups` | `student`, `starosta` | body `{cohortId, deanGroupId, labGroupId?, exerciseGroupId?, languageGroupId?}`; one-time save (`app_user FOR UPDATE` + `choose-own-groups`); `200 {choice, planVersion, planHash}`; `400 invalid-input`; `401 unauthorized`; `403 forbidden`; `404 not-found`; `409 already-chosen` |
 
 Every route declares who may call it in `config.access`; a route without a valid declaration stops the server at start. There are three forms:
 
@@ -165,10 +188,14 @@ The starosta endpoints take the assigner and revoker from the session, never fro
 
 ## Not working yet
 
-- There is no e-mail verification or password-reset endpoint yet (`email_verification` table schema is in place for upcoming work), so accounts are verified only by `db:seed` (dev/test), `seed:admin`, or by hand in the database.
+- No production mail provider is configured: `SMTP_URL` must be set by whoever deploys, and the server refuses local hosts when `NODE_ENV=production`.
+- Sign-in, resend and reset limits are kept in server memory: a restart resets them and each instance counts on its own. Behind a reverse proxy set `trustProxy` first, otherwise every client shares one IP counter.
+- No account expiry for unverified sign-ups, no group seat-capacity enforcement (`capacity: null, full: false` until `SCRUM-92`), and no endpoints yet for group change requests, personal/field plans, or change notices.
 - No domain endpoint uses the starosta scope yet; it is proved only on a test-only route. The app's admin panel still runs on its mock (C6 switches it).
 - A dean group code shared by dean groups of several cohorts can be neither assigned nor revoked (`422 ambiguous-group`) until the API accepts a group id. `GET /admin/starostas` lists every dean group of every cohort with no filter. Codes are case-sensitive.
 - There is no endpoint to assign or revoke the admin role; further admins come from `seed:admin`.
+
+Differences between these endpoints and the app's `src/services/auth-types.ts` are listed in the contract note in [`architecture.md`](../docs/sections/accounts/architecture.md#contract-note-for-c6-and-kacper-korpacki).
 
 ## Directory layout
 
@@ -179,6 +206,9 @@ backend/
   src/
     accounts/         sign-up, sign-in, password hashing, attempt limit, role resolution, starosta assignment
     auth/             route guard with default deny (guard.ts), pure permission matrix (permissions.ts)
+    groups/           group list and one-time group choice (group-rules.ts, groups-repo.ts, routes.ts)
+    imports/          admin-only XLSX/XLS plan import (plan-parser.ts, import-repo.ts, routes.ts)
+    mail/             Mailer interface, SMTP implementation (nodemailer), code e-mail text
     session/          session store interface and its PostgreSQL implementation
     app.ts            buildApp(deps) Fastify instance and error handler
     config.ts         env configuration and validation
@@ -189,5 +219,5 @@ backend/
     support/          throwaway test database lifecycle, in-memory session store
     *.test.ts         unit and PostgreSQL integration tests
   .env.example        placeholder env template
-  docker-compose.yml  local PostgreSQL 17 service
+  docker-compose.yml  local PostgreSQL 17 and Mailpit services
 ```

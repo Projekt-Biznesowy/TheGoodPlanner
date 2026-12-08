@@ -15,6 +15,18 @@ export interface PlanTab {
 /** How often a class series meets (`class_series.recurrence` in the data model): every week, or week A / B only. */
 export type ClassRecurrence = 'weekly' | 'weekA' | 'weekB';
 
+/** Date rules of a class from the plan file, on top of its week A / B (ISO dates, inclusive). */
+export interface DateRule {
+  /** Meets only on these dates. */
+  only?: string[];
+  /** Does not meet on these dates. */
+  except?: string[];
+  from?: string;
+  until?: string;
+  /** Meets in the week of this date and then every second week. */
+  everyOtherWeekFrom?: string;
+}
+
 export interface ScheduleClassItem {
   id: string;
   startTime: string;
@@ -34,6 +46,10 @@ export interface ScheduleClassItem {
   teamsUrl?: string;
   /** Week A / B classes; every week when missing. */
   recurrence?: ClassRecurrence;
+  /** Date rules from the plan file ("bez 06.10", "12.11, 19.11", "I połowa"); none in the demo plan. */
+  dates?: DateRule;
+  /** Short note for the card, e.g. the plan's "co 2 tygodnie" or "osoby zapisane". */
+  note?: string;
   /** Set on classes added from the plan browser, e.g. "GL2 · L5". */
   groupLabel?: string;
 }
