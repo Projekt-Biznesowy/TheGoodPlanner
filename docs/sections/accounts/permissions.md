@@ -66,7 +66,7 @@ Content, not permission: a lecturer's plan is the classes with `class.lecturerId
 
 ### Preconditions (checked by the endpoint, not by `can`)
 
-- `assign-starosta`: the target's verified base role is `student`, otherwise a 4xx that is not 403; the write records `assigned_by = caller.userId`.
+- `assign-starosta`: the target's verified base role is `student` and the target holds no active `admin` role, otherwise a 4xx that is not 403 (`422 not-verified-student`, `422 target-is-admin`); the write records `assigned_by = caller.userId` and a revoke records `revoked_by = caller.userId`. Since SCRUM-55 the group is one dean group (`role_assignment.student_group_id`), so `caller.scopeCohortIds` is always empty and a cohort-wide scope (assumption 2) has no assignment form yet. Every refusal id is in `architecture.md`, section "Starosta role endpoints (SCRUM-55)".
 
 ### Public actions
 

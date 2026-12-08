@@ -542,7 +542,8 @@ test('GET /plans/my uses fallbackSemesterCalendar with a Monday weekAStart when 
   const { pool, app, token, studentId } = await setup(t);
 
   const facultyRes = await pool.query<{ id: string }>(
-    `INSERT INTO faculty (code, name) VALUES ('WIiM', 'Wydział Informatyki i Matematyki') RETURNING id`,
+    `INSERT INTO faculty (code, name) VALUES ('WIiM', 'Wydział Informatyki i Matematyki')
+     ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
   );
   const fieldRes = await pool.query<{ id: string }>(
     `INSERT INTO field_of_study (faculty_id, name, degree, study_mode)

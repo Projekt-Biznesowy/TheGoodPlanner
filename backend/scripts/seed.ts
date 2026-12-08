@@ -15,7 +15,7 @@ export interface DemoAccountSeed {
   baseRole: BaseRole;
   role: EffectiveRole;
   assignmentRole: 'starosta' | 'admin' | null;
-  assignmentScope: string | null;
+  assignmentGroupCode: string | null;
 }
 
 export interface SeedDatabaseOptions {
@@ -29,6 +29,7 @@ export interface SeedResult {
   metaInserted: number;
   domainRolesInserted: number;
   usersInserted: number;
+  demoGroupRowsInserted: number;
   roleAssignmentsInserted: number;
 }
 
@@ -42,34 +43,36 @@ export const BASELINE_DOMAIN_ROLES: ReadonlyArray<readonly [string, BaseRole]> =
   ['pk.edu.pl', 'lecturer'],
 ];
 
+export const DEMO_DEAN_GROUP_CODE = 'GL1';
+
 export const DEMO_ACCOUNTS: readonly DemoAccountSeed[] = [
   {
     email: 'student.demo@student.pk.edu.pl',
     baseRole: 'student',
     role: 'student',
     assignmentRole: null,
-    assignmentScope: null,
+    assignmentGroupCode: null,
   },
   {
     email: 'starosta.demo@student.pk.edu.pl',
     baseRole: 'student',
     role: 'starosta',
     assignmentRole: 'starosta',
-    assignmentScope: 'demo-group',
+    assignmentGroupCode: DEMO_DEAN_GROUP_CODE,
   },
   {
     email: 'lecturer.demo@pk.edu.pl',
     baseRole: 'lecturer',
     role: 'lecturer',
     assignmentRole: null,
-    assignmentScope: null,
+    assignmentGroupCode: null,
   },
   {
     email: 'admin.demo@pk.edu.pl',
     baseRole: 'lecturer',
     role: 'admin',
     assignmentRole: 'admin',
-    assignmentScope: null,
+    assignmentGroupCode: null,
   },
 ];
 
@@ -107,6 +110,54 @@ async function assertMigrationsExist(client: PoolClient): Promise<void> {
   if (appliedCheck.rowCount === 0) {
     throw new Error('No migrations have been applied yet. Run npm run db:migrate first.');
   }
+}
+
+async function ensureDemoDeanGroup(
+  client: PoolClient,
+  code: string,
+): Promise<{ groupId: string; rowsInserted: number }> {
+  let rowsInserted = 0;
+  const faculty = await client.query(
+    `INSERT INTO public.faculty (code, name) VALUES ('WIiM', 'Wydział Informatyki i Matematyki')
+     ON CONFLICT (code) DO NOTHING`,
+  );
+  rowsInserted += faculty.rowCount ?? 0;
+  const field = await client.query(
+    `INSERT INTO public.field_of_study (faculty_id, name, degree, study_mode)
+     SELECT id, 'Informatyka', 'FIRST', 'FULL_TIME' FROM public.faculty WHERE code = 'WIiM'
+     ON CONFLICT (faculty_id, name, degree, study_mode) DO NOTHING`,
+  );
+  rowsInserted += field.rowCount ?? 0;
+  const cohort = await client.query(
+    `INSERT INTO public.cohort (field_of_study_id, academic_year, semester, specialization)
+     SELECT f.id, '2026/2027', 3, NULL
+     FROM public.field_of_study f JOIN public.faculty fa ON fa.id = f.faculty_id
+     WHERE fa.code = 'WIiM' AND f.name = 'Informatyka' AND f.degree = 'FIRST' AND f.study_mode = 'FULL_TIME'
+     ON CONFLICT (field_of_study_id, academic_year, semester, specialization) DO NOTHING`,
+  );
+  rowsInserted += cohort.rowCount ?? 0;
+  const cohortIdQuery = `SELECT c.id FROM public.cohort c
+     JOIN public.field_of_study f ON f.id = c.field_of_study_id
+     JOIN public.faculty fa ON fa.id = f.faculty_id
+     WHERE fa.code = 'WIiM' AND f.name = 'Informatyka' AND f.degree = 'FIRST' AND f.study_mode = 'FULL_TIME'
+       AND c.academic_year = '2026/2027' AND c.semester = 3 AND c.specialization IS NULL`;
+  const group = await client.query(
+    `INSERT INTO public.student_group (cohort_id, code, kind)
+     SELECT id, $1, 'DEAN' FROM (${cohortIdQuery}) c
+     ON CONFLICT (cohort_id, code) DO NOTHING`,
+    [code],
+  );
+  rowsInserted += group.rowCount ?? 0;
+  const found = await client.query<{ id: string }>(
+    `SELECT g.id FROM public.student_group g
+     WHERE g.code = $1 AND g.kind = 'DEAN' AND g.cohort_id = (${cohortIdQuery})`,
+    [code],
+  );
+  const groupId = found.rows[0]?.id;
+  if (!groupId) {
+    throw new Error(`Demo group ${code} exists in the demo cohort but is not a dean group`);
+  }
+  return { groupId, rowsInserted };
 }
 
 export async function seedDatabase(
@@ -158,6 +209,7 @@ export async function seedDatabase(
     const existingByEmail = new Map(existingUsers.rows.map((row) => [row.email, row]));
 
     let usersInserted = 0;
+    let demoGroupRowsInserted = 0;
     let roleAssignmentsInserted = 0;
     for (const account of DEMO_ACCOUNTS) {
       let userId: string;
@@ -193,24 +245,36 @@ export async function seedDatabase(
         }
       }
 
-      if (account.assignmentRole) {
+      if (account.assignmentRole === 'admin') {
         const roleInsert = await client.query(
-          `INSERT INTO public.role_assignment (user_id, role, scope, assigned_by)
-           VALUES ($1, $2, $3, NULL)
-           ON CONFLICT (user_id, role, scope) WHERE active DO NOTHING`,
-          [userId, account.assignmentRole, account.assignmentScope],
+          `INSERT INTO public.role_assignment (user_id, role, assigned_by)
+           VALUES ($1, 'admin', NULL)
+           ON CONFLICT (user_id) WHERE active AND role = 'admin' DO NOTHING`,
+          [userId],
+        );
+        roleAssignmentsInserted += roleInsert.rowCount ?? 0;
+      } else if (account.assignmentRole === 'starosta' && account.assignmentGroupCode) {
+        const demoGroup = await ensureDemoDeanGroup(client, account.assignmentGroupCode);
+        demoGroupRowsInserted += demoGroup.rowsInserted;
+        const roleInsert = await client.query(
+          `INSERT INTO public.role_assignment (user_id, role, student_group_id, assigned_by)
+           VALUES ($1, 'starosta', $2, NULL)
+           ON CONFLICT (user_id) WHERE active AND role = 'starosta' DO NOTHING`,
+          [userId, demoGroup.groupId],
         );
         roleAssignmentsInserted += roleInsert.rowCount ?? 0;
       }
     }
 
     await client.query('COMMIT');
-    const inserted = metaInserted + domainRolesInserted + usersInserted + roleAssignmentsInserted;
+    const inserted =
+      metaInserted + domainRolesInserted + usersInserted + demoGroupRowsInserted + roleAssignmentsInserted;
     return {
       inserted,
       metaInserted,
       domainRolesInserted,
       usersInserted,
+      demoGroupRowsInserted,
       roleAssignmentsInserted,
     };
   } catch (error) {
@@ -239,7 +303,7 @@ if (isExecutedDirectly()) {
       const result = await seedDatabase(pool);
       console.log(
         result.inserted > 0
-          ? `Seed complete (${result.inserted} row(s) inserted: ${result.usersInserted} user(s), ${result.roleAssignmentsInserted} role assignment(s), ${result.domainRolesInserted} domain role(s), ${result.metaInserted} meta row(s)).`
+          ? `Seed complete (${result.inserted} row(s) inserted: ${result.usersInserted} user(s), ${result.roleAssignmentsInserted} role assignment(s), ${result.demoGroupRowsInserted} demo group row(s), ${result.domainRolesInserted} domain role(s), ${result.metaInserted} meta row(s)).`
           : 'Seed complete (nothing to insert).',
       );
     } finally {

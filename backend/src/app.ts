@@ -7,6 +7,11 @@ import type { AttemptLimiter } from './accounts/attempt-limiter.ts';
 import type { PasswordVerifier } from './accounts/password.ts';
 import { createDispatchTracker, type DispatchTracker } from './accounts/dispatch-tracker.ts';
 import type { ResendLimiter } from './accounts/resend-limiter.ts';
+import {
+  createStarostaCallerFacts,
+  type RoleAssignmentsRepo,
+} from './accounts/role-assignments-repo.ts';
+import { roleAssignmentRoutes } from './accounts/role-assignment-routes.ts';
 import { accountRoutes } from './accounts/routes.ts';
 import { registerGuard, type CallerFactsLoader } from './auth/guard.ts';
 import type { VerificationRepo } from './accounts/verification-repo.ts';
@@ -39,6 +44,7 @@ export interface AppDeps {
   attemptLimiter?: AttemptLimiter;
   resetAttemptLimiter?: AttemptLimiter;
   callerFacts?: CallerFactsLoader;
+  roleAssignments?: RoleAssignmentsRepo;
   corsOrigins?: readonly string[];
   logger?: boolean | { stream?: Writable; level?: LogLevel };
 }
@@ -215,7 +221,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     });
   }
 
-  registerGuard(app, deps);
+  const callerFacts =
+    deps.callerFacts ??
+    (deps.roleAssignments ? createStarostaCallerFacts(deps.roleAssignments) : undefined);
+  registerGuard(app, { ...deps, callerFacts });
 
   app.get('/health', { config: { access: 'public' } }, async (_request, reply) => {
     const ok = await checkDatabaseConnection(deps.db);
@@ -229,6 +238,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     await dispatches.settled();
   });
   accountRoutes(app, { ...deps, dispatches });
+  if (deps.roleAssignments) roleAssignmentRoutes(app, deps.roleAssignments);
   if (deps.planImports) {
     app.register(multipart, {
       limits: {

@@ -9,6 +9,7 @@ import {
   runMigrations,
   silentMigrationLogger,
 } from '../scripts/migrate.ts';
+import { createDeanGroup } from './support/groups.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
 
 async function rejects(pool: Pool, sql: string, params: unknown[], code: string) {
@@ -43,7 +44,7 @@ test('migrations create all five accounts tables with the expected columns', asy
     'created_at', 'expires_at', 'id', 'last_used_at', 'revoked_at', 'token_hash', 'user_id',
   ]);
   assert.deepEqual(columns('role_assignment'), [
-    'active', 'assigned_by', 'created_at', 'id', 'role', 'scope', 'user_id',
+    'active', 'assigned_by', 'created_at', 'id', 'revoked_at', 'revoked_by', 'role', 'student_group_id', 'user_id',
   ]);
 });
 
@@ -68,7 +69,11 @@ test('a base role other than student or lecturer is rejected', async (t) => {
 test('a role assignment other than starosta or admin is rejected', async (t) => {
   const { pool } = await createMigratedTestDatabase(t);
   const { rows } = await pool.query(insertUser, ['a@pk.edu.pl', 'h', 'lecturer']);
-  await pool.query(insertAssignment, [rows[0].id, 'starosta']);
+  const { groupId } = await createDeanGroup(pool);
+  await pool.query(
+    'INSERT INTO role_assignment (user_id, role, student_group_id) VALUES ($1, $2, $3)',
+    [rows[0].id, 'starosta', groupId],
+  );
   await pool.query(insertAssignment, [rows[0].id, 'admin']);
   await rejects(pool, insertAssignment, [rows[0].id, 'student'], '23514');
   await rejects(pool, insertAssignment, [rows[0].id, 'owner'], '23514');
@@ -82,7 +87,7 @@ test('a role assignment for an unknown user is rejected', async (t) => {
 test('a new role assignment is active and a new user is unverified by default', async (t) => {
   const { pool } = await createMigratedTestDatabase(t);
   const { rows } = await pool.query(insertUser, ['a@pk.edu.pl', 'h', 'student']);
-  await pool.query(insertAssignment, [rows[0].id, 'starosta']);
+  await pool.query(insertAssignment, [rows[0].id, 'admin']);
   const user = await pool.query('SELECT email_verified_at, created_at FROM app_user');
   const assignment = await pool.query('SELECT active FROM role_assignment');
   assert.equal(user.rows[0].email_verified_at, null);
@@ -90,20 +95,25 @@ test('a new role assignment is active and a new user is unverified by default', 
   assert.equal(assignment.rows[0].active, true);
 });
 
-test('a second active identical role assignment is rejected but an inactive duplicate is allowed', async (t) => {
+test('a second active admin assignment is rejected but revoked duplicates are allowed', async (t) => {
   const { pool } = await createMigratedTestDatabase(t);
   const { rows } = await pool.query(insertUser, ['a@pk.edu.pl', 'h', 'student']);
-  await pool.query(insertAssignment, [rows[0].id, 'starosta']);
-  await rejects(pool, insertAssignment, [rows[0].id, 'starosta'], '23505');
-  await pool.query('INSERT INTO role_assignment (user_id, role, active) VALUES ($1, $2, false)', [rows[0].id, 'starosta']);
-  await pool.query('INSERT INTO role_assignment (user_id, role, active) VALUES ($1, $2, false)', [rows[0].id, 'starosta']);
+  const revoked = 'INSERT INTO role_assignment (user_id, role, active, revoked_by, revoked_at) VALUES ($1, $2, false, $1, now())';
+  await pool.query(insertAssignment, [rows[0].id, 'admin']);
+  await rejects(pool, insertAssignment, [rows[0].id, 'admin'], '23505');
+  await pool.query(revoked, [rows[0].id, 'admin']);
+  await pool.query(revoked, [rows[0].id, 'admin']);
 });
 
 test('deleting a user who assigned a role is rejected', async (t) => {
   const { pool } = await createMigratedTestDatabase(t);
   const admin = await pool.query(insertUser, ['admin@pk.edu.pl', 'h', 'lecturer']);
   const user = await pool.query(insertUser, ['u@pk.edu.pl', 'h', 'student']);
-  await pool.query('INSERT INTO role_assignment (user_id, role, assigned_by) VALUES ($1, $2, $3)', [user.rows[0].id, 'starosta', admin.rows[0].id]);
+  const { groupId } = await createDeanGroup(pool);
+  await pool.query(
+    'INSERT INTO role_assignment (user_id, role, student_group_id, assigned_by) VALUES ($1, $2, $3, $4)',
+    [user.rows[0].id, 'starosta', groupId, admin.rows[0].id],
+  );
   await rejects(pool, 'DELETE FROM app_user WHERE id = $1', [admin.rows[0].id], '23503');
 });
 
@@ -193,13 +203,14 @@ test('migration 0004 supports down and up round-trip cleanly', async (t) => {
     dir: DEFAULT_MIGRATIONS_DIR,
     migrationsTable: MIGRATIONS_TABLE,
     direction: 'down',
-    count: 6,
+    count: 7,
     checkOrder: true,
     singleTransaction: true,
     ignorePattern: '(?!.*\\.sql$).*',
     logger: silentMigrationLogger,
   });
   assert.deepEqual(down.map((m) => m.name), [
+    '0010_starosta_assignment_scope',
     '0009_semester_calendar',
     '0008_changes_notifications',
     '0007_email_verification_live_code',
@@ -227,6 +238,7 @@ test('migration 0004 supports down and up round-trip cleanly', async (t) => {
     '0007_email_verification_live_code',
     '0008_changes_notifications',
     '0009_semester_calendar',
+    '0010_starosta_assignment_scope',
   ]);
 
   const upCols = await pool.query<{ column_name: string }>(

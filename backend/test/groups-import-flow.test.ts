@@ -13,6 +13,7 @@ import { createPlanImportRepo } from '../src/imports/import-repo.ts';
 import { createPgSessionStore } from '../src/session/pg-session-store.ts';
 import { stubAccountDeps } from './support/app-stubs.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
+import { assignRole } from './support/groups.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const FIXTURES_DIR = path.join(REPO_ROOT, 'src', 'fixtures', 'plans');
@@ -102,13 +103,7 @@ async function createUserWithToken(
   );
   const userId = userResult.rows[0].id;
 
-  if (assignmentRole) {
-    await pool.query(
-      `INSERT INTO role_assignment (user_id, role, assigned_by)
-       VALUES ($1, $2, $1)`,
-      [userId, assignmentRole],
-    );
-  }
+  if (assignmentRole) await assignRole(pool, userId, assignmentRole);
 
   const sessionStore = createPgSessionStore(pool);
   const token = await sessionStore.issue(userId, { passwordHash });

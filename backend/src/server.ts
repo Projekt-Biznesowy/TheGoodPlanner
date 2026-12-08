@@ -1,6 +1,7 @@
 import { createAccountsRepo } from './accounts/accounts-repo.ts';
 import { createVerificationRepo } from './accounts/verification-repo.ts';
 import { getDummyHash } from './accounts/password.ts';
+import { createRoleAssignmentsRepo } from './accounts/role-assignments-repo.ts';
 import { buildApp } from './app.ts';
 import { loadCodeHmacKey, loadConfig, loadMailConfig } from './config.ts';
 import { createPool } from './db.ts';
@@ -32,6 +33,7 @@ const app = buildApp({
   db: pool,
   sessionStore: createPgSessionStore(pool),
   accounts: createAccountsRepo(pool),
+  roleAssignments: createRoleAssignmentsRepo(pool),
   planImports: createPlanImportRepo(pool),
 
   groups: createGroupsRepo(pool),
