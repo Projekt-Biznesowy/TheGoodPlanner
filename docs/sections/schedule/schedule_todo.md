@@ -12,6 +12,7 @@ Epics: SCRUM-58 Role screens: every app screen working on mock data · SCRUM-82 
 Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes contract); Figma "Student · Moja grupa i zmiana grupy" and "Student · Przeglądarka planu"; `StudentGrupy.dc.html`, `StarostaGrupa.dc.html` and `StudentFiltry.dc.html` in the prototype; Confluence "Model danych (ERD)" (tables `grupa`, `czlonkostwo_grupy`, `przypisanie_roli`, enum `status_prosby`); `docs/sections/schedule/architecture.md` (personalization never changes the official plan); SCRUM-87 (ROADMAP C3, C4); SCRUM-83 (`origin/feat/SCRUM-83-plan-api-contract:contract/openapi.yaml`); SCRUM-56 (`feat/SCRUM-56-http-client-and-auth-integration:src/services/http-client.ts`, `src/services/auth.ts`); SCRUM-95 (`origin/feat/SCRUM-95-week-day-plan-real-data:src/hooks/use-my-plan.ts`); Confluence "atrybuty jakosciowe" 1.1, 1.3, 3.1.
 
 ## Current state
+SCRUM-97 (group choice on the groups of the imported plan): SCRUM-97.1–SCRUM-97.4 done, PR #32 review fixes applied · Branch: feat/SCRUM-97-group-choice-on-real-groups · Next step: decide the `GL*` classification (Open questions)
 Ticket in progress: SCRUM-87 (SCRUM-87.1–SCRUM-87.6 implemented + PR #43 review fixes applied; manual phone/browser verification & PR #43 merge pending) · Branch: feat/SCRUM-87-plan-repository-offline-copy · Next step: PR & manual verification checklist
 
 
@@ -173,7 +174,26 @@ Creates one plan repository used by every plan screen, loads from backend on sta
   - Depends on: SCRUM-87.5
 
 
+### SCRUM-97 Group choice on the groups of the imported plan
+- [x] SCRUM-97.1 Plan-groups contract, groups read from the plan files and the mock
+  - Files: `src/services/plan-groups*.ts`, `src/data/plan-groups-import.ts`, `src/data/mock-plan-groups.ts`, tests
+  - Done when: tests cover the group classification, the parents of combined groups and a mock equal to what the plan files in `src/fixtures/plans` give.
+  - Depends on: none
+- [x] SCRUM-97.2 Sign-up and group choice on the cohorts of the plan
+  - Files: `src/app/sign-up.tsx`, `src/app/group-choice.tsx`, `src/data/plan-groups.ts`, `src/hooks/use-plan-groups.ts`, `src/data/groups.ts`
+  - Done when: a student picks a cohort at sign-up and its groups in step 2 (exercise group follows the lab group), and the choice is saved with `GroupChoice.plan`.
+  - Depends on: SCRUM-97.1
+- [x] SCRUM-97.3 Plan groups on the Grupa tab and in stored sessions
+  - Files: `src/app/student/group.tsx`, `src/data/group-changes.ts`, `src/services/group-changes-mock.ts`, `src/services/auth-mock.ts`, `src/services/session-storage-parse.ts`
+  - Done when: the Grupa tab lists plan groups with a note instead of the change form, and a stored session keeps `plan` after a restart.
+  - Depends on: SCRUM-97.2
+- [x] SCRUM-97.4 PR #32 review fixes
+  - Files: `src/data/groups.ts`, `src/services/auth-http.ts`, `src/data/group-changes.ts`, `src/data/plan-groups.ts`, `src/app/group-choice.tsx`, `src/app/sign-up.tsx`, `src/app/student/group.tsx`, `src/components/ui/button.tsx`, `src/components/ui/select-field.tsx`, `src/data/role-assignments.ts`, `src/hooks/use-plan-groups.ts`
+  - Done when: `auth-http` keeps `plan` and blank codes, badges and chips fit a 375 px screen, sign-up shows cohort loading and error states, and tests pass after merging `main`.
+  - Depends on: SCRUM-97.3
+
 ## Open questions
+- [ ] `GL*` classification and the plan-groups model vs `GET /groups` / `PUT /users/me/groups` (SCRUM-91): the backend parser and `validateGroupSelection` treat `GL*` as `DEAN`, while SCRUM-97 reads `GL*` as lab groups (they only have labs). The backend also gives `CY_C1`/`CY_C2` one parent from the plan column (`CY_GL1`, `CY_GL3`), so a `CY_GL2` or `CY_GL4` student cannot save either exercise group; SCRUM-97 leaves them open to the whole cohort and keeps every parent of `C2 (GL3+GL4)`. Also open: group UUIDs in `CohortGroup`, an endpoint for cohorts, and saving a cohort without groups (team: Mateusz Janecki with the backend, SCRUM-91 / SCRUM-97)
 - [ ] PDF export of the week ("Jako PDF (ten tydzień)"): waits for the team's decision D10; the sheet offers only .ics until then
 - [ ] A table for group change requests is missing from the ERD draft; proposed `prosba_zmiany_grupy` (team: SCRUM-47)
 - [ ] Where personalization lives long term: device only (now) or synced to the account (team, with the backend)
@@ -364,5 +384,7 @@ Creates one plan repository used by every plan screen, loads from backend on sta
   - Follow-up contract item: add optional/required `semester` to `LecturerPlanResponse` in `contract/openapi.yaml` so future-semester lecturer plans also receive exact `daysOff` and `weekAStart`.
 - Fragile / not covered: screen JSX changes (`student/plan.tsx`, `lecturer/(tabs)/index.tsx`, `PlanRepositoryProvider` `AppState` hook) are backed by pure unit tests (`field-plan.test.ts`, `day-plan.test.ts`, `plan-mapper.test.ts`, `plan-cache.test.ts`, `plan-repository-lifecycle.test.ts`), not React Native render tests.
 
-
-
+### 2026-12-08 · SCRUM-97 PR #32 review fixes
+- Done: merged `main` (SCRUM-84, SCRUM-87, SCRUM-91); one parser and deep copy for a stored `GroupChoice` (`parseGroupChoice`, `copyGroupChoice` in `src/data/groups.ts`) used by `auth-http`, `auth-mock`, session storage, group changes and session refresh, so blank codes and `plan` survive a restart in HTTP mode; badges of at most four characters (`11 S`, `GL1`, initials), two columns for codes of five or six characters, chips and buttons that grow instead of clipping, sheet options that keep the check icon; cohort loading, error and no-plan states at sign-up; `idle` status in `useCohortGroups`; no starosta role for a student with plan groups.
+- Next conversation needs to know: the `GL*` classification is the open question above; `formatGroupsLabel` (`src/data/plan-mapper.ts`, SCRUM-87) leaves out `languageGroup` and returns an empty label for a cohort without a dean group in HTTP mode, which matters once the backend saves plan groups.
+- Fragile / not covered: the 375 px layout was checked in the browser (II st. sem. 2 CY, Matematyka Stosowana I st. ROK I); `adjustsFontSizeToFit` on the badge works on native only, the web relies on the four-character badge.
