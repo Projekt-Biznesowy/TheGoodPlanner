@@ -3,6 +3,7 @@ import { useState } from 'react';
 import {
   Linking,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -27,35 +28,30 @@ import { WeekGrid } from '@/components/week-grid';
 import { WeekNav } from '@/components/week-nav';
 
 import { ClassKindLabels, font, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { PLAN_TABS } from '@/data/mock-schedule';
 import {
-  PLAN_TABS,
-  SCHEDULE_DAYS,
-  USER_GROUPS_LABEL,
-} from '@/data/mock-schedule';
-import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
-import { dayContent, hiddenCountLabel, planChangeBanner, planViewState } from '@/data/day-plan';
-import { classesForDay, filterFieldClasses, mergeAddedIntoDays, tabCardMeta } from '@/data/field-plan';
-import { groupsHeader } from '@/data/groups';
-import { plannedAdditions } from '@/data/plan-personalization';
-import { browsedWeek, runningClass, weekLabel } from '@/data/plan-week';
+  dayContent,
+  hiddenCountLabel,
+  initialPlanFetchErrorCopy,
+  isNonNetworkPlanError,
+  planChangeBanner,
+} from '@/data/day-plan';
+import { classesForDay, filterFieldClasses, tabCardMeta } from '@/data/field-plan';
+import { hiddenIdsForDay } from '@/data/plan-mapper';
+import { runningClass, weekLabel } from '@/data/plan-week';
 import { localIsoDate, semesterMondays } from '@/data/semester';
 import { useFieldPlan } from '@/hooks/use-field-plan';
 import { useNow } from '@/hooks/use-now';
-import { usePlanSync } from '@/hooks/use-plan-sync';
 import { useTheme } from '@/hooks/use-theme';
 import { useNotifications } from '@/state/notifications';
 import { usePlanPersonalization } from '@/state/plan-personalization';
-import { useSession } from '@/state/session';
-import { useSchedule } from '@/state/schedule-store';
+import { usePlanRepository } from '@/state/plan-repository';
 
 type ViewMode = 'day' | 'week';
 
 export default function PlanScreen() {
   const theme = useTheme();
-  const { days, series, weekMonday } = useSchedule();
-  const { user } = useSession();
-  // Groups chosen at onboarding; the "KONTA DEMO" student keeps the default label.
-  const groupsLabel = user?.groups ? groupsHeader(user.groups) : USER_GROUPS_LABEL;
+  const repo = usePlanRepository();
   // "main", "labs" or the id of a tab saved in the plan browser.
   const [activeTab, setActiveTab] = useState<string>('main');
   const [viewMode, setViewMode] = useState<ViewMode>('day');
@@ -63,9 +59,7 @@ export default function PlanScreen() {
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [hiding, setHiding] = useState(false);
   const [dismissedBanners, setDismissedBanners] = useState<string[]>([]);
-  const planSync = usePlanSync();
-  const viewState = planViewState(planSync);
-  const showsPlan = viewState === 'ready' || viewState === 'offline' || viewState === 'error';
+  const viewState = repo.viewState;
   const { items: notifications } = useNotifications();
   const changeBanner = viewState === 'ready' ? planChangeBanner(notifications, dismissedBanners) : null;
   const isWeek = viewMode === 'week';
@@ -74,78 +68,77 @@ export default function PlanScreen() {
   const [pickedDayId, setPickedDayId] = useState<string | null>(null);
   const now = useNow();
 
-  // The live week carries lecturers' changes; any other week comes from the series.
-  const shownMonday = browsedMonday ?? weekMonday;
-  const isLiveWeek = shownMonday === weekMonday;
-  const shownDays = browsedWeek({
-    live: days,
-    base: SCHEDULE_DAYS,
-    series,
-    calendar: WINTER_SEMESTER_2026,
-    liveMonday: weekMonday,
-    monday: shownMonday,
-  });
-  const mondays = semesterMondays(WINTER_SEMESTER_2026);
+  const mondays = semesterMondays(repo.calendar);
+  const shownMonday = browsedMonday && mondays.includes(browsedMonday) ? browsedMonday : repo.weekMonday;
+  const isLiveWeek = shownMonday === repo.weekMonday;
   const weekIndex = mondays.indexOf(shownMonday);
-  const goToWeek = (monday: string) => setBrowsedMonday(monday === weekMonday ? null : monday);
+  const goToWeek = (monday: string) => setBrowsedMonday(monday === repo.weekMonday ? null : monday);
   const nowDate = localIsoDate(now);
 
   const { status: fieldStatus, classes: fieldClasses, reload: reloadFieldPlan } = useFieldPlan();
-  const { addedClasses, tabs, hiddenClassIds, toggleHidden, restoreHidden } = usePlanPersonalization();
-  // Classes added in the browser join the plan from their saved copies, refreshed once the field plan loads,
-  // so the plan never waits for the network.
-  // Added classes meet every week, so they join whichever week is shown.
-  const mergedDays = mergeAddedIntoDays(shownDays, plannedAdditions(addedClasses, fieldClasses));
-  // Hidden classes ("Ukryj u mnie") leave the student's own plan in every view; the group still has them.
-  const planDays = mergedDays.map((day) => ({
-    ...day,
-    classes: day.classes.filter((item) => !hiddenClassIds.includes(item.id)),
-  }));
-  const savedTab = tabs.find((tab) => tab.id === activeTab);
+  const { hiddenClassIds, toggleHidden, restoreHidden } = usePlanPersonalization();
+  const weekResult = repo.daysForWeek(shownMonday, fieldClasses);
+  const planDays = weekResult.days;
+  const fullDays = weekResult.unfilteredDays;
+  const showsPlan = (viewState === 'ready' || viewState === 'offline' || viewState === 'error') && planDays.length > 0;
+  const savedTab = repo.tabs.find((tab) => tab.id === activeTab);
   // A saved tab that no longer exists (e.g. after the account was deleted) falls back to "Główny".
   const showsLabs = activeTab === 'labs';
 
   const todayId = planDays.find((day) => day.date === nowDate)?.id;
   // Day ids repeat in every week, so today's weekday stays picked while browsing.
-  const liveTodayId = days.find((day) => day.date === nowDate)?.id;
+  const liveTodayId = repo.days.find((day) => day.date === nowDate)?.id;
 
   const selectedDay =
     planDays.find((day) => day.id === (pickedDayId ?? liveTodayId)) ?? planDays[0];
 
   // The day view works on the unfiltered day, so it can tell "all hidden" from "no classes".
-  const fullDay = mergedDays.find((day) => day.id === selectedDay.id) ?? selectedDay;
-  const content = dayContent({
-    day: fullDay,
-    tab: showsLabs ? 'labs' : 'main',
-    hiddenIds: hiddenClassIds,
-    calendar: WINTER_SEMESTER_2026,
-  });
-  const savedTabClasses = savedTab
-    ? classesForDay(filterFieldClasses(fieldClasses, savedTab.filters), selectedDay.id)
-    : [];
+  const fullDay = selectedDay ? (fullDays.find((day) => day.id === selectedDay.id) ?? selectedDay) : undefined;
+  const content = fullDay
+    ? dayContent({
+        day: fullDay,
+        tab: showsLabs ? 'labs' : 'main',
+        hiddenIds: hiddenIdsForDay(fullDay, repo.effectiveHiddenIds),
+        calendar: repo.calendar,
+      })
+    : null;
+  const savedTabClasses =
+    savedTab && selectedDay
+      ? classesForDay(filterFieldClasses(fieldClasses, savedTab.filters), selectedDay.id)
+      : [];
   const running =
-    viewMode === 'day' && !savedTab && isLiveWeek && selectedDay.date === nowDate
-      ? runningClass(selectedDay, now.getHours() * 60 + now.getMinutes(), WINTER_SEMESTER_2026)
+    viewMode === 'day' && !savedTab && isLiveWeek && selectedDay && selectedDay.date === nowDate
+      ? runningClass(selectedDay, now.getHours() * 60 + now.getMinutes(), repo.calendar)
       : null;
 
   const goToBrowser = () => {
     setCustomizeOpen(false);
     router.push('/student/browse');
   };
-  const savedAtLabel = formatOfflineTimestamp(planSync.savedAt);
+  const savedAtLabel = formatOfflineTimestamp(repo.bannerTimestamp);
+  const isVersionStale = repo.staleReason === 'version-mismatch';
+  const initialFetchError = initialPlanFetchErrorCopy(repo.errorCode);
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={repo.isRefreshing}
+            onRefresh={() => void repo.refresh({ reason: 'manual', force: true })}
+            tintColor={theme.primary}
+            colors={[theme.primary]}
+          />
+        }>
         <View style={styles.container}>
           {/* Header */}
           <ScreenHeader
-            eyebrow={isWeek ? weekLabel(WINTER_SEMESTER_2026, shownMonday) : selectedDay.fullDateLabel}
+            eyebrow={isWeek ? weekLabel(repo.calendar, shownMonday) : (selectedDay?.fullDateLabel ?? weekLabel(repo.calendar, shownMonday))}
             title="Mój plan"
-            subtitle={isWeek ? undefined : groupsLabel}
+            subtitle={isWeek ? undefined : (repo.groupsLabel || undefined)}
             right={
               isWeek ? (
                 <Pressable
@@ -180,7 +173,7 @@ export default function PlanScreen() {
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.planTabsRow}>
-            {[...PLAN_TABS, ...tabs].map((tab) => {
+            {[...PLAN_TABS, ...repo.tabs].map((tab) => {
               const isActive = tab.id === (savedTab?.id ?? (showsLabs ? 'labs' : 'main'));
               return (
                 <Pressable
@@ -242,7 +235,7 @@ export default function PlanScreen() {
           )}
 
           {/* Day strip */}
-          {viewMode === 'day' && (
+          {viewMode === 'day' && selectedDay ? (
             <View style={styles.dayStrip}>
               {planDays.map((day) => {
                 const isSelected = day.id === selectedDay.id;
@@ -283,7 +276,7 @@ export default function PlanScreen() {
                 );
               })}
             </View>
-          )}
+          ) : null}
 
           {/* Plan states (SCRUM-59 components) */}
           {viewState === 'loading' ? (
@@ -293,27 +286,55 @@ export default function PlanScreen() {
             />
           ) : null}
           {viewState === 'no-network' ? (
-            <ErrorState
-              variant="screen"
-              icon="wifioff"
-              title="Brak połączenia z internetem"
-              description="Pierwsze pobranie planu wymaga internetu. Potem plan zapisze się na telefonie i będzie działał też offline."
-              hint="Przypomnienia o zajęciach włączą się po pobraniu planu."
-              onRetry={planSync.retry}
-              retrying={planSync.sync === 'loading'}
-            />
+            repo.needsGroupChoice ? (
+              <ErrorState
+                variant="screen"
+                title="Wybierz swoje grupy"
+                description="Aby zobaczyć swój plan, najpierw dokończ wybór grupy dziekańskiej i podgrup."
+                onRetry={() => void repo.retry()}
+                retrying={repo.retrying}
+              />
+            ) : !repo.isOffline && isNonNetworkPlanError(repo.errorCode) ? (
+              <ErrorState
+                variant="screen"
+                title={initialFetchError.title}
+                description={initialFetchError.description}
+                onRetry={() => void repo.retry()}
+                retrying={repo.retrying}
+              />
+            ) : (
+              <ErrorState
+                variant="screen"
+                icon="wifioff"
+                title="Brak połączenia z internetem"
+                description="Pierwsze pobranie planu wymaga internetu. Potem plan zapisze się na telefonie i będzie działał też offline."
+                hint="Przypomnienia o zajęciach włączą się po pobraniu planu."
+                onRetry={() => void repo.retry()}
+                retrying={repo.retrying}
+              />
+            )
           ) : null}
           {viewState === 'offline' ? (
             <OfflineBanner
-              message={`Pokazujemy plan zapisany na telefonie${savedAtLabel ? ` (${savedAtLabel})` : ''}. Przypomnienia o zajęciach działają, a zmiany od prowadzących pojawią się po połączeniu.`}
+              title={isVersionStale ? 'Plan może być nieaktualny' : undefined}
+              storedAt={repo.bannerTimestamp}
+              message={
+                isVersionStale
+                  ? `Plan na serwerze zmienił się od ostatniej aktualizacji${savedAtLabel ? ` (${savedAtLabel})` : ''}. Odśwież po połączeniu z internetem.`
+                  : `Pokazujemy plan zapisany na telefonie${savedAtLabel ? ` (${savedAtLabel})` : ''}. Przypomnienia o zajęciach działają, a zmiany od prowadzących pojawią się po połączeniu.`
+              }
             />
           ) : null}
           {viewState === 'error' ? (
             <ErrorState
-              title="Nie udało się odświeżyć planu"
-              description={`Serwer nie odpowiada. Pokazujemy plan zapisany na telefonie${savedAtLabel ? ` (${savedAtLabel})` : ''}, więc może nie mieć najnowszych zmian.`}
-              onRetry={planSync.retry}
-              retrying={planSync.retrying}
+              title={isVersionStale ? 'Plan może być nieaktualny' : 'Nie udało się odświeżyć planu'}
+              description={
+                isVersionStale
+                  ? `Plan na serwerze zmienił się, ale nie udało się go pobrać. Pokazujemy zapisaną kopię${savedAtLabel ? ` (${savedAtLabel})` : ''}.`
+                  : `Serwer nie odpowiada. Pokazujemy plan zapisany na telefonie${savedAtLabel ? ` (${savedAtLabel})` : ''}, więc może nie mieć najnowszych zmian.`
+              }
+              onRetry={() => void repo.retry()}
+              retrying={repo.retrying}
             />
           ) : null}
 
@@ -430,7 +451,7 @@ export default function PlanScreen() {
                   ))
                 : null}
             </View>
-          ) : viewMode === 'day' ? (
+          ) : viewMode === 'day' && content ? (
             <View style={styles.timelineList}>
               {content.kind === 'day-off' ? (
                 <EmptyState icon="cal" title="Dzień wolny" description={content.label} />
@@ -463,7 +484,10 @@ export default function PlanScreen() {
                           <Pressable
                             accessibilityRole="button"
                             accessibilityLabel={`Ukryj u mnie: ${item.title}`}
-                            onPress={() => toggleHidden(item.id)}
+                            onPress={() => {
+                              const matched = selectedDay?.classes.find((entry) => entry.id === item.id);
+                              toggleHidden(matched?.seriesId ?? item.id);
+                            }}
                             style={({ pressed }) => [
                               styles.hideButton,
                               { borderColor: theme.border, backgroundColor: theme.surface },

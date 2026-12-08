@@ -82,16 +82,21 @@ Completes the accounts database schema on top of merged `SCRUM-48` (`backend/` s
   - Done when: `npm --prefix backend test` passes all constraint and seed cases against PostgreSQL 17
   - Depends on: SCRUM-50.1, SCRUM-50.2
 
-
-### API contract and mock API (ticket TBD)
-
-Steps will be added once the Jira ticket key for the OpenAPI 3.1 contract (`contract/openapi.yaml`) and mock API is confirmed.
-
 ### SCRUM-83 Plan API contract with example payloads and plan logic page
 - [x] SCRUM-83.1 OpenAPI 3.1 plan contract (`contract/openapi.yaml`) and Confluence plan logic draft
   - Files: `contract/openapi.yaml`, `docs/sections/contract-integration/plan-logic-confluence-draft.md`, `docs/sections/contract-integration/architecture.md`, `docs/sections/contract-integration/contract-integration_todo.md`, `AGENTS.md`
   - Done when: `contract/openapi.yaml` defines method, path, roles, request, response, error cases, and example payloads for XLSX import, my plan, plan version, lecturer plan, group plan, field plan search, group list, save my groups, group change requests, and lecturer change notices; `plan-logic-confluence-draft.md` includes Mermaid diagrams of the four plan layers and online/offline flow aligned with the ERD; YAML parses cleanly and repo checks pass.
   - Depends on: SCRUM-50
+
+### SCRUM-84 Semester calendar, GET /plans/my, and GET /plans/version
+- [x] SCRUM-84.1 Semester calendar database migration (`0009_semester_calendar.sql`)
+  - Files: `backend/migrations/0009_semester_calendar.sql`, `backend/test/accounts-schema.test.ts`, `backend/test/db-scripts.test.ts`
+  - Done when: `semester_calendar` and `semester_day_off` tables are seeded with Winter 2026/27 dates (`2026-10-01`..`2027-01-31`, `week_a_start = 2026-11-09`) and holidays (`2026-11-11`, `2026-12-23`..`2027-01-06`), and down/up migration round-trip passes.
+  - Depends on: SCRUM-50
+- [x] SCRUM-84.2 Effective student plan expansion, repo, routes, CORS `etag`, contract alignment, and tests
+  - Files: `backend/src/plans/plan-expander.ts`, `backend/src/plans/plan-repo.ts`, `backend/src/plans/routes.ts`, `backend/src/app.ts`, `backend/src/server.ts`, `contract/openapi.yaml`, `backend/test/plan-expander.test.ts`, `backend/test/plan-routes.test.ts`, `backend/test/cors.test.ts`, `backend/test/plans-integration.test.ts`
+  - Done when: `GET /plans/version` and `GET /plans/my` enforce auth + `read-own-plan`, return `409 groups-not-chosen` or `400 invalid-input` as specified, run `getMyPlan` in `REPEATABLE READ READ ONLY`, include whole-cohort classes (`student_group_id IS NULL`), expand `WEEKLY`/`WEEK_A`/`WEEK_B`/`SELECTED_DATES` with `recurrence_note` rules and days off excluded, apply active `change_notice` overrides cleanly, compute response-scoped RFC 9110 `ETag` with early `304` short-circuit and CORS `exposedHeaders`, and lint/typecheck/tests pass.
+  - Depends on: SCRUM-84.1, SCRUM-83.1
 
 
 ### C1 API client layer and C6 feature-by-feature integration
@@ -148,8 +153,8 @@ Acceptance criteria:
   - Decided 2026-12-01: keep `app_user.base_role` (preserves `SCRUM-42` and `SCRUM-50` compatibility) and `session` without `absolute_expires_at`; rename `verified_at` → `email_verified_at`; define `email_verification` with `code_hash` `bytea` (32 bytes, matching `session.token_hash`) and `purpose` `text CHECK` (`'email_verify' | 'password_reset'`) (matching `0002_accounts.sql`). Further ERD alignment stays for future migrations.
 - [x] **Migration numbering coordination with unmerged `SCRUM-50`:** `feat/SCRUM-50-university-schedule-groups-schema` currently uses `0004_university_schedule.sql` and `0005_groups.sql`. Adding `0004_users_schema_completion.sql` in `SCRUM-49` (which blocks `SCRUM-50`) requires renumbering `SCRUM-50`'s migrations to `0005_` and `0006_` when merging `main` alongside its planned PR review fixes. Note: keeping `app_user.base_role` and `app_user(id)` ensures `SCRUM-50`'s SQL and `seed-plan.ts` (which inserts lowercase `seed-system@thegoodplanner.internal`) remain compatible (team, `SCRUM-49` / `SCRUM-50`).
   - Decided 2026-12-01: because `backend/scripts/migrate.ts` uses `checkOrder: true`, skipping to `0006_` before `SCRUM-50` merges would break existing DBs when `0004_`/`0005_` land later. `SCRUM-49` uses `0004_users_schema_completion.sql` and the `SCRUM-50` author will rename their two migrations to `0005_`/`0006_` on rebase (if `SCRUM-50` happens to merge first, `SCRUM-49` takes `0006_` instead).
-
-- [ ] **Jira ticket key for OpenAPI 3.1 contract (`contract/openapi.yaml`) and mock API:** earlier `SCRUM-48` notes assumed `SCRUM-49`/`SCRUM-50`; confirm the new Jira key so `architecture.md` and this todo stay in sync (user, epic `SCRUM-45`; non-blocking for `SCRUM-49`).
+- [x] **Jira ticket key for OpenAPI 3.1 contract (`contract/openapi.yaml`) and mock API:** earlier `SCRUM-48` notes assumed `SCRUM-49`/`SCRUM-50`; confirm the new Jira key so `architecture.md` and this todo stay in sync (user, epic `SCRUM-45`; non-blocking for `SCRUM-49`).
+  - Decided 2026-12-07 (`SCRUM-83`): `SCRUM-83` (epic `SCRUM-82`) defines the Sprint 3 plan API contract in `contract/openapi.yaml` and the Confluence plan logic draft.
 - [x] **Section mapping cross-reference (`SCRUM-36` vs `contract-integration`):** Jira places `SCRUM-56` under Epic `SCRUM-36` (`accounts`), while root `AGENTS.md` assigns ROADMAP `C1`/`C6`, the shared HTTP client, and `<domain>.ts` backend switches to `contract-integration`. Tracked in `contract-integration_todo.md` with handoff to `accounts` (user, `SCRUM-56`).
   - Decided 2026-12-07: stays tracked in `contract-integration_todo.md` with handoff to `accounts`.
 - [x] **`src/services/auth-types.ts` contract update (team announcement required per `AGENTS.md` rule 2):** confirm adding `password` to `VerifyEmailInput`, `resend-cooldown` (`retryAfterSeconds`) to `SignUpResult`, `too-many-attempts` (optional `retryAfterSeconds`) to `CodeVerifyError`, typed transport/server errors (`'network-error' | 'server-error'` vs single `'request-failed'`) across all auth results, and typed `SignOutResult` (user/team, `SCRUM-56.2`).
@@ -158,7 +163,6 @@ Acceptance criteria:
   - Decided 2026-12-07: hydrate `name` from registration memory or e-mail local-part, preserve local `name`/`field`/`groups` on `GET /auth/me` in `session-lifecycle.ts`, and persist `saveGroupChoice` locally until C6 groups integration.
 - [x] **Jira DoD "Deployed to staging/production":** confirm N/A for `SCRUM-56` since no staging/production environment exists yet, matching `SCRUM-42` and `SCRUM-53` (user/team, `SCRUM-56`).
   - Decided 2026-12-07: N/A (no staging environment exists yet).
-
 
 ## Handoff log
 
@@ -258,9 +262,12 @@ Acceptance criteria:
 - Next conversation needs to know: all steps of `SCRUM-50` are complete; open PR to `main` and proceed with API contract (ticket TBD).
 - Fragile / not covered: `db:seed` seeds `app_meta` and demo accounts, while the demo plan seed runs via `db:seed-plan`; `db:seed` / `db:seed-plan` integration can be unified later if needed.
 
+### 2026-12-07 · SCRUM-83
+- Done: created `contract/openapi.yaml` (OpenAPI 3.1.0) covering all 10 Sprint 3 plan areas (`POST /imports/xlsx`, `GET /plans/version`, `GET /plans/my`, `GET /plans/lecturer`, `GET /plans/groups/{groupId}`, `GET /plans/field`, `GET /groups`, `PUT /users/me/groups`, `GET/POST /group-change-requests*`, `GET/POST /change-notices*`) with roles/permission actions, request/response schemas, consistent `{ error }` error cases, `X-Plan-Version`/`X-Plan-Hash` sync headers, and realistic example payloads matching `mock-schedule.ts` and `seed-plan.ts`; drafted Confluence plan logic page with Mermaid diagrams for the four plan layers and online/offline behaviour in `docs/sections/contract-integration/plan-logic-confluence-draft.md`; updated `AGENTS.md`, `docs/sections/contract-integration/architecture.md`, and `contract-integration_todo.md`.
+- Next conversation needs to know: paste `docs/sections/contract-integration/plan-logic-confluence-draft.md` into Confluence space `PB`; any contract change after 2026-12-07 must be announced to the team and update the example payloads in `contract/openapi.yaml` in the same change.
+- Fragile / not covered: `contract/openapi.yaml` covers the Sprint 3 plan endpoints (auth endpoints remain documented in `backend/src/accounts/routes.ts` until unified into OpenAPI).
 
 ### 2026-12-07 · SCRUM-56 todo preparation
-
 - Done: audited `main` (`0d4f137`, including merged `SCRUM-52` PR #33/#39 with `320fe2e` separate `resetAttemptLimiter` and Mailpit on `127.0.0.1:54332`) on branch `feat/SCRUM-56-http-client-and-auth-integration`; updated `Current state`, struck through outdated `SCRUM-50` state and `EMAIL_DOMAINS` note, added `SCRUM-56.1`–`SCRUM-56.6` and 4 open questions. Zero production code written.
 - Next conversation needs to know: all backend dependencies (`SCRUM-42`, `SCRUM-52`, `SCRUM-53`, `SCRUM-54`) are merged — no blockers remain once the open questions for `SCRUM-56.2`/`SCRUM-56.4` are confirmed; start with `SCRUM-56.1` (`src/services/http-client.ts`). Remember: Expo requires direct `process.env.EXPO_PUBLIC_API_URL` dot-access; Fastify rejects empty bodies with `Content-Type: application/json` (`POST /auth/sign-out`); `session-lifecycle.ts` currently expires the session on ANY `!result.ok` from `getCurrentUser` and must check `result.error === 'unauthorized'`; `POST /auth/verify-email` requires `password` (keep in memory only, never URL params); Mailpit inbox is at `http://127.0.0.1:54332` and Expo web needs `CORS_ORIGINS=http://localhost:8081` in `backend/.env`.
 - Fragile / not covered: other domains (`plan-sync`, `group-changes`, `notifications`, etc.) remain on mocks during `SCRUM-56` and still depend on `AuthUser.name`/`field`/`groups`; backend has no `saveGroupChoice` endpoint until C6 groups integration.
@@ -307,3 +314,9 @@ Acceptance criteria:
   - Expanded unit tests in `http-client.test.ts`, `session-storage.test.ts`, `auth-http.test.ts`, and `session-lifecycle.test.ts`.
 - Next conversation needs to know: perform the interactive screen walkthrough and light/dark UI spot-check for `SCRUM-56.6`, then tick `SCRUM-56.6` and open/merge the PR.
 - Fragile / not covered: interactive UI screen walkthrough and light/dark mode browser/device verification remain open under `SCRUM-56.6`; web `localStorage` bearer token storage remains a documented release decision in `docs/sections/accounts/architecture.md`.
+
+### 2026-12-08 · SCRUM-84
+- Done: added `backend/migrations/0009_semester_calendar.sql` (`semester_calendar` and `semester_day_off` seeded for Winter 2026/27) and implemented `GET /plans/version` and `GET /plans/my` (`backend/src/plans/plan-expander.ts`, `plan-repo.ts`, `routes.ts`, wired in `app.ts`/`server.ts`). Applied code-review fixes: included whole-cohort classes (`student_group_id IS NULL`, label `'Cały rocznik'`), wrapped `getMyPlan` in `REPEATABLE READ READ ONLY`, selected cohort deterministically (`academic_year DESC, semester DESC, created_at DESC, id ASC`) and scoped groups/`plan_entry` to it, aligned `expandSeriesDates` with `import-repo.ts` (`od`, `I/II połowa`, `bez`) and tightened `parseSelectedDates` against room/time false positives, handled multiple rows per date, `TIME_CHANGE` week moves without ghost duplicates, `Zdalnie` -> `ONLINE` transitions, multi-notice merging, and `SERIES` cancellation overrides in `applyNotice`, fixed `fallbackSemesterCalendar` Monday parity, exposed `etag` in CORS, added response-scoped RFC 9110 `ETag` with early `304` short-circuit, updated `contract/openapi.yaml` (`from`/`to`, Monday `weekStart`, `304` headers, `400 invalid-input`), and deduplicated the `SCRUM-83` block in this todo file.
+- Next conversation needs to know: `change_notice` with `scope: 'SERIES'` applies across all occurrences of the series as an MVP simplification; `backend/src/imports/import-repo.ts` still uses its own `defaultSemesterWindow()` (`endDate: 2027-02-02`) and should be updated in a follow-up to read `semester_calendar` / `semester_day_off`; when wiring `If-None-Match` on the frontend, `src/services/http-client.ts` currently needs explicit handling for HTTP `304`.
+- Fragile / not covered: DB integration tests (`plans-integration.test.ts` and full `npm --prefix backend test`) require PostgreSQL running with `TEST_DATABASE_URL` configured.
+

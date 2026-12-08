@@ -45,7 +45,7 @@ const PlanPersonalizationContext = createContext<PlanPersonalizationValue | null
 
 /**
  * Saved plan tabs and classes added from the plan browser, kept on the device for each user.
- * The official plan in `ScheduleProvider` is never changed.
+ * The official plan in `PlanRepositoryProvider` is never changed.
  */
 export function PlanPersonalizationProvider({ children }: { children: ReactNode }) {
   const { user } = useSession();

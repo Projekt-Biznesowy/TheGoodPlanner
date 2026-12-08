@@ -164,6 +164,8 @@ ADMIN_EMAIL=admin@pk.edu.pl ADMIN_PASSWORD='<long secret>' npm run seed:admin
 | `POST /auth/sign-out` | any signed-in role | `204`, ends the current session; `401 unauthorized` |
 | `POST /auth/sign-out-all` | any signed-in role | `204`, ends every session of the caller; `401 unauthorized` |
 | `POST /admin/users/:id/sign-out` | admin | `204`, ends every session of that user; `401`; `403 forbidden`; `404 not-found` |
+| `GET /groups` | any signed-in role | query `?cohortId=&kind=&parentGroupId=`; `200 {cohortId, groups}` (falls back to caller's `group_membership` cohort when `cohortId` omitted); `400 invalid-input`; `401 unauthorized`; `404 not-found` |
+| `PUT /users/me/groups` | `student`, `starosta` | body `{cohortId, deanGroupId, labGroupId?, exerciseGroupId?, languageGroupId?}`; one-time save (`app_user FOR UPDATE` + `choose-own-groups`); `200 {choice, planVersion, planHash}`; `400 invalid-input`; `401 unauthorized`; `403 forbidden`; `404 not-found`; `409 already-chosen` |
 
 Every route declares who may call it in `config.access`; a route without a valid declaration stops the server at start. There are three forms:
 
@@ -181,7 +183,7 @@ A session lasts 30 days from the last use and at most 90 days from sign-in.
 
 - No production mail provider is configured: `SMTP_URL` must be set by whoever deploys, and the server refuses local hosts when `NODE_ENV=production`.
 - Sign-in, resend and reset limits are kept in server memory: a restart resets them and each instance counts on its own. Behind a reverse proxy set `trustProxy` first, otherwise every client shares one IP counter.
-- No account expiry for unverified sign-ups and no endpoint for the group choice (`saveGroupChoice`).
+- No account expiry for unverified sign-ups, no group seat-capacity enforcement (`capacity: null, full: false` until `SCRUM-92`), and no endpoints yet for group change requests, personal/field plans, or change notices.
 
 Differences between these endpoints and the app's `src/services/auth-types.ts` are listed in the contract note in [`architecture.md`](../docs/sections/accounts/architecture.md#contract-note-for-c6-and-kacper-korpacki).
 
@@ -194,6 +196,8 @@ backend/
   src/
     accounts/         sign-up, sign-in, password hashing, attempt limit, role resolution
     auth/             route guard with default deny (guard.ts), pure permission matrix (permissions.ts)
+    groups/           group list and one-time group choice (group-rules.ts, groups-repo.ts, routes.ts)
+    imports/          admin-only XLSX/XLS plan import (plan-parser.ts, import-repo.ts, routes.ts)
     mail/             Mailer interface, SMTP implementation (nodemailer), code e-mail text
     session/          session store interface and its PostgreSQL implementation
     app.ts            buildApp(deps) Fastify instance and error handler
