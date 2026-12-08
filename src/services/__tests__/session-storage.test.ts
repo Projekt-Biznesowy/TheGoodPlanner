@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 import { INITIAL_CHOICE } from '@/data/groups';
 import type { AuthSession } from '@/services/auth-types';
@@ -8,7 +8,12 @@ import {
   loadSession as loadWebSession,
   saveSession as saveWebSession,
 } from '@/services/session-storage.web';
-import { parseSession, serializeSession, SESSION_STORAGE_KEY } from '@/services/session-storage-parse';
+import {
+  getSessionStorageKey,
+  parseSession,
+  serializeSession,
+  SESSION_STORAGE_KEY,
+} from '@/services/session-storage-parse';
 
 const mockSecureStoreMemory = new Map<string, string>();
 let mockThrowOnSecureRead = false;
@@ -150,5 +155,71 @@ describe('web localStorage session persistence', () => {
     await expect(saveWebSession(sampleSession)).resolves.toBeUndefined();
     await expect(loadWebSession()).resolves.toBeNull();
     await expect(clearWebSession()).resolves.toBeUndefined();
+  });
+});
+
+describe('session storage origin and provider scoping', () => {
+  const originalApiUrl = process.env.EXPO_PUBLIC_API_URL;
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+
+  beforeEach(() => {
+    mockSecureStoreMemory.clear();
+    mockThrowOnSecureRead = false;
+    delete process.env.EXPO_PUBLIC_API_URL;
+  });
+
+  afterEach(() => {
+    if (originalApiUrl === undefined) {
+      delete process.env.EXPO_PUBLIC_API_URL;
+    } else {
+      process.env.EXPO_PUBLIC_API_URL = originalApiUrl;
+    }
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+    } else {
+      delete (globalThis as Record<string, unknown>).localStorage;
+    }
+  });
+
+  test('produces SecureStore-safe distinct keys per auth mode and API origin', () => {
+    const mockKey = getSessionStorageKey(undefined);
+    const blankKey = getSessionStorageKey('   ');
+    const localKey = getSessionStorageKey('http://localhost:3000/');
+    const prodKey = getSessionStorageKey('https://api.thegoodplanner.pl');
+    const invalidKey = getSessionStorageKey('not-a-valid-url');
+
+    expect(mockKey).toBe(SESSION_STORAGE_KEY);
+    expect(blankKey).toBe(SESSION_STORAGE_KEY);
+    expect(new Set([mockKey, localKey, prodKey, invalidKey]).size).toBe(4);
+    for (const key of [mockKey, localKey, prodKey, invalidKey]) {
+      expect(key).toMatch(/^[a-zA-Z0-9._-]+$/);
+    }
+  });
+
+  test('does not restore a mock or other-origin session after switching EXPO_PUBLIC_API_URL', async () => {
+    const webStorage = createMemoryStorage();
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      writable: true,
+      value: webStorage,
+    });
+
+    delete process.env.EXPO_PUBLIC_API_URL;
+    await saveSession(sampleSession);
+    await saveWebSession(sampleSession);
+
+    process.env.EXPO_PUBLIC_API_URL = 'https://api.thegoodplanner.pl';
+    await expect(loadSession()).resolves.toBeNull();
+    await expect(loadWebSession()).resolves.toBeNull();
+
+    const httpSession: AuthSession = { ...sampleSession, token: 'real-bearer-token' };
+    await saveSession(httpSession);
+    await saveWebSession(httpSession);
+    await expect(loadSession()).resolves.toEqual(httpSession);
+    await expect(loadWebSession()).resolves.toEqual(httpSession);
+
+    process.env.EXPO_PUBLIC_API_URL = 'http://localhost:3000';
+    await expect(loadSession()).resolves.toBeNull();
+    await expect(loadWebSession()).resolves.toBeNull();
   });
 });

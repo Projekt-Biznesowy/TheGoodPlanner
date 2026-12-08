@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -71,6 +71,30 @@ export default function VerifyEmailScreen() {
   const resendRequest = useRequest();
 
   const targetEmail = paramEmail || normalizeEmail(emailInput);
+  const mountedRef = useRef(true);
+  const attemptSeqRef = useRef(0);
+  const targetEmailRef = useRef(targetEmail);
+  const paramEmailRef = useRef(paramEmail);
+
+  useEffect(() => {
+    targetEmailRef.current = targetEmail;
+    paramEmailRef.current = paramEmail;
+  }, [targetEmail, paramEmail]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      attemptSeqRef.current += 1;
+      if (targetEmailRef.current) {
+        clearPendingVerification(targetEmailRef.current);
+      }
+      if (paramEmailRef.current && paramEmailRef.current !== targetEmailRef.current) {
+        clearPendingVerification(paramEmailRef.current);
+      }
+    };
+  }, []);
+
   const pendingEntry = targetEmail ? getPendingVerification(targetEmail) : null;
   const inMemoryPassword = pendingEntry?.password ?? null;
   const effectivePassword = inMemoryPassword ?? passwordInput;
@@ -82,6 +106,7 @@ export default function VerifyEmailScreen() {
     !inMemoryPassword && submitted && !passwordInput ? 'Podaj hasło użyte podczas rejestracji' : undefined;
 
   const back = () => {
+    attemptSeqRef.current += 1;
     if (targetEmail) {
       clearPendingVerification(targetEmail);
     }
@@ -99,6 +124,7 @@ export default function VerifyEmailScreen() {
     const changed = normalizeEmail(value) !== normalizeEmail(emailInput);
     setEmailInput(value);
     if (changed) {
+      attemptSeqRef.current += 1;
       setCodeBlocked(false);
       setServerCodeError(null);
       setVerifyError(null);
@@ -131,16 +157,22 @@ export default function VerifyEmailScreen() {
     if (validateResetEmail(targetEmail) || validateVerificationCode(code) || !effectivePassword) {
       return;
     }
+    const submitEmail = targetEmail;
+    const submitParamEmail = paramEmail;
+    const attemptSeq = ++attemptSeqRef.current;
     verifyRequest.run(async () => {
       const result = await authService.verifyEmail({
-        email: targetEmail,
+        email: submitEmail,
         code: normalizeVerificationCode(code),
         password: effectivePassword,
       });
+      if (!mountedRef.current || attemptSeqRef.current !== attemptSeq) {
+        return;
+      }
       if (result.ok) {
-        clearPendingVerification(targetEmail);
-        if (paramEmail && paramEmail !== targetEmail) {
-          clearPendingVerification(paramEmail);
+        clearPendingVerification(submitEmail);
+        if (submitParamEmail && submitParamEmail !== submitEmail) {
+          clearPendingVerification(submitParamEmail);
         }
         await signInWithSession(result.session);
         return;
@@ -182,11 +214,16 @@ export default function VerifyEmailScreen() {
       setSubmitted(true);
       return;
     }
+    const attemptSeq = ++attemptSeqRef.current;
+    const resendEmail = targetEmail;
     resendRequest.run(async () => {
       const result = await authService.resendCode({
-        email: targetEmail,
+        email: resendEmail,
         purpose: 'email-verify',
       });
+      if (!mountedRef.current || attemptSeqRef.current !== attemptSeq) {
+        return;
+      }
       if (result.ok) {
         setCodeBlocked(false);
         setServerCodeError(null);

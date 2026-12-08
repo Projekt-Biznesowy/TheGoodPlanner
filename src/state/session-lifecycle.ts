@@ -309,7 +309,7 @@ export function createSessionLifecycle(deps: SessionLifecycleDeps): SessionLifec
 
     async updateUser(nextUser: AuthUser) {
       const current = session;
-      if (disposed || !current) {
+      if (disposed || !current || current.user.id !== nextUser.id) {
         return;
       }
       const nextGen = ++generation;

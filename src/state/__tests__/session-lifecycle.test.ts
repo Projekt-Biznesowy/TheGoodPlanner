@@ -710,4 +710,22 @@ describe('createSessionLifecycle', () => {
 
     expect(h.snapshots).toEqual([]);
   });
+
+  test('updateUser ignores stale updates targeting a different user id after account switch', async () => {
+    const saveSession = jest.fn<(session: AuthSession) => Promise<void>>(async () => {});
+    const h = createHarness({ saveSession });
+    await h.lifecycle.start();
+    const userA = makeUser({ id: 'u-a', name: 'Student A', groups: null });
+    const userB = makeUser({ id: 'u-b', name: 'Student B', email: 'b@student.pk.edu.pl', groups: null });
+
+    await h.lifecycle.signInWithSession(makeSession({ token: 'tok-a', user: userA }));
+    await h.lifecycle.signOut();
+    await h.lifecycle.signInWithSession(makeSession({ token: 'tok-b', user: userB }));
+    saveSession.mockClear();
+
+    await h.lifecycle.updateUser({ ...userA, groups: INITIAL_CHOICE });
+
+    expect(saveSession).not.toHaveBeenCalled();
+    expect(h.lifecycle.getSnapshot().session).toEqual({ token: 'tok-b', user: userB });
+  });
 });

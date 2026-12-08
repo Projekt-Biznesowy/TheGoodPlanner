@@ -310,6 +310,7 @@ export function createAuthHttp(client: HttpClient, options: AuthHttpOptions = {}
   const loadCurrentSession = options.loadCurrentSession ?? loadSession;
 
   const knownUsersById = new Map<string, AuthUser>();
+  const derivedNameUserIds = new Set<string>();
   const profilesById = new Map<string, AuthHttpProfile>();
 
   async function readProfile(userId: string): Promise<AuthHttpProfile | null> {
@@ -347,7 +348,13 @@ export function createAuthHttp(client: HttpClient, options: AuthHttpOptions = {}
   ): Promise<AuthUser> {
     const cached = await readProfile(backendUser.id);
     const studentLike = isStudentLikeRole(backendUser.role);
-    const name = pending?.name?.trim() || cached?.name?.trim() || deriveNameFromEmail(backendUser.email);
+    const explicitName = pending?.name?.trim() || cached?.name?.trim();
+    const name = explicitName || deriveNameFromEmail(backendUser.email);
+    if (explicitName) {
+      derivedNameUserIds.delete(backendUser.id);
+    } else {
+      derivedNameUserIds.add(backendUser.id);
+    }
     const field = studentLike
       ? pending?.field !== undefined
         ? pending.field
@@ -383,6 +390,7 @@ export function createAuthHttp(client: HttpClient, options: AuthHttpOptions = {}
       if (!normalizedEmail || !password) {
         return { ok: false, error: 'invalid-input' };
       }
+      const pending = getPendingVerification(normalizedEmail);
       const result = await safeRequest(() =>
         client.post('/auth/sign-in', {
           body: { email: normalizedEmail, password },
@@ -411,8 +419,11 @@ export function createAuthHttp(client: HttpClient, options: AuthHttpOptions = {}
       if (!session) {
         return { ok: false, error: 'server-error' };
       }
-      const pending = getPendingVerification(session.user.email);
-      const user = await hydrateBackendUser(session.user, pending, false);
+      const user = await hydrateBackendUser(
+        session.user,
+        session.user.email === normalizedEmail ? pending : null,
+        false,
+      );
       return { ok: true, session: { token: session.token, user } };
     },
 
@@ -458,6 +469,7 @@ export function createAuthHttp(client: HttpClient, options: AuthHttpOptions = {}
       if (!normalizedEmail || !normalizedCode || !password) {
         return { ok: false, error: 'invalid-input' };
       }
+      const pending = getPendingVerification(normalizedEmail);
       const result = await safeRequest(() =>
         client.post('/auth/verify-email', {
           body: { email: normalizedEmail, code: normalizedCode, password },
@@ -470,8 +482,11 @@ export function createAuthHttp(client: HttpClient, options: AuthHttpOptions = {}
       if (!session) {
         return { ok: false, error: 'server-error' };
       }
-      const pending = getPendingVerification(normalizedEmail);
-      const user = await hydrateBackendUser(session.user, pending, true);
+      const user = await hydrateBackendUser(
+        session.user,
+        session.user.email === normalizedEmail ? pending : null,
+        true,
+      );
       return { ok: true, session: { token: session.token, user } };
     },
 
@@ -561,19 +576,38 @@ export function createAuthHttp(client: HttpClient, options: AuthHttpOptions = {}
     },
 
     async saveGroupChoice(userId, choice): Promise<AuthUser> {
-      let current = knownUsersById.get(userId);
-      if (!current) {
-        try {
-          const activeSession = await loadCurrentSession();
-          if (activeSession?.user.id === userId) {
-            current = copyUser(activeSession.user);
-          }
-        } catch {
-          current = undefined;
+      const known = knownUsersById.get(userId);
+      let sessionUser: AuthUser | undefined;
+      try {
+        const activeSession = await loadCurrentSession();
+        if (activeSession?.user.id === userId) {
+          sessionUser = copyUser(activeSession.user);
         }
+      } catch {
+        sessionUser = undefined;
+      }
+
+      let current: AuthUser | undefined;
+      let resolvedSessionName = false;
+      if (known && sessionUser) {
+        const useSessionName = derivedNameUserIds.has(userId) && sessionUser.name.trim().length > 0;
+        resolvedSessionName = useSessionName;
+        current = {
+          id: known.id,
+          role: known.role,
+          email: known.email,
+          name: useSessionName ? sessionUser.name : known.name,
+          field: known.field ?? sessionUser.field,
+          groups: known.groups ? { ...known.groups } : sessionUser.groups ? { ...sessionUser.groups } : null,
+        };
+      } else {
+        current = known ?? sessionUser;
       }
       if (!current) {
         throw new Error(`Unknown user ${userId}`);
+      }
+      if (resolvedSessionName || !derivedNameUserIds.has(userId)) {
+        derivedNameUserIds.delete(userId);
       }
       const nextGroups: GroupChoice = { ...choice };
       const updated: AuthUser = {

@@ -31,6 +31,8 @@ export interface HttpClientOptions {
   timeoutMs?: number;
   now?: () => number;
   onUnauthorized?: (context: HttpUnauthorizedContext) => void | Promise<void>;
+  /** Overrides production-mode HTTPS enforcement (defaults to `!__DEV__` / `NODE_ENV === 'production'`). */
+  isProduction?: boolean;
 }
 
 export type HttpSuccess<T> = {
@@ -254,6 +256,79 @@ function isTimeoutError(error: unknown, timedOut: boolean): boolean {
   return error instanceof Error && error.name === 'TimeoutError';
 }
 
+const SENSITIVE_BODY_KEYS: ReadonlySet<string> = new Set([
+  'password',
+  'newpassword',
+  'currentpassword',
+  'token',
+]);
+
+const PRIVATE_192_168_HOST_RE =
+  /^192\.168\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+
+function isDevBuild(): boolean {
+  if (typeof __DEV__ === 'boolean') {
+    return __DEV__;
+  }
+  return process.env.NODE_ENV !== 'production';
+}
+
+function isExplicitDevHttpUrl(parsed: URL): boolean {
+  if (parsed.protocol !== 'http:') {
+    return false;
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1') {
+    return true;
+  }
+  // Explicit dev LAN exception matching SETUP.md (`http://192.168.x.x:3000`).
+  return PRIVATE_192_168_HOST_RE.test(host) && parsed.port === '3000';
+}
+
+function isTransportAllowedForCredentials(parsedBase: URL, isProduction: boolean): boolean {
+  if (parsedBase.protocol === 'https:') {
+    return true;
+  }
+  if (isProduction) {
+    return false;
+  }
+  return isExplicitDevHttpUrl(parsedBase);
+}
+
+function bodyContainsCredentials(value: unknown, seen = new WeakSet<object>()): boolean {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  if (seen.has(value)) {
+    return false;
+  }
+  seen.add(value);
+  if (Array.isArray(value)) {
+    return value.some((item) => bodyContainsCredentials(item, seen));
+  }
+  for (const [key, entry] of Object.entries(value)) {
+    if (SENSITIVE_BODY_KEYS.has(key.toLowerCase()) && entry !== undefined && entry !== null && entry !== '') {
+      return true;
+    }
+    if (bodyContainsCredentials(entry, seen)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasRequestCredentials(req: HttpRequestOptions, headers: Record<string, string>): boolean {
+  if (req.token && req.token.trim().length > 0) {
+    return true;
+  }
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === 'authorization' && value.trim().length > 0) {
+      return true;
+    }
+  }
+  return req.body !== undefined && bodyContainsCredentials(req.body);
+}
+
 /**
  * Creates a shared HTTP client configured against `EXPO_PUBLIC_API_URL` (or an explicit `baseUrl`).
  */
@@ -262,6 +337,8 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
     options.baseUrl === undefined
       ? normalizeApiBaseUrl(process.env.EXPO_PUBLIC_API_URL)
       : normalizeApiBaseUrl(options.baseUrl ?? undefined);
+  const parsedBaseUrl = baseUrl ? new URL(baseUrl) : null;
+  const isProduction = options.isProduction ?? !isDevBuild();
   const defaultTimeoutMs = options.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS;
   const now = options.now ?? Date.now;
 
@@ -351,6 +428,19 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
 
     try {
       const headers = buildRequestHeaders(req.headers, req.token, hasJsonBody);
+      if (
+        parsedBaseUrl &&
+        hasRequestCredentials(req, headers) &&
+        !isTransportAllowedForCredentials(parsedBaseUrl, isProduction)
+      ) {
+        return {
+          ok: false,
+          kind: 'network-error',
+          message: isProduction
+            ? 'HTTPS is required when sending passwords or tokens in production builds'
+            : 'HTTPS or an explicit local development URL is required when sending passwords or tokens',
+        };
+      }
       const init: RequestInit = {
         method,
         headers,

@@ -594,6 +594,111 @@ describe('createAuthHttp', () => {
     await expect(service.saveGroupChoice('u-unknown', INITIAL_CHOICE)).rejects.toThrow('Unknown user u-unknown');
   });
 
+  test('saveGroupChoice merges active session profile when getCurrentUser only cached a derived fallback name', async () => {
+    const activeSession: AuthSession = {
+      token: 'tok-active-1',
+      user: {
+        id: 'u-1',
+        role: 'student',
+        name: 'Jan Kowalski',
+        email: 's123456@student.pk.edu.pl',
+        field: INITIAL_CHOICE.field,
+        groups: null,
+      },
+    };
+    const savedProfiles = new Map<string, AuthHttpProfile>();
+    const { client } = createStubHttpClient(async () => ({
+      ok: true,
+      status: 200,
+      data: { id: 'u-1', email: 's123456@student.pk.edu.pl', role: 'starosta' },
+    }));
+    const service = createAuthHttp(client, {
+      loadCurrentSession: async () => activeSession,
+      loadProfile: async (id) => savedProfiles.get(id) ?? null,
+      saveProfile: async (id, profile) => {
+        savedProfiles.set(id, profile);
+      },
+    });
+
+    const refreshed = await service.getCurrentUser('tok-active-1');
+    expect(refreshed.ok).toBe(true);
+    if (refreshed.ok) {
+      expect(refreshed.user.name).toBe('S123456');
+      expect(refreshed.user.role).toBe('starosta');
+    }
+
+    const updated = await service.saveGroupChoice('u-1', { ...INITIAL_CHOICE, lab: 'L3' });
+    expect(updated).toEqual({
+      id: 'u-1',
+      role: 'starosta',
+      name: 'Jan Kowalski',
+      email: 's123456@student.pk.edu.pl',
+      field: INITIAL_CHOICE.field,
+      groups: { ...INITIAL_CHOICE, lab: 'L3' },
+    });
+    expect(savedProfiles.get('u-1')).toEqual({
+      name: 'Jan Kowalski',
+      field: INITIAL_CHOICE.field,
+      groups: { ...INITIAL_CHOICE, lab: 'L3' },
+    });
+  });
+
+  test('verifyEmail snapshots pending verification before the HTTP request completes', async () => {
+    const pendingStore = createPendingVerificationStore();
+    pendingStore.set('jan.k@student.pk.edu.pl', {
+      password: 'first-password-10',
+      name: 'Pierwsze Imię',
+      field: INITIAL_CHOICE.field,
+    });
+
+    let resolveRequest!: (value: HttpResult<unknown>) => void;
+    const { client } = createStubHttpClient(
+      () =>
+        new Promise((resolve) => {
+          resolveRequest = resolve;
+        }),
+    );
+    const service = createAuthHttp(client, {
+      getPendingVerification: (email) => pendingStore.get(email),
+      loadProfile: async () => null,
+      saveProfile: async () => {},
+    });
+
+    const pendingPromise = service.verifyEmail({
+      email: 'jan.k@student.pk.edu.pl',
+      code: '123456',
+      password: 'first-password-10',
+    });
+
+    pendingStore.set('jan.k@student.pk.edu.pl', {
+      password: 'replacement-password-10',
+      name: 'Nowe Imię',
+      field: null,
+    });
+
+    resolveRequest({
+      ok: true,
+      status: 200,
+      data: { token: 'tok-1', user: { id: 'u-1', email: 'jan.k@student.pk.edu.pl', role: 'student' } },
+    });
+
+    const verified = await pendingPromise;
+    expect(verified).toEqual({
+      ok: true,
+      session: {
+        token: 'tok-1',
+        user: {
+          id: 'u-1',
+          role: 'student',
+          name: 'Pierwsze Imię',
+          email: 'jan.k@student.pk.edu.pl',
+          field: INITIAL_CHOICE.field,
+          groups: null,
+        },
+      },
+    });
+  });
+
   test('signOut maps empty token, 204, 401 unauthorized, and transport/server errors', async () => {
     const { client, calls } = createStubHttpClient(async () => ({
       ok: true,
