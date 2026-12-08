@@ -1,6 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 
 import { SCHEDULE_DAYS, type ScheduleDay } from '@/data/mock-schedule';
+import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
 import { dayLanes, gridHours } from '@/data/week-lanes';
 
 const item = (id: string, startTime: string, endTime: string) => ({ id, startTime, endTime });
@@ -53,6 +54,16 @@ describe('gridHours', () => {
 
   test('classes from 7:30 to 21:15 widen the grid to whole hours around them', () => {
     expect(gridHours([day([['7:30', '9:00']]), day([['19:45', '21:15']])])).toEqual({ first: 7, last: 22 });
+  });
+
+  test('classes on days off do not widen the grid of a holiday week', () => {
+    const holiday = { ...day([['7:30', '9:00'], ['19:45', '21:15']]), date: '2026-12-28' };
+    expect(gridHours([holiday], WINTER_SEMESTER_2026)).toEqual({ first: 8, last: 16 });
+    expect(gridHours([holiday])).toEqual({ first: 7, last: 22 });
+  });
+
+  test('a class without a valid time is left out', () => {
+    expect(gridHours([day([['', ''], ['7:30', 'x']])])).toEqual({ first: 7, last: 16 });
   });
 
   test('a class ending on the hour does not add an empty hour', () => {

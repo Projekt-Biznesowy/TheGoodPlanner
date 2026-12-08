@@ -78,7 +78,10 @@ describe('takesPart', () => {
     expect(takesPart('grupa językowa J2 (mieszana)', inf, gl3)).toBe(false);
     expect(takesPart('grupa obieralna 1', inf, gl3)).toBe(false);
     expect(takesPart('Grupa ochotników GL1–GL6', inf, gl3)).toBe(false);
-    expect(takesPart('gr. 3', inf, gl3)).toBe(false);
+  });
+
+  test('a numbered group of the file ("gr. 1") is for everyone; PE is left out by its kind, not its group', () => {
+    expect(takesPart('gr. 1', inf, gl3)).toBe(true);
   });
 
   test('a class of two groups belongs to both; labels that are no group of the cohort are for everyone', () => {
@@ -200,5 +203,16 @@ describe('studentPlanTemplate', () => {
     expect(ms1[0].classes.find((item) => item.title === 'Elementy Matematyki Praktycznej')).toEqual(
       expect.objectContaining({ startTime: '9:15', room: 's. S2', lecturer: '' }),
     );
+  });
+});
+
+describe('lectures written for "gr. N" in the plan file', () => {
+  test('INF sem. 3 keeps Architektura systemów komputerowych and INF sem. 5 keeps Podstawy transmisji danych, without PE', () => {
+    const sem3 = template('inf-zima-2026-2027:i-st-sem-3', ['GL1']).flatMap((day) => day.classes);
+    const sem5 = template('inf-zima-2026-2027:i-st-sem-5', ['GL1']).flatMap((day) => day.classes);
+
+    expect(sem3.filter((item) => item.title === 'Architektura systemów komputerowych' && item.kind === 'lecture')).toHaveLength(1);
+    expect(sem5.filter((item) => item.title === 'Podstawy transmisji danych' && item.kind === 'lecture')).toHaveLength(1);
+    expect([...sem3, ...sem5].some((item) => item.title === 'WF')).toBe(false);
   });
 });

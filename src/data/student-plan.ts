@@ -44,8 +44,11 @@ export function classKind(kind: string, group: string | null, subject: string): 
 }
 
 const WHOLE_YEAR = /cały rocznik|wskazani uczestnicy/i;
-/** Electives, volunteers and PE groups ("gr. 3"): the student signs up for them elsewhere, not in the group choice. */
-const NOT_CHOSEN = /obieral|ochotnik|^gr\.\s*\d+$/i;
+/**
+ * Electives and volunteers: the student signs up for them elsewhere, not in the group choice. PE ("gr. 3") is left
+ * out by its kind (`classKind`), because the files also write some whole-year lectures for "gr. N".
+ */
+const NOT_CHOSEN = /obieral|ochotnik/i;
 
 /**
  * Whether a class with this group label is the student's: whole-year classes, the picked groups, shared classes of

@@ -7,7 +7,7 @@ import { addDays, currentWeekMonday, dayOffLabel } from '@/data/semester';
 import { studentPlanTemplate } from '@/data/student-plan';
 import { parseSeededToken } from '@/services/auth-mock';
 import { type MockDirectory, mockDirectory } from '@/services/mock-directory';
-import type { ClassType, PlanOccurrence } from '@/services/plan-types';
+import type { ClassType, CohortInfo, GroupChoiceCodes, PlanOccurrence } from '@/services/plan-types';
 
 /**
  * The student's week from the PK plan files for the plan mock (SCRUM-95): `createPlanMock` asks for it with the
@@ -29,11 +29,61 @@ export function studentDaysForChoice(
   return studentPlanTemplate({ cohortId: plan.cohortId, rows, cohortGroups, picked: plan.groups, calendar });
 }
 
+/** The groups of the account behind a mock token when they were picked from a cohort of the plan files, else null. */
+function planChoiceForToken(token: string, directory: MockDirectory): GroupChoice | null {
+  const userId = parseSeededToken(token)?.userId;
+  const choice = userId ? directory.accounts().find((candidate) => candidate.id === userId)?.groups : undefined;
+  return choice?.plan && MOCK_PLAN_CLASSES[choice.plan.cohortId] ? choice : null;
+}
+
 /** The plan-file week of the account behind a mock token, or null for the demo plan. */
 export function studentDaysForToken(token: string, directory: MockDirectory = mockDirectory): ScheduleDay[] | null {
-  const userId = parseSeededToken(token)?.userId;
-  const account = userId ? directory.accounts().find((candidate) => candidate.id === userId) : undefined;
-  return studentDaysForChoice(account?.groups);
+  return studentDaysForChoice(planChoiceForToken(token, directory));
+}
+
+const ROMAN_YEARS: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, V: 5 };
+
+/**
+ * The plan cohort as the contract's `CohortInfo`, read from its label ("Informatyka, II st. sem. 2 CY",
+ * "Matematyka Stosowana, I st. ROK II": a winter-semester year N is semester 2N - 1). The plan files name no faculty.
+ */
+function cohortInfo(id: string, label: string): CohortInfo {
+  const [fieldName, rest = ''] = label.split(/,\s*/, 2);
+  const semester = rest.match(/sem\.\s*(\d+)\s*(.*)$/);
+  const year = rest.match(/ROK\s+([IVX]+)/);
+  const years = id.match(/(\d{4})-(\d{4})/);
+  return {
+    id,
+    facultyCode: '',
+    fieldName,
+    degree: /\bII st\./.test(rest) ? 'SECOND' : 'FIRST',
+    studyMode: 'FULL_TIME',
+    academicYear: years ? `${years[1]}/${years[2]}` : '',
+    semester: semester ? Number(semester[1]) : year ? 2 * (ROMAN_YEARS[year[1]] ?? 1) - 1 : 1,
+    specialization: semester?.[2].trim() || null,
+  };
+}
+
+/** The cohort and group codes of a plan-file account, as `GET /plans/my` sends them, or null for the demo plan. */
+export function studentProfileForToken(
+  token: string,
+  directory: MockDirectory = mockDirectory,
+): { cohort: CohortInfo; groups: GroupChoiceCodes } | null {
+  const choice = planChoiceForToken(token, directory);
+  const plan = choice?.plan;
+  const cohort = plan ? MOCK_PLAN_COHORTS.find((item) => item.cohort.id === plan.cohortId)?.cohort : undefined;
+  if (!choice || !plan || !cohort) {
+    return null;
+  }
+  return {
+    cohort: cohortInfo(cohort.id, cohort.label),
+    groups: {
+      deanGroup: choice.deanGroup,
+      labGroup: choice.lab || null,
+      exerciseGroup: choice.exercise || null,
+      languageGroup: plan.groups.find((group) => group.kind === 'language')?.code ?? null,
+    },
+  };
 }
 
 const ROOM_CHANGE_TYPES: ClassType[] = ['LAB', 'EXERCISE', 'PROJECT'];
@@ -55,7 +105,11 @@ export function withSampleChanges(
       item.date >= today && item.date < weekEnd && item.status !== 'CANCELLED' && dayOffLabel(calendar, item.date) === null,
   );
   const moved = ahead.find(
-    (item) => ROOM_CHANGE_TYPES.includes(item.kind) && item.deliveryMode === 'IN_PERSON' && item.roomCode !== '',
+    (item) =>
+      ROOM_CHANGE_TYPES.includes(item.kind) &&
+      item.deliveryMode === 'IN_PERSON' &&
+      item.roomCode !== '' &&
+      item.roomCode !== SAMPLE_ROOM,
   );
   const cancelled = ahead.find((item) => item.kind === 'LECTURE' && item.id !== moved?.id);
 
@@ -89,7 +143,8 @@ export function sampleChangesForToken(
   token: string,
   occurrences: PlanOccurrence[],
   today: string,
+  calendar: SemesterCalendar = WINTER_SEMESTER_2026,
   directory: MockDirectory = mockDirectory,
 ): PlanOccurrence[] {
-  return studentDaysForToken(token, directory) ? withSampleChanges(occurrences, today) : occurrences;
+  return planChoiceForToken(token, directory) ? withSampleChanges(occurrences, today, calendar) : occurrences;
 }

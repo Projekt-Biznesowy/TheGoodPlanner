@@ -30,7 +30,7 @@ import type {
   SemesterCalendar as ApiSemesterCalendar,
   SemesterDayOff,
 } from '@/services/plan-types';
-import { sampleChangesForToken, studentDaysForToken } from '@/services/student-plan-mock';
+import { sampleChangesForToken, studentDaysForToken, studentProfileForToken } from '@/services/student-plan-mock';
 
 /**
  * Contract-compliant mock implementation of `PlanService` (`SCRUM-83`, `SCRUM-87.3`)
@@ -95,8 +95,15 @@ export interface PlanMockOptions {
   scheduleDays?: readonly ScheduleDay[];
   /** Optional dynamic student template resolver (e.g. per cohort/groups from `MOCK_PLAN_CLASSES`). */
   resolveStudentDays?: (token: string) => readonly ScheduleDay[] | null;
+  /** Optional cohort and groups of the student behind the token (e.g. a plan-file account); else `cohort` / `groups`. */
+  resolveStudentProfile?: (token: string) => { cohort: CohortInfo; groups: GroupChoiceCodes } | null;
   /** Optional last step on the student's occurrences before the plan hash (e.g. demo changes for plan-file accounts). */
-  adjustStudentOccurrences?: (token: string, occurrences: PlanOccurrence[], today: string) => PlanOccurrence[];
+  adjustStudentOccurrences?: (
+    token: string,
+    occurrences: PlanOccurrence[],
+    today: string,
+    calendar: UiSemesterCalendar,
+  ) => PlanOccurrence[];
   lecturerId?: string;
   lecturerName?: string;
   lecturerDays?: readonly ScheduleDay[];
@@ -364,6 +371,7 @@ export function createPlanMock({
   calendar = WINTER_SEMESTER_2026,
   scheduleDays = SCHEDULE_DAYS,
   resolveStudentDays,
+  resolveStudentProfile,
   adjustStudentOccurrences,
   lecturerId = DEFAULT_LECTURER_ID,
   lecturerName = DEFAULT_LECTURER_NAME,
@@ -399,16 +407,19 @@ export function createPlanMock({
     const todayIso = localIsoDate(now());
     const liveMonday = currentWeekMonday(calendar, todayIso);
     const activeDays = resolveStudentDays?.(token) ?? scheduleDays;
+    const profile = resolveStudentProfile?.(token) ?? null;
+    const studentCohort = profile?.cohort ?? cohort;
+    const studentGroups = profile?.groups ?? groups;
     const built = buildMockOccurrencesFromSchedule(activeDays, calendar, {
       weekStart: weekStart?.trim() || undefined,
       liveMonday,
-      groups,
+      groups: studentGroups,
     });
-    const occurrences = adjustStudentOccurrences ? adjustStudentOccurrences(token, built, todayIso) : built;
+    const occurrences = adjustStudentOccurrences ? adjustStudentOccurrences(token, built, todayIso, calendar) : built;
     const planHash = computePlanHash({
       planVersion,
-      cohortId: cohort.id,
-      groups,
+      cohortId: studentCohort.id,
+      groups: studentGroups,
       semester: apiSemester,
       occurrences,
     });
@@ -417,8 +428,8 @@ export function createPlanMock({
       planVersion,
       planHash,
       savedAt,
-      cohort,
-      groups,
+      cohort: studentCohort,
+      groups: studentGroups,
       semester: apiSemester,
       occurrences,
       personalization: {
@@ -462,7 +473,7 @@ export function createPlanMock({
       return {
         ok: true,
         data: {
-          cohortId: cohort.id,
+          cohortId: data.cohort.id,
           planVersion: data.planVersion,
           planHash: data.planHash,
           updatedAt: data.savedAt,
@@ -517,5 +528,6 @@ export const planService: PlanService = createPlanMock({
   scenario: scenarioFromEnv(process.env.EXPO_PUBLIC_PLAN_SCENARIO),
   // Accounts with groups picked from the plan get their week from the PK plan files, with two demo changes (SCRUM-95).
   resolveStudentDays: studentDaysForToken,
+  resolveStudentProfile: studentProfileForToken,
   adjustStudentOccurrences: sampleChangesForToken,
 });

@@ -174,9 +174,12 @@ function utcStamp(now: Date): string {
 }
 
 function eventLines(occurrence: PlanOccurrence, stamp: string, kindLabels: Record<ClassKind, string>): string[] {
-  const description = occurrence.teamsUrl
-    ? `Prowadzący: ${occurrence.lecturer}\nTeams: ${occurrence.teamsUrl}`
-    : `Prowadzący: ${occurrence.lecturer}`;
+  const description = [
+    occurrence.lecturer ? `Prowadzący: ${occurrence.lecturer}` : '',
+    occurrence.teamsUrl ? `Teams: ${occurrence.teamsUrl}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
   return [
     'BEGIN:VEVENT',
     `UID:${occurrence.classId}-${compactDate(occurrence.date)}@thegoodplanner`,
@@ -185,7 +188,7 @@ function eventLines(occurrence: PlanOccurrence, stamp: string, kindLabels: Recor
     `DTEND;TZID=Europe/Warsaw:${localStamp(occurrence.date, occurrence.endTime)}`,
     `SUMMARY:${escapeText(`${occurrence.title} (${kindLabels[occurrence.kind]})`)}`,
     `LOCATION:${escapeText(occurrence.room)}`,
-    `DESCRIPTION:${escapeText(description)}`,
+    ...(description ? [`DESCRIPTION:${escapeText(description)}`] : []),
     'END:VEVENT',
   ];
 }

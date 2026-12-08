@@ -1,4 +1,4 @@
-import { describe, expect, test } from '@jest/globals';
+import { describe, expect, jest, test } from '@jest/globals';
 
 import { type GroupChoice, INITIAL_CHOICE } from '@/data/groups';
 import { planOccurrences } from '@/data/ics-export';
@@ -12,7 +12,12 @@ import { createAuthMock, MOCK_VERIFICATION_CODE } from '@/services/auth-mock';
 import { createMockDirectory, type DirectoryAccount } from '@/services/mock-directory';
 import { createPlanMock } from '@/services/plan-mock';
 import type { PlanOccurrence } from '@/services/plan-types';
-import { sampleChangesForToken, studentDaysForToken, withSampleChanges } from '@/services/student-plan-mock';
+import {
+  sampleChangesForToken,
+  studentDaysForToken,
+  studentProfileForToken,
+  withSampleChanges,
+} from '@/services/student-plan-mock';
 
 const INF1 = 'inf-zima-2026-2027:i-st-sem-1';
 
@@ -195,8 +200,8 @@ describe('sample changes of a plan-file account', () => {
 
   test('only plan-file accounts get them', async () => {
     const occurrences = await semesterOccurrences();
-    expect(sampleChangesForToken('mock-token-u-1-1', occurrences, '2026-12-09', directory)).toBe(occurrences);
-    expect(sampleChangesForToken('mock-token-u-9-1', occurrences, '2026-12-09', directory)).toEqual(
+    expect(sampleChangesForToken('mock-token-u-1-1', occurrences, '2026-12-09', WINTER_SEMESTER_2026, directory)).toBe(occurrences);
+    expect(sampleChangesForToken('mock-token-u-9-1', occurrences, '2026-12-09', WINTER_SEMESTER_2026, directory)).toEqual(
       withSampleChanges(occurrences, '2026-12-09'),
     );
   });
@@ -206,7 +211,8 @@ describe('sample changes of a plan-file account', () => {
       delayMs: 0,
       now: () => new Date('2026-12-09T08:00:00.000Z'),
       resolveStudentDays: (token) => studentDaysForToken(token, directory),
-      adjustStudentOccurrences: (token, occurrences, today) => sampleChangesForToken(token, occurrences, today, directory),
+      adjustStudentOccurrences: (token, occurrences, today, semester) =>
+        sampleChangesForToken(token, occurrences, today, semester, directory),
     });
     const plan = await plans.getMyPlan('mock-token-u-9-1');
     const version = await plans.getPlanVersion('mock-token-u-9-1');
@@ -227,5 +233,101 @@ describe('sample changes of a plan-file account', () => {
     }
     expect(plain.data.occurrences.filter((item) => item.changeNotice)).toHaveLength(0);
     expect(plain.planHash).not.toBe(plan.planHash);
+  });
+});
+
+describe('cohort and groups of a plan-file account', () => {
+  const directory = directoryWith([account('u-9', PLAN_GROUPS), account('u-1', { ...INITIAL_CHOICE })]);
+
+  test('come from the plan cohort and the picked groups', () => {
+    expect(studentProfileForToken('mock-token-u-9-1', directory)).toEqual({
+      cohort: {
+        id: INF1,
+        facultyCode: '',
+        fieldName: 'Informatyka',
+        degree: 'FIRST',
+        studyMode: 'FULL_TIME',
+        academicYear: '2026/2027',
+        semester: 1,
+        specialization: null,
+      },
+      groups: { deanGroup: 'GL3', labGroup: null, exerciseGroup: 'C2', languageGroup: 'J1' },
+    });
+    expect(studentProfileForToken('mock-token-u-1-1', directory)).toBeNull();
+  });
+
+  test('second-cycle cohorts, years and specialisations are read from the plan label', () => {
+    const cy: GroupChoice = {
+      ...PLAN_GROUPS,
+      deanGroup: 'CY_GL1',
+      exercise: '',
+      plan: { cohortId: 'inf-zima-2026-2027:ii-st-sem-2-cy', groups: [{ code: 'CY_GL1', kind: 'dean', label: 'CY_GL1' }] },
+    };
+    const mat: GroupChoice = {
+      ...PLAN_GROUPS,
+      plan: { cohortId: 'mat-stosowana-2026-2027:i-st-rok-ii', groups: [] },
+    };
+    const both = directoryWith([account('u-cy', cy), account('u-mat', mat)]);
+
+    expect(studentProfileForToken('mock-token-u-cy-1', both)?.cohort).toMatchObject({
+      fieldName: 'Informatyka',
+      degree: 'SECOND',
+      semester: 2,
+      specialization: 'CY',
+    });
+    expect(studentProfileForToken('mock-token-u-mat-1', both)?.cohort).toMatchObject({
+      fieldName: 'Matematyka Stosowana',
+      degree: 'FIRST',
+      semester: 3,
+      specialization: null,
+    });
+  });
+
+  test('the plan mock returns them in the plan, the plan version and the plan hash', async () => {
+    const adjust = jest.fn(
+      (_token: string, occurrences: PlanOccurrence[], _today: string, _calendar: typeof WINTER_SEMESTER_2026) =>
+        occurrences,
+    );
+    const plans = createPlanMock({
+      delayMs: 0,
+      now: () => new Date('2026-12-09T08:00:00.000Z'),
+      resolveStudentDays: (token) => studentDaysForToken(token, directory),
+      resolveStudentProfile: (token) => studentProfileForToken(token, directory),
+      adjustStudentOccurrences: adjust,
+    });
+    const plan = await plans.getMyPlan('mock-token-u-9-1');
+    const version = await plans.getPlanVersion('mock-token-u-9-1');
+    const demo = await plans.getMyPlan('mock-token-u-1-1');
+    if (!plan.ok || plan.status !== 'ok' || !version.ok || !demo.ok || demo.status !== 'ok') {
+      throw new Error('Expected plans');
+    }
+
+    expect(plan.data.cohort.id).toBe(INF1);
+    expect(plan.data.groups).toEqual({ deanGroup: 'GL3', labGroup: null, exerciseGroup: 'C2', languageGroup: 'J1' });
+    expect(version.data.cohortId).toBe(INF1);
+    expect(version.planHash).toBe(plan.planHash);
+    expect(demo.data.cohort.id).not.toBe(INF1);
+    expect(adjust.mock.calls[0][3]).toBe(WINTER_SEMESTER_2026);
+  });
+});
+
+describe('sample room', () => {
+  test('a class already in s. 3.12 is not moved to the same room', async () => {
+    const directory = directoryWith([account('u-9', PLAN_GROUPS)]);
+    const plans = createPlanMock({
+      delayMs: 0,
+      now: () => new Date('2026-12-09T08:00:00.000Z'),
+      resolveStudentDays: (token) => studentDaysForToken(token, directory),
+    });
+    const result = await plans.getMyPlan('mock-token-u-9-1');
+    if (!result.ok || result.status !== 'ok') {
+      throw new Error('Expected a plan');
+    }
+    const first = withSampleChanges(result.data.occurrences, '2026-12-09').find((item) => item.changeNotice?.kind === 'ROOM_CHANGE');
+    const inRoom = result.data.occurrences.map((item) => (item.id === first?.id ? { ...item, roomCode: '3.12' } : item));
+
+    const changed = withSampleChanges(inRoom, '2026-12-09');
+    expect(changed.some((item) => item.changeNotice?.comment === 'Sala zmieniona: 3.12 → 3.12')).toBe(false);
+    expect(changed.filter((item) => item.changeNotice?.kind === 'ROOM_CHANGE')).toHaveLength(1);
   });
 });

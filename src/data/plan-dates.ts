@@ -17,7 +17,7 @@ export interface WeekMarker {
 
 const DATE = /^(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?$/;
 
-/** "07.10" or "19.01.2027" as an ISO date; without a year, September to December is the semester's first year. */
+/** "07.10" or "19.01.2027" as an ISO date; without a year, August to December is the first year of a winter semester. */
 function isoDate(token: string, calendar: SemesterCalendar): string | null {
   const match = token.trim().match(DATE);
   if (!match) {
@@ -25,7 +25,9 @@ function isoDate(token: string, calendar: SemesterCalendar): string | null {
   }
   const [, day, month, givenYear] = match;
   const startYear = Number(calendar.start.slice(0, 4));
-  const year = givenYear ? Number(givenYear) : Number(month) >= 8 ? startYear : startYear + 1;
+  const endYear = Number(calendar.end.slice(0, 4));
+  // A winter semester runs into the next year; a summer semester stays in one year.
+  const year = givenYear ? Number(givenYear) : Number(month) >= 8 ? startYear : endYear;
   return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
 }
 
@@ -38,7 +40,7 @@ function dateList(text: string, calendar: SemesterCalendar): string[] | null {
 /** First day of the second half of the semester: the Monday after the first half of its weeks. */
 function secondHalfStart(calendar: SemesterCalendar): string {
   const mondays = semesterMondays(calendar);
-  return mondays[Math.ceil(mondays.length / 2)];
+  return mondays[Math.ceil(mondays.length / 2)] ?? addDays(mondays[mondays.length - 1] ?? calendar.start, 7);
 }
 
 export function readWeekMarker(text: string | null, calendar: SemesterCalendar): WeekMarker {

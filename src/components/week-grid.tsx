@@ -34,7 +34,7 @@ interface WeekGridProps {
 export function WeekGrid({ days, todayId }: WeekGridProps) {
   const theme = useTheme();
   const lanesByDay = Object.fromEntries(days.map((day) => [day.id, dayLanes(day.classes)]));
-  const { first, last } = gridHours(days);
+  const { first, last } = gridHours(days, WINTER_SEMESTER_2026);
   const dayStart = first * 60;
   const gridHeight = (last - first) * 60;
   const hours = Array.from({ length: last - first + 1 }, (_, index) => first + index);
@@ -57,6 +57,7 @@ export function WeekGrid({ days, todayId }: WeekGridProps) {
           {hours.map((hour) => (
             <Text
               key={hour}
+              numberOfLines={1}
               style={[
                 styles.hourText,
                 { color: theme.textSecondary, top: (hour - first) * 60 - (hour === first ? 0 : 6) },
@@ -148,10 +149,10 @@ export function WeekGrid({ days, todayId }: WeekGridProps) {
   );
 }
 
-/** Narrow tile for classes that overlap, placed in its lane (see `dayLanes`). */
+/** Narrow tile for classes that overlap, placed in its lane (see `dayLanes`), with less side padding to fit the text. */
 function laneStyle(slot: LaneSlot) {
   const width = 100 / slot.lanes;
-  return { left: `${slot.lane * width}%` as const, width: `${width}%` as const, right: undefined };
+  return { left: `${slot.lane * width}%` as const, width: `${width}%` as const, right: undefined, paddingHorizontal: 3 };
 }
 
 const styles = StyleSheet.create({
@@ -160,7 +161,7 @@ const styles = StyleSheet.create({
   },
   headRow: {
     flexDirection: 'row',
-    paddingLeft: 32,
+    paddingLeft: 36,
     gap: 4,
     marginBottom: 6,
   },
@@ -183,7 +184,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   hours: {
-    width: 28,
+    width: 32,
   },
   hourText: {
     position: 'absolute',
@@ -244,7 +245,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 6,
     marginTop: 12,
-    paddingLeft: 32,
+    paddingLeft: 36,
   },
   legendChip: {
     fontSize: 11,

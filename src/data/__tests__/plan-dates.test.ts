@@ -74,3 +74,20 @@ describe('readWeekMarker', () => {
     expect(notesOnly.sort()).toEqual(['co 2 tygodnie', 'zamienie', 'zamiennie']);
   });
 });
+
+describe('other calendars', () => {
+  const summer = { ...WINTER_SEMESTER_2026, start: '2027-02-22', end: '2027-06-20', weekAMonday: '2027-02-22', daysOff: [] };
+
+  test('dates of a summer semester fall in its own year', () => {
+    expect(readWeekMarker('bez 10.03, 05.05', summer)).toEqual({
+      recurrence: 'weekly',
+      dates: { except: ['2027-03-10', '2027-05-05'] },
+    });
+  });
+
+  test('halves of a one-week calendar still give a date', () => {
+    const oneWeek = { ...WINTER_SEMESTER_2026, start: '2026-10-05', end: '2026-10-09', daysOff: [] };
+    const marker = readWeekMarker('II połowa', oneWeek);
+    expect(typeof marker.dates?.from).toBe('string');
+  });
+});
