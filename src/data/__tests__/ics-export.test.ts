@@ -172,6 +172,16 @@ describe('format', () => {
     expect(uids).toContain('UID:mon-2-20261109@thegoodplanner');
   });
 
+  test('a class without a lecturer has no empty "Prowadzący" line', () => {
+    const text = ics(patchClass(SCHEDULE_DAYS, 'mon-2', { lecturer: '' }));
+    expect(eventAt(text, '20261109T101500')).not.toContain('Prowadzący');
+
+    const remote = ics(
+      patchClass(SCHEDULE_DAYS, 'mon-4', { lecturer: '', teamsUrl: 'https://teams.microsoft.com/l/meetup-join/abc' }),
+    );
+    expect(eventAt(remote, '20261109T140000')).toContain('DESCRIPTION:Teams: https://teams.microsoft.com/l/meetup-join/abc');
+  });
+
   test('a remote class lists its Teams link', () => {
     const text = ics(patchClass(SCHEDULE_DAYS, 'mon-4', { teamsUrl: 'https://teams.microsoft.com/l/meetup-join/abc' }));
     expect(eventAt(text, '20261109T140000')).toContain('Teams: https://teams.microsoft.com/l/meetup-join/abc');

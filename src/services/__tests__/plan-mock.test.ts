@@ -131,6 +131,39 @@ describe('createPlanMock', () => {
     expect(res.data.occurrences[0].roomCode).toBe('L1');
   });
 
+  test('a class with date rules from the plan file meets only on its dates', async () => {
+    const template: ScheduleDay[] = [
+      {
+        id: 'mon',
+        date: '2026-11-09',
+        shortLabel: 'Pn',
+        dayNumber: '9',
+        fullDateLabel: 'Poniedziałek, 9 listopada',
+        classes: [
+          {
+            id: 'inf-1#0-0',
+            startTime: '7:30',
+            endTime: '9:00',
+            kind: 'exercise',
+            title: 'Fizyka',
+            room: 's. P1',
+            lecturer: 'dr Jan Kowalski',
+            groupLabel: 'C2',
+            dates: { only: ['2026-11-16', '2026-11-30'] },
+          },
+        ],
+      },
+    ];
+    const service = createPlanMock({ delayMs: 0, now: FIXED_NOW, resolveStudentDays: () => template });
+
+    const res = await service.getMyPlan('mock-token-u-9-1');
+    if (!res.ok || res.status !== 'ok') {
+      throw new Error('Expected a plan');
+    }
+    expect(res.data.occurrences.map((occurrence) => occurrence.date)).toEqual(['2026-11-16', '2026-11-30']);
+    expect(res.data.occurrences.every((occurrence) => occurrence.groupLabel === 'C2')).toBe(true);
+  });
+
   test('returns matching planVersion and lecturer plan from demo data', async () => {
     const service = createPlanMock({ delayMs: 0, now: FIXED_NOW, planVersion: 3 });
 

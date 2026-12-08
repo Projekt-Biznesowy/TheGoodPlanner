@@ -106,9 +106,44 @@ describe('current week', () => {
   });
 
   test('a week A class meets only in week A', () => {
-    expect(meetsOn(calendar, 'weekA', '2026-11-13')).toBe(true);
-    expect(meetsOn(calendar, 'weekA', '2026-11-20')).toBe(false);
-    expect(meetsOn(calendar, 'weekB', '2026-11-20')).toBe(true);
-    expect(meetsOn(calendar, undefined, '2026-11-20')).toBe(true);
+    expect(meetsOn(calendar, { recurrence: 'weekA' }, '2026-11-13')).toBe(true);
+    expect(meetsOn(calendar, { recurrence: 'weekA' }, '2026-11-20')).toBe(false);
+    expect(meetsOn(calendar, { recurrence: 'weekB' }, '2026-11-20')).toBe(true);
+    expect(meetsOn(calendar, {}, '2026-11-20')).toBe(true);
+  });
+});
+
+describe('meetsOn with the date rules of the plan file', () => {
+  test('week A from 28.09 and week B from 5.10, as the INF plan legend says', () => {
+    expect(weekParity(calendar, '2026-09-28')).toBe('A');
+    expect(weekParity(calendar, '2026-10-05')).toBe('B');
+  });
+
+  test('a class on listed dates meets only on them', () => {
+    const item = { dates: { only: ['2026-11-12', '2026-11-19'] } };
+    expect(meetsOn(calendar, item, '2026-11-12')).toBe(true);
+    expect(meetsOn(calendar, item, '2026-11-26')).toBe(false);
+  });
+
+  test('a class without some dates skips them, also in its own week B', () => {
+    const item = { recurrence: 'weekB' as const, dates: { except: ['2026-10-20'] } };
+    expect(meetsOn(calendar, item, '2026-10-20')).toBe(false);
+    expect(meetsOn(calendar, item, '2026-11-03')).toBe(true);
+    expect(meetsOn(calendar, item, '2026-11-10')).toBe(false);
+  });
+
+  test('a first-half class ends and a second-half class starts with the week of 30.11', () => {
+    expect(meetsOn(calendar, { dates: { until: '2026-11-29' } }, '2026-11-27')).toBe(true);
+    expect(meetsOn(calendar, { dates: { until: '2026-11-29' } }, '2026-12-01')).toBe(false);
+    expect(meetsOn(calendar, { dates: { from: '2026-11-30' } }, '2026-11-27')).toBe(false);
+    expect(meetsOn(calendar, { dates: { from: '2026-11-30' } }, '2026-12-01')).toBe(true);
+  });
+
+  test('an every-other-week class meets from its first week, then every second week', () => {
+    const item = { dates: { everyOtherWeekFrom: '2026-10-05' } };
+    expect(meetsOn(calendar, item, '2026-10-05')).toBe(true);
+    expect(meetsOn(calendar, item, '2026-10-14')).toBe(false);
+    expect(meetsOn(calendar, item, '2026-10-21')).toBe(true);
+    expect(meetsOn(calendar, item, '2026-09-30')).toBe(false);
   });
 });

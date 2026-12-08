@@ -1,4 +1,4 @@
-import type { ClassRecurrence } from '@/data/mock-schedule';
+import type { ClassRecurrence, DateRule, ScheduleClassItem } from '@/data/mock-schedule';
 import type { SemesterCalendar } from '@/data/mock-semester';
 
 /** Dates are ISO strings (YYYY-MM-DD) handled in UTC, so the device time zone never shifts a day. */
@@ -47,8 +47,7 @@ export function semesterDates(calendar: SemesterCalendar, weekday: number): stri
   return dates;
 }
 
-/** Week A / B classes meet only in their week; other classes every week. */
-export function meetsOn(calendar: SemesterCalendar, recurrence: ClassRecurrence | undefined, iso: string): boolean {
+function meetsInWeek(calendar: SemesterCalendar, recurrence: ClassRecurrence | undefined, iso: string): boolean {
   if (recurrence === 'weekA') {
     return weekParity(calendar, iso) === 'A';
   }
@@ -56,6 +55,36 @@ export function meetsOn(calendar: SemesterCalendar, recurrence: ClassRecurrence 
     return weekParity(calendar, iso) === 'B';
   }
   return true;
+}
+
+function keepsDateRule(rule: DateRule | undefined, iso: string): boolean {
+  if (!rule) {
+    return true;
+  }
+  if (rule.only && !rule.only.includes(iso)) {
+    return false;
+  }
+  if (rule.except?.includes(iso)) {
+    return false;
+  }
+  if ((rule.from && iso < rule.from) || (rule.until && iso > rule.until)) {
+    return false;
+  }
+  if (rule.everyOtherWeekFrom) {
+    const first = mondayOf(rule.everyOtherWeekFrom);
+    const weeks = Math.round((toTime(mondayOf(iso)) - toTime(first)) / (7 * DAY_MS));
+    return iso >= first && weeks % 2 === 0;
+  }
+  return true;
+}
+
+/** Whether a class meets on a date: week A / B classes only in their week, plus the date rules from the plan file. */
+export function meetsOn(
+  calendar: SemesterCalendar,
+  item: Pick<ScheduleClassItem, 'recurrence' | 'dates'>,
+  iso: string,
+): boolean {
+  return meetsInWeek(calendar, item.recurrence, iso) && keepsDateRule(item.dates, iso);
 }
 
 export function mondayOf(iso: string): string {

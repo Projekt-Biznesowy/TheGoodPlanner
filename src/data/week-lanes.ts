@@ -1,3 +1,6 @@
+import type { SemesterCalendar } from '@/data/mock-semester';
+import { dayOffLabel } from '@/data/semester';
+
 export interface LaneSlot {
   lane: number;
   lanes: number;
@@ -52,4 +55,27 @@ export function dayLanes(items: TimedItem[]): Record<string, LaneSlot> {
   }
   closeCluster();
   return result;
+}
+
+/** The demo plan's grid: 8:00 to 16:00. */
+const DEFAULT_HOURS = { first: 8, last: 16 };
+
+/**
+ * Whole hours the week grid spans: the demo plan's 8:00 to 16:00, widened to the hour before the earliest class
+ * and the hour after the latest one (plan files run from 7:30 to 21:15).
+ */
+export function gridHours(
+  days: { date?: string; classes: TimedItem[] }[],
+  calendar?: SemesterCalendar,
+): { first: number; last: number } {
+  // Days off show a holiday column, so their classes do not stretch the grid.
+  const classes = days
+    .filter((day) => !(calendar && day.date && dayOffLabel(calendar, day.date)))
+    .flatMap((day) => day.classes);
+  const earliest = Math.min(...classes.map((item) => minutes(item.startTime)).filter(Number.isFinite));
+  const latest = Math.max(...classes.map((item) => minutes(item.endTime)).filter(Number.isFinite));
+  return {
+    first: Math.min(DEFAULT_HOURS.first, Math.floor(earliest / 60)),
+    last: Math.max(DEFAULT_HOURS.last, Math.ceil(latest / 60)),
+  };
 }
