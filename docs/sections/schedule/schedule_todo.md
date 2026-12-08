@@ -5,7 +5,7 @@ Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes co
 
 ## Current state
 ~~Ticket in progress: SCRUM-60 (all steps done, pull request pending; SCRUM-61, SCRUM-62, SCRUM-63 and SCRUM-72 merged) · Branch: feat/SCRUM-60-day-plan · Next step: none in SCRUM-60~~ (2026-12-08: SCRUM-60 merged to main; starting SCRUM-91 planning)
-Ticket in progress: SCRUM-91 · Branch: feat/SCRUM-91-group-list-and-save-my-groups · Next step: SCRUM-91.3
+Ticket in progress: SCRUM-91 · Branch: feat/SCRUM-91-group-list-and-save-my-groups · Next step: SCRUM-91.4
 
 ## Steps
 
@@ -125,7 +125,7 @@ Epic `SCRUM-89` (ROADMAP P3, P4). Depends on `SCRUM-83` (`contract/openapi.yaml`
   - Files: `backend/src/groups/routes.ts`, `backend/src/app.ts`, `backend/src/server.ts`, `backend/test/groups-routes.test.ts`
   - Done when: `GET /groups` (`student`, `starosta`, `lecturer`, `admin`) and `PUT /users/me/groups` (`student`, `starosta`; `403` for `lecturer`/`admin`; `401` when unauthenticated) validate query/body with `additionalProperties: false` and match `contract/openapi.yaml` responses (`200`, `400 invalid-input`, `401 unauthorized`, `403 forbidden`, `404 not-found`, `409 already-chosen`); `AppDeps.groups` is optional (matching `planImports`, `SCRUM-84`'s `plans`, and `SCRUM-55`'s `roleAssignments`) so existing tests using `stubAccountDeps()` remain unaffected; `npm --prefix backend run lint`, `npm --prefix backend run typecheck`, and `npm --prefix backend test` pass.
   - Depends on: SCRUM-91.1
-- [ ] SCRUM-91.3 End-to-end import -> group list -> save groups integration test
+- [x] SCRUM-91.3 End-to-end import -> group list -> save groups integration test
   - Files: `backend/test/groups-import-flow.test.ts` (and `contract/openapi.yaml` only if a contract change is approved from Open questions)
   - Done when: a PostgreSQL integration test runs `POST /imports/xlsx` (`SCRUM-90`) on a real PK timetable fixture, queries `GET /groups?cohortId=...` to verify dean groups and subgroups by kind (AC1), saves `DEAN` + `LAB` + `EXERCISE` via `PUT /users/me/groups` and verifies the resulting `group_membership` rows select the exact classes for those groups plus whole-cohort classes (`student_group_id IS NULL`) compatible with `SCRUM-84` (AC2), verifies a second `PUT /users/me/groups` fails with `409 already-chosen` (AC3), and verifies cross-cohort / wrong-kind / wrong-parent saves fail with `400 invalid-input` (AC4).
   - Depends on: SCRUM-91.2
@@ -233,4 +233,11 @@ Epic `SCRUM-89` (ROADMAP P3, P4). Depends on `SCRUM-83` (`contract/openapi.yaml`
   - `SCRUM-91.3` should add the end-to-end PostgreSQL integration test in `backend/test/groups-import-flow.test.ts` exercising `POST /imports/xlsx` -> `GET /groups?cohortId=...` -> `PUT /users/me/groups` (including `group_membership` + `class_series` compatibility check, `409 already-chosen` on repeat save, and `400 invalid-input` on cross-cohort/wrong-kind/wrong-parent saves).
   - Consistent with `accounts/routes.ts` and `app.ts` (Fastify default `removeAdditional: true`), `additionalProperties: false` on `GET /groups` querystring and `PUT /users/me/groups` body strips undeclared fields before reaching the handler rather than failing with 400 (tested in `groups-routes.test.ts`, matching `sign-in.test.ts` / `resend-code.test.ts`).
 - Fragile / not covered: `groups-routes.test.ts` uses an in-memory `GroupsRepo` stub and `MemorySessionStore` so HTTP/AJV/guard behavior is verified fast without DB; full `POST /imports/xlsx` -> `GET /groups` -> `PUT /users/me/groups` against PostgreSQL is covered next in `SCRUM-91.3`.
+
+### 2026-12-08 · SCRUM-91.3
+- Done: added PostgreSQL end-to-end integration tests in `backend/test/groups-import-flow.test.ts` exercising `POST /imports/xlsx` (`inf-zima-2026-2027.xlsx` for Informatyka I sem 3 and Informatyka II sem 2 `CY`, plus `mat-zima-2026-2027.xls` for Matematyka) -> `GET /groups` (filtering by `kind` and `parentGroupId`, omitted `cohortId` fallback before vs after saving, live `size` increment) -> `PUT /users/me/groups` (`DEAN` + `EXERCISE` + `LANGUAGE` on sem 3 and `DEAN` + `LAB` + `EXERCISE` with parent link on `CY`, `SCRUM-84`-compatible `group_membership` + `class_series`/`class_occurrence` filtering including `student_group_id IS NULL`), re-import preserving memberships and blocking repeat saves with `409 already-chosen`, `400 invalid-input` for cross-cohort/wrong-kind/wrong-parent selections, `404 not-found` for missing cohort/group UUIDs, `403 forbidden` for `lecturer`/`admin`, and concurrent `PUT /users/me/groups` race (`200` + `409`).
+- Next conversation needs to know:
+  - `SCRUM-91.4` is the final documentation and PR-handoff step (`docs/sections/schedule/architecture.md`, `docs/sections/schedule/schedule_todo.md`, `AGENTS.md`, `backend/README.md`).
+  - `inf-zima-2026-2027.xlsx` sem 3 has `DEAN`, `EXERCISE`, `LANGUAGE`, `ELECTIVE`, `OTHER` and whole-cohort (`student_group_id IS NULL`) series, while `CY` (II degree sem 2) has `DEAN`, `LAB`, and parent-linked `EXERCISE` (`CY_C1 -> CY_GL1`, `CY_C2 -> CY_GL3`); testing both cohorts together covers every group kind and parent-link rule on real PK fixtures.
+- Fragile / not covered: `capacity` remains `null` and `full` remains `false` until `SCRUM-92` adds seat-limit enforcement; `GET /plans/my` itself is not on `main` yet (`SCRUM-84`), so plan-row selection is verified directly against `class_series`/`class_occurrence` + `group_membership` SQL.
 
