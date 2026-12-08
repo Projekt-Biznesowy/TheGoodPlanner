@@ -94,10 +94,16 @@ export function sectionTitle(kind: GroupKind): string {
   return KIND_NAMES[kind];
 }
 
-/** Grid columns for a section: three short codes in a row (fewer when there are fewer), one long code per row. */
+/**
+ * Grid columns for a section, sized for a 375 px screen: three short codes in a row (fewer when there are fewer),
+ * two codes of five or six characters, one longer code per row.
+ */
 export function sectionColumns(codes: string[]): number {
   if (codes.some((code) => code.length > 6)) {
     return 1;
+  }
+  if (codes.some((code) => code.length > 4)) {
+    return Math.min(codes.length, 2);
   }
   return codes.length <= 4 ? Math.max(codes.length, 1) : 3;
 }

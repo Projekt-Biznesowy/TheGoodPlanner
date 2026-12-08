@@ -64,13 +64,28 @@ export function myGroupDescription(choice: GroupChoice, group: GroupInfo): strin
   return planned ? planGroupDescription(planned) : groupDescription(group);
 }
 
-/** Code in the round badge of a row: short as it is, else without the plan's brackets ("C1 (GL3+GL2)" → "C1", "grupa 11" → "11"). */
+/**
+ * Code in the round badge of a row, at most four characters: short codes stay as they are, long ones from the plan
+ * lose the brackets, "grupa" and the cohort prefix ("C1 (GL3+GL2)" → "C1", "grupa 11 S" → "11 S", "CY_GL1" → "GL1"),
+ * and names become initials ("Modelowanie Mat" → "MM").
+ */
 export function groupBadge(code: string): string {
   if (code.length <= 4) {
     return code;
   }
-  const head = code.replace(/\s*\(.*\)\s*$/, '');
-  return head.length <= 4 ? head : (head.split(/\s+/).pop() ?? head);
+  const head = code
+    .replace(/\s*\(.*\)\s*$/, '')
+    .replace(/^grupa\s+/i, '')
+    .replace(/^[A-Z]+_/, '');
+  if (head.length <= 4) {
+    return head;
+  }
+  const initials = head
+    .split(/[\s.]+/)
+    .filter((word) => word.length > 0)
+    .map((word) => word[0].toUpperCase())
+    .join('');
+  return initials.slice(0, 4);
 }
 
 /** Note in place of the change form while requests do not cover groups picked from the imported plan. */

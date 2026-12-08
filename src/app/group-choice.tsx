@@ -212,13 +212,15 @@ function ChoiceSection({ title, codes, columns, value, hint, onPick }: ChoiceSec
   for (let i = 0; i < codes.length; i += columns) {
     rows.push(codes.slice(i, i + columns));
   }
+  // Empty cells keep the chips of a short last row as wide as the ones above.
+  const fillers = rows.length > 1 ? columns - rows[rows.length - 1].length : 0;
 
   return (
     <View style={styles.section}>
       <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.textSecondary }]}>
         {title}
       </Text>
-      {rows.map((row) => (
+      {rows.map((row, rowIndex) => (
         <View key={row.join()} style={styles.row}>
           {row.map((code) => {
             const on = code === value;
@@ -239,6 +241,9 @@ function ChoiceSection({ title, codes, columns, value, hint, onPick }: ChoiceSec
               </Pressable>
             );
           })}
+          {rowIndex === rows.length - 1
+            ? Array.from({ length: fillers }, (_, i) => <View key={`filler-${i}`} style={styles.filler} />)
+            : null}
         </View>
       ))}
       {hint ? <Text style={[styles.hint, { color: theme.textSecondary }]}>{hint}</Text> : null}
@@ -267,13 +272,15 @@ const styles = StyleSheet.create({
   chip: {
     flex: 1,
     minWidth: 0,
-    height: 46,
+    minHeight: 46,
+    paddingVertical: 6,
     borderRadius: Radius.md,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipText: { fontSize: 15, paddingHorizontal: 8, ...font(700) },
+  chipText: { fontSize: 15, paddingHorizontal: 8, textAlign: 'center', ...font(700) },
+  filler: { flex: 1 },
   hint: { fontSize: 13, lineHeight: 18.85, ...font(400) },
   note: {
     flexDirection: 'row',

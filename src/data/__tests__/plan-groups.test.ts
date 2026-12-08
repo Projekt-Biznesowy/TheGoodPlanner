@@ -184,6 +184,12 @@ describe('sectionColumns', () => {
     expect(sectionColumns(['GL1', 'GL2'])).toBe(2);
     expect(sectionColumns(['B2', 'C1 (GL3+GL2)', 'J5'])).toBe(1);
   });
+
+  test('codes of five or six characters sit at most two in a row, so they fit a 375 px screen', () => {
+    expect(sectionColumns(['CY_GL1', 'CY_GL2', 'CY_GL3', 'CY_GL4'])).toBe(2);
+    expect(sectionColumns(['CY_C1', 'CY_C2'])).toBe(2);
+    expect(sectionColumns(['SIRR_C'])).toBe(1);
+  });
 });
 
 describe('initialCohortId', () => {
