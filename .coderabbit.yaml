@@ -8,7 +8,8 @@ knowledge_base:
 reviews:
   profile: "assertive"
   # false = bot wystawia komentarze z opinią, ale nie blokuje twardo merge'a statusem "Request changes"
-  request_changes_workflow: false
+  # true = bot będzie blokował, ale też może zatwierdzić ci zmiany przez co sam możesz dać merge jak zmienisz lub po prostu dasz 'resolve'
+  request_changes_workflow: true
   # false = tryb na żądanie nie blokuje PR-ów bez wywołania bota
   fail_commit_status: false
   high_level_summary: true
