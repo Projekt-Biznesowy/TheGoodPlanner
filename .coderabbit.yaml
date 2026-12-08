@@ -1,0 +1,33 @@
+language: "pl-PL"
+
+reviews:
+  profile: "assertive"
+  # Bot wystawia status "Request changes", gdy znajdzie błędy, i automatycznie zmienia na "Approve" po poprawkach
+  request_changes_workflow: true
+  # Jeśli review przerwie się błędem technicznym, status check zakończy się niepowodzeniem i zablokuje merge
+  fail_commit_status: true
+  high_level_summary: true
+  collapse_walkthrough: false
+
+  auto_review:
+    # Wyłączamy start przed CI (zarówno przy otwarciu PR, jak i przy kolejnych pushach) —
+    # bota wywoła dopiero GitHub Actions po zielonych testach
+    enabled: false
+    auto_incremental_review: false
+    drafts: false
+
+  # Wasze wytyczne, względem których CodeRabbit sprawdza kod w każdym PR:
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        Sprawdzaj kod w projekcie pod kątem:
+        1. Błędów logicznych, przypadków brzegowych (edge-cases) i braku obsługi wyjątków.
+        2. Bezpieczeństwa (brak kluczy API/haseł w kodzie, podatności SQL injection, XSS, błędów autoryzacji).
+        3. Czytelności kodu, sensownego nazewnictwa oraz braku martwego kodu (zakomentowane bloki, zbędne logi debugujące).
+        4. Zgodności z zasadami czystego kodu (brak duplikacji, krótkie i spójne funkcje).
+    - path: "tests/**"
+      instructions: |
+        Sprawdź, czy testy zawierają rzeczywiste asercje i weryfikują scenariusze błędów, a nie tylko wywołują funkcje.
+
+chat:
+  auto_reply: true
