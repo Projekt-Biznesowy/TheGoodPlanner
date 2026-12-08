@@ -5,7 +5,7 @@ Sources: SCRUM-62, SCRUM-63, SCRUM-72 (starosta panel, uses the group-changes co
 
 ## Current state
 ~~Ticket in progress: SCRUM-60 (all steps done, pull request pending; SCRUM-61, SCRUM-62, SCRUM-63 and SCRUM-72 merged) · Branch: feat/SCRUM-60-day-plan · Next step: none in SCRUM-60~~ (2026-12-08: SCRUM-60 merged to main; starting SCRUM-91 planning)
-Ticket in progress: SCRUM-91 · Branch: feat/SCRUM-91-group-list-and-save-my-groups · Next step: SCRUM-91.2
+Ticket in progress: SCRUM-91 · Branch: feat/SCRUM-91-group-list-and-save-my-groups · Next step: SCRUM-91.3
 
 ## Steps
 
@@ -121,7 +121,7 @@ Epic `SCRUM-89` (ROADMAP P3, P4). Depends on `SCRUM-83` (`contract/openapi.yaml`
   - Files: `backend/src/groups/group-rules.ts`, `backend/src/groups/groups-repo.ts`, `backend/test/group-rules.test.ts`, `backend/test/groups-repo.test.ts`
   - Done when: pure unit tests cover Polish group display-name derivation (`DEAN`, `LAB`, `EXERCISE`, `LANGUAGE`, `ELECTIVE`, `OTHER`), occupancy/`full` calculation (`capacity: null, full: false` until a capacity column exists), UUID validation, and cohort/kind/parent consistency rules; PostgreSQL integration tests verify (AC1) listing groups of an imported/seeded cohort with `parentGroupId`, `parentCode`, `size`, and optional `kind`/`parentGroupId` filters (falling back to caller's cohort when `cohortId` is omitted and caller has memberships), (AC2) transactional one-time save inserting `group_membership` rows (`DEAN` required, optional `LAB`/`EXERCISE`/`LANGUAGE`) returning `{ choice, planVersion, planHash }` whose persisted rows match `SCRUM-84`'s `plan-repo.ts` query to return classes of `GL1`, `L3`, `C2`, (AC3) atomic refusal (`already-chosen`) under both sequential and concurrent saves when the student already has any `group_membership` (locking the `app_user` row `FOR UPDATE` inside the transaction so cross-cohort re-saves are also prevented), and (AC4) validation error (`invalid-input`) when any group belongs to another cohort, has the wrong `group_kind`, or has a non-null `parent_group_id` that does not match `deanGroupId` (while allowing subgroups with `parent_group_id IS NULL`, such as language groups or combined exercise groups from `plan-parser.ts`).
   - Depends on: `SCRUM-83` (merged), `SCRUM-90` (merged), open questions on `409 already-chosen` vs `guard.ts` `403` and `GET /groups` query parameters.
-- [ ] SCRUM-91.2 `GET /groups` and `PUT /users/me/groups` Fastify routes and app/server wiring
+- [x] SCRUM-91.2 `GET /groups` and `PUT /users/me/groups` Fastify routes and app/server wiring
   - Files: `backend/src/groups/routes.ts`, `backend/src/app.ts`, `backend/src/server.ts`, `backend/test/groups-routes.test.ts`
   - Done when: `GET /groups` (`student`, `starosta`, `lecturer`, `admin`) and `PUT /users/me/groups` (`student`, `starosta`; `403` for `lecturer`/`admin`; `401` when unauthenticated) validate query/body with `additionalProperties: false` and match `contract/openapi.yaml` responses (`200`, `400 invalid-input`, `401 unauthorized`, `403 forbidden`, `404 not-found`, `409 already-chosen`); `AppDeps.groups` is optional (matching `planImports`, `SCRUM-84`'s `plans`, and `SCRUM-55`'s `roleAssignments`) so existing tests using `stubAccountDeps()` remain unaffected; `npm --prefix backend run lint`, `npm --prefix backend run typecheck`, and `npm --prefix backend test` pass.
   - Depends on: SCRUM-91.1
@@ -226,4 +226,11 @@ Epic `SCRUM-89` (ROADMAP P3, P4). Depends on `SCRUM-83` (`contract/openapi.yaml`
   - `groupsRepo.saveMyGroups({ userId, role, cohortId, deanGroupId, labGroupId, exerciseGroupId, languageGroupId })` returns discriminated union `{ ok: true, choice, planVersion, planHash }` or `{ ok: false, error: 'invalid-input' | 'not-found' | 'forbidden' | 'already-chosen' }`, and `listGroups({ callerUserId, cohortId, kind, parentGroupId })` returns `{ ok: true, cohortId, groups }` or `{ ok: false, error: 'invalid-input' | 'not-found' }`.
   - `formatGroupDisplayName` avoids doubling `"Grupa językowa ..."` / `"Grupa obieralna ..."` when imported group codes from `plan-parser.ts` already begin with that prefix.
 - Fragile / not covered: HTTP Fastify routes and schema validation (`additionalProperties: false`) are not wired yet (`SCRUM-91.2`); `capacity` is returned as `null` with `full: false` until `SCRUM-92` adds a capacity column.
+
+### 2026-12-08 · SCRUM-91.2
+- Done: wired `GET /groups` (`['student', 'starosta', 'lecturer', 'admin']`) and `PUT /users/me/groups` (`['student', 'starosta']`) in `backend/src/groups/routes.ts` with Fastify JSON Schemas (`additionalProperties: false`, UUID pattern and `GroupKind` enum matching `contract/openapi.yaml`), added optional `groups?: GroupsRepo` to `AppDeps` in `backend/src/app.ts`, wired `createGroupsRepo(pool)` in `backend/src/server.ts`, and added route/validation/error-mapping tests in `backend/test/groups-routes.test.ts`.
+- Next conversation needs to know:
+  - `SCRUM-91.3` should add the end-to-end PostgreSQL integration test in `backend/test/groups-import-flow.test.ts` exercising `POST /imports/xlsx` -> `GET /groups?cohortId=...` -> `PUT /users/me/groups` (including `group_membership` + `class_series` compatibility check, `409 already-chosen` on repeat save, and `400 invalid-input` on cross-cohort/wrong-kind/wrong-parent saves).
+  - Consistent with `accounts/routes.ts` and `app.ts` (Fastify default `removeAdditional: true`), `additionalProperties: false` on `GET /groups` querystring and `PUT /users/me/groups` body strips undeclared fields before reaching the handler rather than failing with 400 (tested in `groups-routes.test.ts`, matching `sign-in.test.ts` / `resend-code.test.ts`).
+- Fragile / not covered: `groups-routes.test.ts` uses an in-memory `GroupsRepo` stub and `MemorySessionStore` so HTTP/AJV/guard behavior is verified fast without DB; full `POST /imports/xlsx` -> `GET /groups` -> `PUT /users/me/groups` against PostgreSQL is covered next in `SCRUM-91.3`.
 

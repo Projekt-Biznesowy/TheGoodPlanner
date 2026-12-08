@@ -12,6 +12,8 @@ import { registerGuard, type CallerFactsLoader } from './auth/guard.ts';
 import type { VerificationRepo } from './accounts/verification-repo.ts';
 import type { Mailer } from './mail/mailer.ts';
 import { checkDatabaseConnection, type Queryable } from './db.ts';
+import type { GroupsRepo } from './groups/groups-repo.ts';
+import { groupRoutes } from './groups/routes.ts';
 import type { PlanImportRepo } from './imports/import-repo.ts';
 import { importRoutes, MAX_XLSX_UPLOAD_BYTES } from './imports/routes.ts';
 import type { SessionStore } from './session/session-store.ts';
@@ -21,6 +23,7 @@ export interface AppDeps {
   sessionStore: SessionStore;
   accounts: AccountsRepo;
   planImports?: PlanImportRepo;
+  groups?: GroupsRepo;
   mailer: Mailer;
   verification: VerificationRepo;
   verifyPassword?: PasswordVerifier;
@@ -229,6 +232,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       },
     });
     importRoutes(app, { planImports: deps.planImports });
+  }
+  if (deps.groups) {
+    groupRoutes(app, { groups: deps.groups });
   }
 
   return app;

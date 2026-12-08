@@ -5,6 +5,7 @@ import { buildApp } from './app.ts';
 import { loadCodeHmacKey, loadConfig, loadMailConfig } from './config.ts';
 import { createPool } from './db.ts';
 import { loadLocalEnv } from './env.ts';
+import { createGroupsRepo } from './groups/groups-repo.ts';
 import { createPlanImportRepo } from './imports/import-repo.ts';
 import { createSmtpMailer } from './mail/smtp-mailer.ts';
 import { createPgSessionStore } from './session/pg-session-store.ts';
@@ -31,6 +32,7 @@ const app = buildApp({
   sessionStore: createPgSessionStore(pool),
   accounts: createAccountsRepo(pool),
   planImports: createPlanImportRepo(pool),
+  groups: createGroupsRepo(pool),
   mailer,
   verification: createVerificationRepo(pool, { key: codeHmacKey }),
   corsOrigins: config.corsOrigins,
