@@ -16,6 +16,7 @@ import { accountRoutes } from './accounts/routes.ts';
 import { registerGuard, type CallerFactsLoader } from './auth/guard.ts';
 import type { VerificationRepo } from './accounts/verification-repo.ts';
 import type { Mailer } from './mail/mailer.ts';
+import { loadPdfReaderConfig, type PdfReaderConfig } from './config.ts';
 import { checkDatabaseConnection, type Queryable } from './db.ts';
 import type { GroupsRepo } from './groups/groups-repo.ts';
 import { groupRoutes } from './groups/routes.ts';
@@ -30,6 +31,7 @@ export interface AppDeps {
   sessionStore: SessionStore;
   accounts: AccountsRepo;
   planImports?: PlanImportRepo;
+  pdfReader?: PdfReaderConfig;
 
   groups?: GroupsRepo;
 
@@ -247,7 +249,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         fields: 10,
       },
     });
-    importRoutes(app, { planImports: deps.planImports });
+    importRoutes(app, { planImports: deps.planImports, pdfReader: deps.pdfReader ?? loadPdfReaderConfig() });
   }
 
   if (deps.groups) {

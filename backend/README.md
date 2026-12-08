@@ -183,6 +183,7 @@ ADMIN_EMAIL=admin@pk.edu.pl ADMIN_PASSWORD='<long secret>' npm run seed:admin
 | `DELETE /admin/starostas/:deanGroup` | admin (action `assign-starosta`) | query `?groupId=` (optional, as for assign); `200 {groupId, cohortId, deanGroup, userId, revokedBy, revokedAt}`; `400 invalid-input`; `401`; `403 forbidden`; `404 unknown-group`, `no-active-starosta`; `422 not-dean-group`, `ambiguous-group` |
 | `GET /groups` | any signed-in role | query `?cohortId=&kind=&parentGroupId=`; `200 {cohortId, groups}` (falls back to caller's `group_membership` cohort when `cohortId` omitted); `400 invalid-input`; `401 unauthorized`; `404 not-found` |
 | `PUT /users/me/groups` | `student`, `starosta` | body `{cohortId, deanGroupId, labGroupId?, exerciseGroupId?, languageGroupId?}`; one-time save (`app_user FOR UPDATE` + `choose-own-groups`); `200 {choice, planVersion, planHash}`; `400 invalid-input`; `401 unauthorized`; `403 forbidden`; `404 not-found`; `409 already-chosen` |
+| `POST /imports/pdf` | admin (action `import-plan`) | multipart `cohortId`, `layout` (`grid` one file, `cards` 1-7 files) and `file` parts (10 MB each, `%PDF`); `201` import report as for XLSX (`status: ERROR` with `newCount: 0` when no class is read); `400 invalid-input`; `401`; `403 forbidden`; `404 not-found`; `413 file-too-large`; `422 invalid-pdf`, `pdf-no-text-layer`, `pdf-unknown-layout`, `pdf-reader-timeout`; `500 internal` |
 
 Every route declares who may call it in `config.access`; a route without a valid declaration stops the server at start. There are three forms:
 

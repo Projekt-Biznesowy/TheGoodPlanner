@@ -80,6 +80,19 @@ jobs:
       - name: Install backend dependencies
         run: npm ci
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install PDF reader dependencies
+        run: |
+          python -m venv pdf-reader/.venv
+          pdf-reader/.venv/bin/python -m pip install -r pdf-reader/requirements.txt
+
+      - name: Run PDF reader tests
+        run: pdf-reader/.venv/bin/python -m unittest discover -s pdf-reader/tests
+
       - name: Lint backend
         run: npm run lint
 
