@@ -1,11 +1,18 @@
 import * as XLSX from 'xlsx';
 
+import { formatFileSize } from '@/data/import-file';
 import {
   parseInfCell,
   parseMatCell,
   type ParsedZajecia,
   type StructuredPlan,
 } from '@/data/plan-parser';
+import type {
+  PlanImportError,
+  PlanImportProgress,
+  PlanImportProgressPhase,
+  XlsxImportResponse,
+} from '@/services/plan-import-types';
 
 export interface ImportRowError {
   id: string;
@@ -37,13 +44,31 @@ export const IMPORT_REPORT_COPY = {
   checkingTitle: 'Parser sprawdza plik',
   checkingSubtitle: 'Walidacja struktury tabeli, sal, godzin, grup i wykładowców…',
   readingFileLabel: 'Odczytywanie pliku…',
+  uploadingTitle: 'Wysyłanie pliku na serwer',
+  uploadingSubtitle: 'Przesyłanie arkusza planu do serwera…',
+  startingUploadLabel: 'Przygotowywanie wysyłki…',
+  processingTitle: 'Serwer sprawdza i zapisuje plan',
+  processingSubtitle: 'Walidacja wierszy, sal, godzin, grup i wykładowców na serwerze…',
+  processingLabel: 'Serwer przetwarza i sprawdza plan…',
   errorsSectionTitle: 'BŁĘDY W PLIKU',
+  warningsSectionTitle: 'OSTRZEŻENIA',
   fixAndReuploadNote:
     'Popraw te wiersze w pliku i wgraj go jeszcze raz. Obecny plan semestru działa bez zmian.',
+  partialFixAndReuploadNote:
+    'Popraw błędne wiersze w pliku i wgraj go ponownie, aby uzupełnić pominięte zajęcia.',
   reuploadButtonLabel: 'Wgraj poprawiony plik',
   replaceButtonLabel: 'Zastąp plan semestru',
   pickOtherButtonLabel: 'Wybierz inny plik',
+  retryButtonLabel: 'Spróbuj ponownie',
   doneButtonLabel: 'Wróć do panelu',
+  offlineTitle: 'Jesteś offline',
+  offlineMessage:
+    'Bez połączenia z internetem nie można wysłać pliku na serwer. Wybrany plik pozostaje gotowy — wyślesz go po odzyskaniu sieci.',
+  offlineButtonLabel: 'Wyślesz po połączeniu z internetem',
+  uploadingCancelHint:
+    'Obecny plan działa bez zmian, dopóki serwer nie zapisze nowego pliku. Przycisk „Zmień” przerywa wysyłanie po stronie aplikacji.',
+  processingCancelHint:
+    'Plik został już wysłany na serwer. Przycisk „Zmień” zamyka podgląd w aplikacji, ale nie zatrzymuje przetwarzania ani zapisu po stronie serwera.',
 } as const;
 
 const DAYS_PL = ['PONIEDZIAŁEK', 'WTOREK', 'ŚRODA', 'CZWARTEK', 'PIĄTEK', 'SOBOTA', 'NIEDZIELA'];
@@ -441,4 +466,431 @@ export function buildImportReport(
     },
     errors,
   };
+}
+
+export type BackendImportReportItemSeverity = 'error' | 'warning';
+
+export interface BackendImportReportItem {
+  id: string;
+  severity: BackendImportReportItemSeverity;
+  row: number | null;
+  problem: string;
+  column: string | null;
+  raw: string;
+}
+
+export type ImportSummaryTileTone = 'default' | 'success' | 'warning' | 'danger';
+
+export interface ImportSummaryTile {
+  value: string;
+  label: string;
+  tone: ImportSummaryTileTone;
+}
+
+export interface BackendImportSummary {
+  validCount: number;
+  errorCount: number;
+  warningCount: number;
+}
+
+export type BackendImportOutcome = 'completed' | 'completed-with-errors' | 'error';
+
+export type BackendImportAction = 'reupload-corrected' | 'done';
+
+export type BackendImportStatusTone = 'success' | 'warning' | 'danger';
+
+export interface BackendImportStatusCard {
+  tone: BackendImportStatusTone;
+  title: string;
+  description: string;
+  versionLabel: string;
+}
+
+export interface BackendImportReport {
+  importId: string;
+  cohortId: string;
+  fileName: string;
+  fileSize: number;
+  planVersion: number;
+  planVersionLabel: string;
+  planHash: string;
+  completedAt: string;
+  outcome: BackendImportOutcome;
+  planReplaced: boolean;
+  summary: BackendImportSummary;
+  tiles: [ImportSummaryTile, ImportSummaryTile, ImportSummaryTile];
+  statusCard: BackendImportStatusCard;
+  errors: BackendImportReportItem[];
+  warnings: BackendImportReportItem[];
+  fixAndReuploadNote: string | null;
+  primaryAction: BackendImportAction;
+}
+
+export interface PlanImportProgressPresentation {
+  phase: PlanImportProgressPhase;
+  title: string;
+  subtitle: string;
+  label: string;
+  percent: number;
+  indeterminate: boolean;
+}
+
+export interface PlanImportErrorCopy {
+  code: PlanImportError;
+  title: string;
+  description: string;
+  hint?: string;
+  retryable: boolean;
+  requiresSignIn: boolean;
+  outcomeUncertain: boolean;
+}
+
+const BACKEND_ROW_REPORT_PATTERN = /^w\.\s*(\d+)\s*·\s*([^·]+?)(?:\s*·\s*(.+))?$/i;
+
+/** Parses a single backend error or warning line, falling back to raw text when unstructured. */
+export function parseBackendReportMessage(
+  rawMessage: string,
+  severity: BackendImportReportItemSeverity,
+  index: number,
+): BackendImportReportItem {
+  const trimmed = rawMessage.trim();
+  if (!trimmed) {
+    return {
+      id: `${severity}-${index}`,
+      severity,
+      row: null,
+      problem: severity === 'error' ? 'Nieznany błąd w pliku' : 'Nieznane ostrzeżenie w pliku',
+      column: null,
+      raw: rawMessage,
+    };
+  }
+
+  const match = trimmed.match(BACKEND_ROW_REPORT_PATTERN);
+  if (match) {
+    const row = Number(match[1]);
+    const problem = match[2].trim();
+    if (Number.isSafeInteger(row) && row > 0 && problem) {
+      return {
+        id: `${severity}-${index}-r${row}`,
+        severity,
+        row,
+        problem,
+        column: match[3]?.trim() || null,
+        raw: rawMessage,
+      };
+    }
+  }
+
+  return {
+    id: `${severity}-${index}`,
+    severity,
+    row: null,
+    problem: trimmed,
+    column: null,
+    raw: rawMessage,
+  };
+}
+
+export function parseBackendReportItems(
+  messages: readonly string[],
+  severity: BackendImportReportItemSeverity,
+): BackendImportReportItem[] {
+  return messages.map((message, index) => parseBackendReportMessage(message, severity, index));
+}
+
+export function formatBackendReportItem(
+  item: Pick<BackendImportReportItem, 'row' | 'problem' | 'column'>,
+): string {
+  if (item.row !== null && item.column) {
+    return `w. ${item.row} · ${item.problem} · ${item.column}`;
+  }
+  if (item.row !== null) {
+    return `w. ${item.row} · ${item.problem}`;
+  }
+  if (item.column) {
+    return `${item.problem} · ${item.column}`;
+  }
+  return item.problem;
+}
+
+export function formatBackendSummaryTiles(
+  summary: BackendImportSummary,
+): [ImportSummaryTile, ImportSummaryTile, ImportSummaryTile] {
+  return [
+    { value: String(summary.validCount), label: 'poprawnych', tone: 'default' },
+    {
+      value: String(summary.errorCount),
+      label: 'błędów',
+      tone: summary.errorCount > 0 ? 'danger' : 'success',
+    },
+    {
+      value: String(summary.warningCount),
+      label: 'ostrzeżeń',
+      tone: summary.warningCount > 0 ? 'warning' : 'default',
+    },
+  ];
+}
+
+function formatClassEntryCountPl(count: number): string {
+  if (count === 1) {
+    return '1 wpis zajęć';
+  }
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return `${count} wpisy zajęć`;
+  }
+  return `${count} wpisów zajęć`;
+}
+
+/** Adapts `POST /imports/xlsx` response into summary tiles, status card, and row lists. */
+export function adaptBackendImportReport(response: XlsxImportResponse): BackendImportReport {
+  const validCount = Math.max(0, response.newCount);
+  const errors = parseBackendReportItems(response.report.errors, 'error');
+  const warnings = parseBackendReportItems(response.report.warnings, 'warning');
+  const summary: BackendImportSummary = {
+    validCount,
+    errorCount: errors.length,
+    warningCount: warnings.length,
+  };
+  const tiles = formatBackendSummaryTiles(summary);
+  const planVersionLabel = `v${response.planVersion}`;
+
+  if (response.status === 'COMPLETED' && errors.length === 0) {
+    return {
+      importId: response.importId,
+      cohortId: response.cohortId,
+      fileName: response.fileName,
+      fileSize: response.fileSize,
+      planVersion: response.planVersion,
+      planVersionLabel,
+      planHash: response.planHash,
+      completedAt: response.completedAt,
+      outcome: 'completed',
+      planReplaced: true,
+      summary,
+      tiles,
+      statusCard: {
+        tone: 'success',
+        title: 'Plan semestru został zastąpiony',
+        description:
+          warnings.length > 0
+            ? `Zapisano ${formatClassEntryCountPl(validCount)} w wersji ${planVersionLabel} (${warnings.length} do weryfikacji w ostrzeżeniach). Wybory grup studentów zostały zachowane.`
+            : `Zapisano ${formatClassEntryCountPl(validCount)} w wersji ${planVersionLabel}. Wybory grup studentów zostały zachowane.`,
+        versionLabel: planVersionLabel,
+      },
+      errors,
+      warnings,
+      fixAndReuploadNote: null,
+      primaryAction: 'done',
+    };
+  }
+
+  if (response.status === 'COMPLETED' && errors.length > 0) {
+    return {
+      importId: response.importId,
+      cohortId: response.cohortId,
+      fileName: response.fileName,
+      fileSize: response.fileSize,
+      planVersion: response.planVersion,
+      planVersionLabel,
+      planHash: response.planHash,
+      completedAt: response.completedAt,
+      outcome: 'completed-with-errors',
+      planReplaced: true,
+      summary,
+      tiles,
+      statusCard: {
+        tone: 'warning',
+        title: 'Plan zaktualizowany z błędami',
+        description: `Zapisano ${formatClassEntryCountPl(validCount)} w wersji ${planVersionLabel}, ale część wierszy została pominięta. Wybory grup studentów zostały zachowane.`,
+        versionLabel: planVersionLabel,
+      },
+      errors,
+      warnings,
+      fixAndReuploadNote: IMPORT_REPORT_COPY.partialFixAndReuploadNote,
+      primaryAction: 'reupload-corrected',
+    };
+  }
+
+  return {
+    importId: response.importId,
+    cohortId: response.cohortId,
+    fileName: response.fileName,
+    fileSize: response.fileSize,
+    planVersion: response.planVersion,
+    planVersionLabel,
+    planHash: response.planHash,
+    completedAt: response.completedAt,
+    outcome: 'error',
+    planReplaced: false,
+    summary,
+    tiles,
+    statusCard: {
+      tone: 'danger',
+      title: 'Import nie zastąpił obecnego planu',
+      description: `Nie udało się zapisać żadnych zajęć z pliku. Obecny plan (${planVersionLabel}) działa bez zmian.`,
+      versionLabel: planVersionLabel,
+    },
+    errors,
+    warnings,
+    fixAndReuploadNote: IMPORT_REPORT_COPY.fixAndReuploadNote,
+    primaryAction: 'reupload-corrected',
+  };
+}
+
+export function formatPlanUploadProgress(progress: PlanImportProgress): string {
+  if (progress.phase === 'processing') {
+    return IMPORT_REPORT_COPY.processingLabel;
+  }
+  if (progress.percent !== null) {
+    const percent = Math.min(100, Math.max(0, Math.round(progress.percent)));
+    return `Wysyłanie pliku… ${percent}%`;
+  }
+  if (progress.loadedBytes > 0) {
+    return `Wysyłanie pliku… (${formatFileSize(progress.loadedBytes)})`;
+  }
+  return 'Wysyłanie pliku…';
+}
+
+export function getPlanImportProgressPresentation(
+  progress: PlanImportProgress | null,
+): PlanImportProgressPresentation {
+  if (progress === null) {
+    return {
+      phase: 'uploading',
+      title: IMPORT_REPORT_COPY.uploadingTitle,
+      subtitle: IMPORT_REPORT_COPY.uploadingSubtitle,
+      label: IMPORT_REPORT_COPY.startingUploadLabel,
+      percent: 0,
+      indeterminate: true,
+    };
+  }
+
+  if (progress.phase === 'processing') {
+    return {
+      phase: 'processing',
+      title: IMPORT_REPORT_COPY.processingTitle,
+      subtitle: IMPORT_REPORT_COPY.processingSubtitle,
+      label: IMPORT_REPORT_COPY.processingLabel,
+      percent: 100,
+      indeterminate: true,
+    };
+  }
+
+  const percent =
+    progress.percent !== null ? Math.min(100, Math.max(0, Math.round(progress.percent))) : 0;
+
+  return {
+    phase: 'uploading',
+    title: IMPORT_REPORT_COPY.uploadingTitle,
+    subtitle: IMPORT_REPORT_COPY.uploadingSubtitle,
+    label: formatPlanUploadProgress(progress),
+    percent,
+    indeterminate: progress.percent === null,
+  };
+}
+
+export const PLAN_IMPORT_ERROR_COPY: Record<PlanImportError, PlanImportErrorCopy> = {
+  'api-not-configured': {
+    code: 'api-not-configured',
+    title: 'Brak konfiguracji serwera',
+    description: 'Aplikacja nie ma skonfigurowanego adresu serwera, więc nie można wysłać pliku.',
+    hint: 'Skonfiguruj poprawny adres HTTPS API aplikacji (EXPO_PUBLIC_API_URL; HTTP jest dozwolone tylko lokalnie) i uruchom ją ponownie.',
+    retryable: false,
+    requiresSignIn: false,
+    outcomeUncertain: false,
+  },
+  'cohort-not-configured': {
+    code: 'cohort-not-configured',
+    title: 'Brak skonfigurowanego rocznika',
+    description: 'Aplikacja nie ma ustawionego docelowego rocznika dla importu.',
+    hint: 'Ustaw poprawny identyfikator rocznika (EXPO_PUBLIC_DEFAULT_COHORT_ID) i uruchom aplikację ponownie.',
+    retryable: false,
+    requiresSignIn: false,
+    outcomeUncertain: false,
+  },
+  'invalid-input': {
+    code: 'invalid-input',
+    title: 'Nieprawidłowe dane importu',
+    description: 'Serwer odrzucił żądanie, ponieważ plik lub dane formularza są niekompletne.',
+    hint: 'Wybierz plik XLSX lub XLS ponownie i spróbuj jeszcze raz.',
+    retryable: false,
+    requiresSignIn: false,
+    outcomeUncertain: false,
+  },
+  unauthorized: {
+    code: 'unauthorized',
+    title: 'Sesja wygasła',
+    description: 'Twoja sesja administratora wygasła lub jest nieprawidłowa. Zaloguj się ponownie, aby wgrać plan.',
+    retryable: false,
+    requiresSignIn: true,
+    outcomeUncertain: false,
+  },
+  forbidden: {
+    code: 'forbidden',
+    title: 'Brak uprawnień do importu',
+    description: 'Tylko konto z rolą administratora może importować plan semestru.',
+    retryable: false,
+    requiresSignIn: false,
+    outcomeUncertain: false,
+  },
+  'not-found': {
+    code: 'not-found',
+    title: 'Nie znaleziono docelowego rocznika',
+    description: 'Serwer nie znalazł rocznika przypisanego do tego importu. Obecny plan nie został zmieniony.',
+    hint: 'Sprawdź, czy rocznik istnieje w bazie danych, i spróbuj ponownie.',
+    retryable: true,
+    requiresSignIn: false,
+    outcomeUncertain: false,
+  },
+  'file-too-large': {
+    code: 'file-too-large',
+    title: 'Plik jest za duży',
+    description: 'Serwer odrzucił plik, ponieważ przekracza limit rozmiaru 10 MB.',
+    hint: 'Zmniejsz rozmiar arkusza i wybierz inny plik. Obecny plan działa bez zmian.',
+    retryable: false,
+    requiresSignIn: false,
+    outcomeUncertain: false,
+  },
+  'invalid-xlsx': {
+    code: 'invalid-xlsx',
+    title: 'Nieprawidłowy plik planu PK',
+    description: 'Plik jest uszkodzony, ma niewłaściwy format albo nie zawiera sekcji pasującej do docelowego rocznika.',
+    hint: 'Sprawdź strukturę arkusza XLSX/XLS w formacie PK i wybierz poprawiony plik. Obecny plan działa bez zmian.',
+    retryable: false,
+    requiresSignIn: false,
+    outcomeUncertain: false,
+  },
+  'server-error': {
+    code: 'server-error',
+    title: 'Błąd serwera podczas importu',
+    description: 'Serwer zwrócił błąd lub niepełną odpowiedź. Nie udało się potwierdzić, czy nowy plan został zapisany.',
+    hint: 'Sprawdź aktualny plan przed ponowną próbą, aby uniknąć niezamierzonego powtórzenia importu.',
+    retryable: true,
+    requiresSignIn: false,
+    outcomeUncertain: true,
+  },
+  'network-error': {
+    code: 'network-error',
+    title: 'Brak połączenia z serwerem',
+    description: 'Utracono połączenie lub przekroczono czas odpowiedzi. Jeśli plik zdążył dotrzeć na serwer, import mógł zostać zapisany.',
+    hint: 'Sprawdź połączenie oraz aktualny plan przed ponowną próbą.',
+    retryable: true,
+    requiresSignIn: false,
+    outcomeUncertain: true,
+  },
+  aborted: {
+    code: 'aborted',
+    title: 'Przerwano wysyłanie pliku',
+    description: 'Wysyłanie zostało przerwane po stronie aplikacji. Jeśli plik zdążył dotrzeć na serwer, import mógł mimo to zostać zapisany.',
+    hint: 'Sprawdź aktualny plan przed ewentualnym ponownym wysłaniem tego pliku.',
+    retryable: true,
+    requiresSignIn: false,
+    outcomeUncertain: true,
+  },
+};
+
+export function getPlanImportErrorCopy(error: PlanImportError): PlanImportErrorCopy {
+  return PLAN_IMPORT_ERROR_COPY[error];
 }

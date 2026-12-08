@@ -6,6 +6,8 @@ import { ARGON2_PARAMS, createDummyHashProvider, getDummyHash, verifyPassword } 
 import { buildApp } from '../src/app.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
+import { createMemoryMailer } from './support/memory-mailer.ts';
+import { createTestVerification } from './support/test-verification.ts';
 
 type Ctx = { after: (fn: () => Promise<void> | void) => void };
 
@@ -16,9 +18,10 @@ async function setup(t: Ctx, logger?: { stream?: Writable }) {
   const { pool } = await createMigratedTestDatabase(t);
   const calls: { storedHash: string; password: string }[] = [];
   const app = buildApp({
+    mailer: createMemoryMailer(),
     db: pool,
     sessionStore: createMemorySessionStore(),
-    accounts: createAccountsRepo(pool),
+    accounts: createAccountsRepo(pool), verification: createTestVerification(pool),
     verifyPassword: (input) => {
       calls.push(input);
       return verifyPassword(input);

@@ -30,20 +30,26 @@ The team plans in Jira and records decisions in Confluence. Read them before the
 
 ## Exists vs planned
 
-Exists (the app runs on mock data only and does not call the backend yet):
+Exists (auth switches between the mock and the Fastify backend via `EXPO_PUBLIC_API_URL` and admin XLSX import calls the backend; all other domains still run on mock data):
 
 - Expo app with role-based routing: `src/app/` has a folder per role, `student/`, `lecturer/`, `starosta/` and `admin/`, plus `sign-up.tsx`, `verify-email.tsx` and `group-choice.tsx`, guarded by `<Stack.Protected>` with the access matrix in `src/state/home-route.ts` (SCRUM-44, SCRUM-54).
-- Login, domain-derived sign-up, 6-digit e-mail verification, 6-digit password reset confirmation and one-time group choice screens on the mock (SCRUM-43, SCRUM-54).
-- Persistent session in secure storage (`expo-secure-store`, `localStorage` on web) that restores offline, revalidates via `"who am I"` (`getCurrentUser`) when back online, and signs out safely on 401 while keeping the stored plan (SCRUM-44, SCRUM-54).
-- Auth client contract `src/services/auth-types.ts`, the only entry point `src/services/auth.ts` (with mock-only demo gate `isDemoSignInAvailable`), its mock `src/services/auth-mock.ts`.
+- Login, domain-derived sign-up, 6-digit e-mail verification, 6-digit password reset confirmation and one-time group choice screens (SCRUM-43, SCRUM-54, SCRUM-56), with in-memory pending-verification password handling (`src/state/pending-verification.ts`) and typed error states.
+- Persistent session in secure storage (`expo-secure-store`, `localStorage` on web) that restores offline, revalidates via `"who am I"` (`getCurrentUser`) when back online (preserving the restored session on `network-error`/`server-error`), and signs out safely on 401 (`unauthorized`) while keeping the stored plan (SCRUM-44, SCRUM-54, SCRUM-56).
+- Shared HTTP client `src/services/http-client.ts` (reads `EXPO_PUBLIC_API_URL`, attaches bearer tokens, sends `Content-Type: application/json` only with a JSON body, handles `204`, `Retry-After`, `ETag`/`X-Plan-Hash`, timeouts, and `onUnauthorized`, returning typed `HttpResult<T>` without throwing) and HTTP auth client `src/services/auth-http.ts` (SCRUM-56).
+- Auth client contract `src/services/auth-types.ts` (including `AuthTransportError` and `SignOutResult`), the only entry point `src/services/auth.ts` (switching in one line between `src/services/auth-mock.ts` when `EXPO_PUBLIC_API_URL` is unset/blank and `src/services/auth-http.ts` when configured, with mock-only demo gate `isDemoSignInAvailable`). Note: `saveGroupChoice` continues to persist locally until C6 groups integration.
 - Shared theme `src/constants/theme.ts` and UI primitives `src/components/ui/` taken from the Figma prototype (SCRUM-37).
-- PoC screens on mock data: student plan and week grid, lecturer change notice form, admin panel and XLSX import screen that only checks the file type (SCRUM-38).
+- PoC screens on mock data: student plan and week grid, lecturer change notice form, and admin panel (SCRUM-38).
 - Jest unit tests (`jest-expo`) next to the code in `__tests__/` folders.
 - Backend skeleton in `backend/` (Node 24, TypeScript, Fastify v5, PostgreSQL 17 in Docker Compose, `node-pg-migrate` `.sql` migrations, `GET /health`, `node:test` unit and integration tests) and GitHub Actions CI in `.github/workflows/ci.yml` (SCRUM-48).
-- Backend accounts (SCRUM-42, SCRUM-49): `POST /auth/sign-up`, `POST /auth/sign-in`, `GET /auth/me`, sign-out of one or all sessions (by the user or by an admin), server-side sessions in PostgreSQL (`session` with 32-byte SHA-256 `token_hash`), argon2id password hashing, sign-in attempt limit, route guard with default deny, 5-table accounts schema (`app_user` with `email_verified_at` and lowercase e-mail check, `role_assignment`, `session`, `email_domain_role` seeded with `student.pk.edu.pl`, `doktorant.pk.edu.pl`, `pk.edu.pl` and connected to sign-up/sign-in/`seed:admin`, and `email_verification` table schema), first-admin seed script (`seed:admin`), dev/test demo seed (`db:seed` using `SEED_DEMO_PASSWORD`, blocked when `NODE_ENV=production`), and PostgreSQL integration tests (plus `db:reset` + `db:seed` smoke test in CI). What does not work yet (e.g. e-mail verification and password-reset endpoints) is listed in `backend/README.md`.
+- Backend accounts (SCRUM-42, SCRUM-49): `POST /auth/sign-up`, `POST /auth/sign-in`, `GET /auth/me`, sign-out of one or all sessions (by the user or by an admin), server-side sessions in PostgreSQL (`session` with 32-byte SHA-256 `token_hash`), argon2id password hashing, sign-in attempt limit, route guard with default deny, 5-table accounts schema (`app_user` with `email_verified_at` and lowercase e-mail check, `role_assignment`, `session`, `email_domain_role` seeded with `student.pk.edu.pl`, `doktorant.pk.edu.pl`, `pk.edu.pl` and connected to sign-up/sign-in/`seed:admin`, and `email_verification` table schema), first-admin seed script (`seed:admin`), dev/test demo seed (`db:seed` using `SEED_DEMO_PASSWORD`, blocked when `NODE_ENV=production`), and PostgreSQL integration tests (plus `db:reset` + `db:seed` smoke test in CI). What does not work yet is listed in `backend/README.md`.
 - Backend authorization (SCRUM-53): the pure `can` module `backend/src/auth/permissions.ts` with the 15-action by 4-role matrix, a guard that checks role, action and ownership with default deny (routes declare `'public'`, a role list or `{ action, resource }`), security headers on every response, CORS limited to `CORS_ORIGINS`, log redaction of secrets. Proved with test-only routes, since no class endpoints exist yet. The matrix is in `docs/sections/accounts/permissions.md`, the threat table in `docs/sections/accounts/security.md`.
 
-Planned, does not exist yet: the Phase 0 API contract and mock API, backend e-mail verification and password-reset endpoints (SCRUM-52; only the email_verification table exists), the central permission module, backend domain endpoints and database schema other than accounts, plan parsing, offline storage of the plan, sync, push notifications, change notices on a server, plan export from the backend (the app's own `.ics` export exists, SCRUM-61). Do not search for them, import them or describe them as existing. Their status is in Jira and in the section todo files.
+- Backend e-mail verification and password reset (SCRUM-52): `POST /auth/verify-email`, `/auth/resend-code`, `/auth/password-reset/request` and `/auth/password-reset/confirm`, and sign-up that mails a 6-digit code (HMAC-SHA-256 hashed with `CODE_HMAC_KEY`, 15 minutes, 5 attempts, single use). Mail goes only through SMTP (`SMTP_URL`, `MAIL_FROM`); development uses the Mailpit container from Docker Compose (inbox on `127.0.0.1:54332`). Resend, daily, per-IP and sign-in attempt limits (in memory), a reset revokes every session and verifies the account. Differences from `src/services/auth-types.ts` are in the contract note in `docs/sections/accounts/architecture.md`; the app still runs on the mock.
+- Backend XLSX plan import (SCRUM-90): `POST /imports/xlsx` (admin-only via `import-plan`, 10 MB multipart limit, extension + ZIP/OLE2 magic-byte validation) parses PK INF (`.xlsx`) and MAT (`.xls`) timetables per cohort offer band (`backend/src/imports/plan-parser.ts`), generates semester `class_occurrence` rows with recurrence/holiday handling, and persists `plan_import`, `student_group`, `subject`, `room`, `lecturer`, `class_series`, and `class_occurrence` (`backend/src/imports/import-repo.ts`). A second import replaces `class_series` for that cohort while keeping `student_group` and `group_membership`; files with 0 valid entries record `status: 'ERROR'` without deleting the existing plan.
+- Admin import screen on the backend (SCRUM-93): `src/app/admin/import.tsx` (`src/hooks/use-plan-import.ts`, `src/services/plan-import.ts`, `src/services/plan-import-http.ts`, `src/data/import-file.ts`, `src/data/import-report.ts`) validates `.xlsx`/`.xls` and 10 MB locally, uploads `multipart/form-data` to `POST ${EXPO_PUBLIC_API_URL}/imports/xlsx` for `EXPO_PUBLIC_DEFAULT_COHORT_ID` with Bearer auth, live upload/processing progress, cancellation, `401` session handling, retryable Polish `ErrorState` errors, and backend per-row report rendering (`poprawnych` / `błędów` / `ostrzeżeń`, `v{planVersion}`, `BŁĘDY W PLIKU`, `OSTRZEŻENIA`). Legacy `src/data/plan-parser.ts`, `src/services/plan-storage.ts`, and root `xlsx@^0.18.5` remain untouched until follow-up cleanup after C3.
+
+
+Planned, does not exist yet: the remaining domain endpoints (schedule, changes, notifications), offline storage sync, push notifications, change notices on a server, plan export from the backend (the app's own `.ics` export exists, SCRUM-61). Do not search for them, import them or describe them as existing. Their status is in Jira and in the section todo files.
 
 ## Repository map
 
@@ -58,12 +64,16 @@ src/
   state/        React context providers and pure state logic (session, schedule, theme preference)
 backend/
   src/          Fastify v5 app, env/config validation, pg pool, server entrypoint;
-                accounts/ (sign-up, sign-in, sign-out), auth/ (route guard, permission matrix), session/ (session store)
+                accounts/ (sign-up, sign-in, sign-out, e-mail codes, password reset), auth/ (route guard, permission matrix),
+                imports/ (admin-only INF/MAT XLSX plan parser, transactional plan import repository, POST /imports/xlsx),
+                mail/ (Mailer, SMTP transport, code e-mail text), session/ (session store)
   migrations/   numbered .sql migrations applied by node-pg-migrate
   scripts/      db:migrate, db:reset, db:seed, seed:admin runners
   test/         unit and PostgreSQL integration tests (node:test)
-  docker-compose.yml  local PostgreSQL 17 service (127.0.0.1:54330)
+  docker-compose.yml  local PostgreSQL 17 (127.0.0.1:54330) and Mailpit dev inbox (SMTP 127.0.0.1:54331, web 127.0.0.1:54332)
   README.md     setup, env vars, and backend workflow
+contract/
+  openapi.yaml  OpenAPI 3.1 API contract with example payloads (SCRUM-83)
 .github/
   workflows/ci.yml    GitHub Actions CI for app and backend
 assets/         images, icons, fonts
@@ -97,7 +107,7 @@ Backend (inside `backend/`, or with `npm --prefix backend ...` from root; see `b
 |---|---|
 | install | `npm --prefix backend install` |
 | add a package | `npm install <package>` inside `backend/`, not `npx expo install` |
-| start local PostgreSQL | `docker compose -f backend/docker-compose.yml up -d --wait` |
+| start local PostgreSQL and Mailpit | `docker compose -f backend/docker-compose.yml up -d --wait` |
 | dev server | `npm --prefix backend run dev` (or `npm --prefix backend run start`) |
 | apply migrations | `npm --prefix backend run db:migrate` |
 | reset local database | `npm --prefix backend run db:reset` (refuses `NODE_ENV=production`) |
@@ -239,7 +249,7 @@ Agents never commit, push, merge or open a pull request on their own. They propo
 | Section | Jira | ROADMAP items | Folder |
 |---|---|---|---|
 | App shell and UI system | SCRUM-34 (done: SCRUM-37, SCRUM-38) | F1–F4, J1 | `docs/sections/app-shell/` |
-| Accounts and roles | SCRUM-36 (SCRUM-41, SCRUM-42; done: SCRUM-43, SCRUM-44, SCRUM-54) | K1, K2, C2, J2, J5 (starosta assignment) | `docs/sections/accounts/` |
+| Accounts and roles | SCRUM-36 (SCRUM-41, SCRUM-42, SCRUM-52, SCRUM-53; done: SCRUM-43, SCRUM-44, SCRUM-54) | K1, K2, C2, J2, J5 (starosta assignment) | `docs/sections/accounts/` |
 | Plan import | SCRUM-35 (SCRUM-39, SCRUM-40 OCR spike) | P1–P3, J5 (import) | `docs/sections/plan-import/` |
 | Schedule: groups, main plan, offline | no epic yet | P4–P7, F5, C3, C4, J4 (groups) | `docs/sections/schedule/` |
 | Changes and notifications | no epic yet | K3–K6, C5, J3, J4 (room proposals), J6 | `docs/sections/changes-notifications/` |

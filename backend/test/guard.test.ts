@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createAccountsRepo } from '../src/accounts/accounts-repo.ts';
+import { createTestVerification } from './support/test-verification.ts';
 import { buildApp } from '../src/app.ts';
 import type { SessionStore } from '../src/session/session-store.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
+import { createMemoryMailer } from './support/memory-mailer.ts';
 
 type Ctx = { after: (fn: () => Promise<void> | void) => void };
 
@@ -15,9 +17,10 @@ const ANY_ROLE = ['student', 'starosta', 'lecturer', 'admin'] as const;
 async function setup(t: Ctx, sessionStore: SessionStore = createMemorySessionStore()) {
   const { pool } = await createMigratedTestDatabase(t);
   const app = buildApp({
+    mailer: createMemoryMailer(),
     db: pool,
     sessionStore,
-    accounts: createAccountsRepo(pool),
+    accounts: createAccountsRepo(pool), verification: createTestVerification(pool),
   });
   app.get('/test/lecturer-admin', { config: { access: ['lecturer', 'admin'] } }, async () => ({ ok: true }));
   app.get('/test/whoami', { config: { access: ANY_ROLE } }, async (request) => ({
@@ -49,7 +52,7 @@ async function setup(t: Ctx, sessionStore: SessionStore = createMemorySessionSto
       [email, baseRole],
     );
     const id = rows[0]!.id;
-    return { id, token: await sessionStore.issue(id) };
+    return { id, token: (await sessionStore.issue(id, { passwordHash: 'not-a-real-hash' }))! };
   }
   const assign = (userId: string, role: 'admin' | 'starosta') =>
     pool.query('INSERT INTO role_assignment (user_id, role) VALUES ($1, $2)', [userId, role]);
