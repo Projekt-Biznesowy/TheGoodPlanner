@@ -48,10 +48,17 @@ describe('validatePlanFile', () => {
     expect(res.error).toContain('Obsługiwane formaty to XLSX oraz XLS');
   });
 
+  test('uses a 10 MB upload limit matching the backend', () => {
+    expect(MAX_PLAN_FILE_SIZE_BYTES).toBe(10 * 1024 * 1024);
+    const atLimit = validatePlanFile('exact.xlsx', MAX_PLAN_FILE_SIZE_BYTES);
+    expect(atLimit.valid).toBe(true);
+  });
+
   test('rejects files exceeding size limit', () => {
-    const res = validatePlanFile('huge.xlsx', MAX_PLAN_FILE_SIZE_BYTES + 1024);
+    const res = validatePlanFile('huge.xlsx', MAX_PLAN_FILE_SIZE_BYTES + 1);
     expect(res.valid).toBe(false);
     expect(res.error).toContain('przekracza dopuszczalny limit rozmiaru');
+    expect(res.error).toContain('10 MB');
   });
 });
 

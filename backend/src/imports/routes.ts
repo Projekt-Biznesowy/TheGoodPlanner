@@ -1,15 +1,28 @@
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import type { PlanImportRepo } from './import-repo.ts';
-import { InvalidXlsxError, parsePlanXlsx } from './plan-parser.ts';
+import {
+  hasValidSpreadsheetSignature,
+  InvalidXlsxError,
+  parsePlanXlsx,
+} from './plan-parser.ts';
 
 export const MAX_XLSX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ALLOWED_EXTENSIONS = new Set(['.xlsx', '.xls']);
 
-function sanitizeFileName(raw: string | undefined): string {
-  const base = path.basename(raw?.trim() || 'plan.xlsx');
-  return base || 'plan.xlsx';
+function sanitizeFileName(raw: string | undefined): string | null {
+  if (!raw || !raw.trim()) return null;
+  const base = raw.trim().split(/[\\/]/).pop() ?? '';
+  const cleaned = [...base]
+    .filter((ch) => {
+      const code = ch.charCodeAt(0);
+      return code >= 0x20 && code !== 0x7f;
+    })
+    .join('')
+    .trim()
+    .slice(0, 255);
+  return cleaned.length > 0 ? cleaned : null;
 }
 
 function hasAllowedExtension(fileName: string): boolean {
@@ -18,8 +31,7 @@ function hasAllowedExtension(fileName: string): boolean {
 
 function isFileTooLargeError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
-  const err = error as { code?: unknown; statusCode?: unknown };
-  return err.code === 'FST_REQ_FILE_TOO_LARGE' || err.statusCode === 413;
+  return (error as { code?: unknown }).code === 'FST_REQ_FILE_TOO_LARGE';
 }
 
 export function importRoutes(app: FastifyInstance, { planImports }: { planImports: PlanImportRepo }): void {
@@ -32,7 +44,7 @@ export function importRoutes(app: FastifyInstance, { planImports }: { planImport
       }
 
       let cohortId: string | undefined;
-      let fileName: string | undefined;
+      let fileName: string | null = null;
       let fileBuffer: Buffer | undefined;
 
       try {
@@ -68,13 +80,18 @@ export function importRoutes(app: FastifyInstance, { planImports }: { planImport
         return reply.code(400).send({ error: 'invalid-input' });
       }
 
-      if (!hasAllowedExtension(fileName)) {
+      if (!hasAllowedExtension(fileName) || !hasValidSpreadsheetSignature(fileBuffer)) {
         return reply.code(422).send({ error: 'invalid-xlsx' });
+      }
+
+      const cohort = await planImports.findCohort(cohortId);
+      if (!cohort) {
+        return reply.code(404).send({ error: 'not-found' });
       }
 
       let parsed;
       try {
-        parsed = parsePlanXlsx(fileBuffer);
+        parsed = parsePlanXlsx(fileBuffer, { cohort, fileName });
       } catch (error) {
         if (error instanceof InvalidXlsxError) {
           return reply.code(422).send({ error: 'invalid-xlsx' });
