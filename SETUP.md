@@ -56,7 +56,7 @@ Domyślnie (bez ustawionej zmiennej `EXPO_PUBLIC_API_URL`) aplikacja działa na 
 6. Uruchom aplikację Expo ze zmienną `EXPO_PUBLIC_API_URL` wskazującą na lokalny backend:
    - bash / zsh (Web): `EXPO_PUBLIC_API_URL=http://localhost:3000 npx expo start --web`
    - PowerShell (Web): `$env:EXPO_PUBLIC_API_URL="http://localhost:3000"; npx expo start --web`
-   - Na telefonie w tej samej sieci Wi-Fi zamiast `localhost` podaj adres IP komputera (np. `http://192.168.x.x:3000`).
+   - Na telefonie w tej samej sieci Wi-Fi zamiast `localhost` podaj adres IP komputera dokładnie w postaci `http://192.168.x.x:3000` (klient HTTP w trybie dev dopuszcza w sieci lokalnej wyłącznie ten wzorzec i blokuje inne adresy HTTP dla żądań z hasłem lub tokenem; w innych sieciach użyj `https://`). Ponieważ ruch `http://` przesyła hasło i token bez szyfrowania, loguj się tak wyłącznie na konta testowe.
 
 Po ustawieniu `EXPO_PUBLIC_API_URL` warstwa `src/services/auth.ts` przełącza się na `src/services/auth-http.ts` + `src/services/http-client.ts`, a sekcja `"KONTA DEMO"` zostaje ukryta. Gdy backend jest niedostępny, ekrany logowania i rejestracji wyświetlają polski komunikat błędu sieciowego bez wyłączania aplikacji, a zapisana sesja i plan na urządzeniu pozostają dostępne offline. Usunięcie lub wyczyszczenie `EXPO_PUBLIC_API_URL` przywraca tryb mock.
 

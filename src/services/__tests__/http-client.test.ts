@@ -74,6 +74,7 @@ describe('parseRetryAfter', () => {
     expect(parseRetryAfter('-5')).toBeUndefined();
     expect(parseRetryAfter('12.5')).toBeUndefined();
     expect(parseRetryAfter('12abc')).toBeUndefined();
+    expect(parseRetryAfter('99999999999999999999')).toBeUndefined();
     expect(parseRetryAfter(null)).toBeUndefined();
   });
 
@@ -478,5 +479,9 @@ describe('createHttpClient', () => {
       message: expect.any(String),
     });
     expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fetchFn).toHaveBeenCalledWith(
+      'http://192.168.15.20:3000/auth/sign-in',
+      expect.objectContaining({ redirect: 'error' }),
+    );
   });
 });

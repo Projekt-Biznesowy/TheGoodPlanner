@@ -20,7 +20,10 @@ function createStubHttpClient(
   const client: HttpClient = {
     baseUrl: 'http://127.0.0.1:3000',
     async request<T = unknown>(options: Parameters<HttpClient['request']>[0]): Promise<HttpResult<T>> {
-      const method = options.method === 'GET' ? 'GET' : 'POST';
+      const method = options.method ?? 'GET';
+      if (method !== 'GET' && method !== 'POST') {
+        throw new Error(`Unexpected ${method}`);
+      }
       calls.push({ method, path: options.path, body: options.body, token: options.token });
       return (await handler(method, options.path, { body: options.body, token: options.token })) as HttpResult<T>;
     },
@@ -345,6 +348,20 @@ describe('createAuthHttp', () => {
       error: 'server-error',
     });
 
+    const { client: badInputClient } = createStubHttpClient(async () => ({
+      ok: false,
+      kind: 'api-error',
+      status: 400,
+      error: 'invalid-input',
+    }));
+    await expect(
+      createAuthHttp(badInputClient).resendCode({ email: 'jan@student.pk.edu.pl', purpose: 'email-verify' }),
+    ).resolves.toEqual({ ok: false, error: 'invalid-input' });
+    await expect(createAuthHttp(badInputClient).requestPasswordReset('jan@student.pk.edu.pl')).resolves.toEqual({
+      ok: false,
+      error: 'invalid-input',
+    });
+
     const { client: networkClient } = createStubHttpClient(async () => ({
       ok: false,
       kind: 'network-error',
@@ -641,6 +658,107 @@ describe('createAuthHttp', () => {
       field: INITIAL_CHOICE.field,
       groups: { ...INITIAL_CHOICE, lab: 'L3' },
     });
+  });
+
+  test('saveGroupChoice reads latest knownUsersById role after loadCurrentSession settles', async () => {
+    let resolveSession!: (session: AuthSession | null) => void;
+    const { client } = createStubHttpClient(async () => ({
+      ok: true,
+      status: 200,
+      data: { id: 'u-1', email: 'jan.k@student.pk.edu.pl', role: 'starosta' },
+    }));
+    const service = createAuthHttp(client, {
+      loadCurrentSession: () =>
+        new Promise((resolve) => {
+          resolveSession = resolve;
+        }),
+      loadProfile: async () => null,
+      saveProfile: async () => {},
+    });
+
+    const savePromise = service.saveGroupChoice('u-1', INITIAL_CHOICE);
+    await service.getCurrentUser('tok-1');
+    resolveSession({
+      token: 'tok-1',
+      user: {
+        id: 'u-1',
+        role: 'student',
+        name: 'Jan Kowalski',
+        email: 'jan.k@student.pk.edu.pl',
+        field: null,
+        groups: null,
+      },
+    });
+
+    const updated = await savePromise;
+    expect(updated.role).toBe('starosta');
+    expect(updated.name).toBe('Jan Kowalski');
+  });
+
+  test('readProfile does not overwrite newer writeProfile cache with slower loadProfile result', async () => {
+    let resolveLoad!: (profile: AuthHttpProfile | null) => void;
+    let notifyLoadStarted!: () => void;
+    const loadStarted = new Promise<void>((resolve) => {
+      notifyLoadStarted = resolve;
+    });
+    let loadCalls = 0;
+    const { client } = createStubHttpClient(async (_method, path) => {
+      if (path === '/auth/me') {
+        return {
+          ok: true,
+          status: 200,
+          data: { id: 'u-1', email: 'jan.k@student.pk.edu.pl', role: 'student' },
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        data: { token: 'tok-1', user: { id: 'u-1', email: 'jan.k@student.pk.edu.pl', role: 'student' } },
+      };
+    });
+    const service = createAuthHttp(client, {
+      loadCurrentSession: async () => ({
+        token: 'tok-1',
+        user: {
+          id: 'u-1',
+          role: 'student',
+          name: 'Jan Kowalski',
+          email: 'jan.k@student.pk.edu.pl',
+          field: null,
+          groups: null,
+        },
+      }),
+      loadProfile: () => {
+        loadCalls += 1;
+        if (loadCalls === 1) {
+          notifyLoadStarted();
+          return new Promise((resolve) => {
+            resolveLoad = resolve;
+          });
+        }
+        return Promise.resolve(null);
+      },
+      saveProfile: async () => {},
+    });
+
+    const mePromise = service.getCurrentUser('tok-1');
+    await loadStarted;
+    await service.saveGroupChoice('u-1', { ...INITIAL_CHOICE, lab: 'L4' });
+    resolveLoad({ name: 'Stare Imię', field: INITIAL_CHOICE.field, groups: INITIAL_CHOICE });
+
+    const meResult = await mePromise;
+    expect(meResult.ok).toBe(true);
+    if (meResult.ok) {
+      expect(meResult.user.name).toBe('Jan Kowalski');
+      expect(meResult.user.groups?.lab).toBe('L4');
+    }
+
+    const signedIn = await service.signIn('jan.k@student.pk.edu.pl', 'strong-password-10');
+    expect(signedIn.ok).toBe(true);
+    if (signedIn.ok) {
+      expect(signedIn.session.user.name).toBe('Jan Kowalski');
+      expect(signedIn.session.user.groups?.lab).toBe('L4');
+    }
   });
 
   test('verifyEmail snapshots pending verification before the HTTP request completes', async () => {

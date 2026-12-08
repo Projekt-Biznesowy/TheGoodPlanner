@@ -159,8 +159,8 @@ export default function VerifyEmailScreen() {
     }
     const submitEmail = targetEmail;
     const submitParamEmail = paramEmail;
-    const attemptSeq = ++attemptSeqRef.current;
     verifyRequest.run(async () => {
+      const attemptSeq = ++attemptSeqRef.current;
       const result = await authService.verifyEmail({
         email: submitEmail,
         code: normalizeVerificationCode(code),
@@ -214,9 +214,9 @@ export default function VerifyEmailScreen() {
       setSubmitted(true);
       return;
     }
-    const attemptSeq = ++attemptSeqRef.current;
     const resendEmail = targetEmail;
     resendRequest.run(async () => {
+      const attemptSeq = ++attemptSeqRef.current;
       const result = await authService.resendCode({
         email: resendEmail,
         purpose: 'email-verify',

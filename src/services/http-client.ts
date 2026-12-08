@@ -134,7 +134,8 @@ export function parseRetryAfter(
     if (!/^\d+$/.test(trimmed)) {
       return undefined;
     }
-    return Number(trimmed);
+    const seconds = Number(trimmed);
+    return Number.isSafeInteger(seconds) ? seconds : undefined;
   }
   const parsedMs = Date.parse(trimmed);
   if (Number.isNaN(parsedMs)) {
@@ -444,6 +445,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
       const init: RequestInit = {
         method,
         headers,
+        redirect: 'error',
         signal: controller.signal,
         ...(hasJsonBody ? { body: serializedBody } : {}),
       };

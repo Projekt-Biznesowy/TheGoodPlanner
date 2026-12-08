@@ -69,6 +69,20 @@ function createMemoryStorage(): Storage {
   };
 }
 
+const originalApiUrl = process.env.EXPO_PUBLIC_API_URL;
+
+beforeEach(() => {
+  delete process.env.EXPO_PUBLIC_API_URL;
+});
+
+afterEach(() => {
+  if (originalApiUrl === undefined) {
+    delete process.env.EXPO_PUBLIC_API_URL;
+  } else {
+    process.env.EXPO_PUBLIC_API_URL = originalApiUrl;
+  }
+});
+
 describe('parseSession and serializeSession', () => {
   test('round-trips a valid session for each role', () => {
     for (const role of ['student', 'starosta', 'lecturer', 'admin'] as const) {
@@ -159,21 +173,14 @@ describe('web localStorage session persistence', () => {
 });
 
 describe('session storage origin and provider scoping', () => {
-  const originalApiUrl = process.env.EXPO_PUBLIC_API_URL;
   const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
 
   beforeEach(() => {
     mockSecureStoreMemory.clear();
     mockThrowOnSecureRead = false;
-    delete process.env.EXPO_PUBLIC_API_URL;
   });
 
   afterEach(() => {
-    if (originalApiUrl === undefined) {
-      delete process.env.EXPO_PUBLIC_API_URL;
-    } else {
-      process.env.EXPO_PUBLIC_API_URL = originalApiUrl;
-    }
     if (originalLocalStorage) {
       Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
     } else {

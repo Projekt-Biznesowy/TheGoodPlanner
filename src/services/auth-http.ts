@@ -320,6 +320,10 @@ export function createAuthHttp(client: HttpClient, options: AuthHttpOptions = {}
     }
     try {
       const stored = await loadProfile(userId);
+      const latestInMemory = profilesById.get(userId);
+      if (latestInMemory) {
+        return copyProfile(latestInMemory);
+      }
       if (!stored) {
         return null;
       }
@@ -576,7 +580,6 @@ export function createAuthHttp(client: HttpClient, options: AuthHttpOptions = {}
     },
 
     async saveGroupChoice(userId, choice): Promise<AuthUser> {
-      const known = knownUsersById.get(userId);
       let sessionUser: AuthUser | undefined;
       try {
         const activeSession = await loadCurrentSession();
@@ -586,11 +589,13 @@ export function createAuthHttp(client: HttpClient, options: AuthHttpOptions = {}
       } catch {
         sessionUser = undefined;
       }
+      const known = knownUsersById.get(userId);
+      const hasDerivedName = derivedNameUserIds.has(userId);
 
       let current: AuthUser | undefined;
       let resolvedSessionName = false;
       if (known && sessionUser) {
-        const useSessionName = derivedNameUserIds.has(userId) && sessionUser.name.trim().length > 0;
+        const useSessionName = hasDerivedName && sessionUser.name.trim().length > 0;
         resolvedSessionName = useSessionName;
         current = {
           id: known.id,
@@ -606,7 +611,7 @@ export function createAuthHttp(client: HttpClient, options: AuthHttpOptions = {}
       if (!current) {
         throw new Error(`Unknown user ${userId}`);
       }
-      if (resolvedSessionName || !derivedNameUserIds.has(userId)) {
+      if (resolvedSessionName || !hasDerivedName) {
         derivedNameUserIds.delete(userId);
       }
       const nextGroups: GroupChoice = { ...choice };

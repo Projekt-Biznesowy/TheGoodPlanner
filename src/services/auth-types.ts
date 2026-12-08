@@ -72,7 +72,7 @@ export type SignUpResult =
 export interface VerifyEmailInput {
   email: string;
   code: string;
-  /** Sign-up password required by backend POST /auth/verify-email; optional until SCRUM-56.3 wires verify-email.tsx. */
+  /** Sign-up password required by backend POST /auth/verify-email; kept optional for `auth-mock.test.ts` missing-password coverage. */
   password?: string;
 }
 
