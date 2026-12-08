@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 
-export const MAX_PLAN_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB
+export const MAX_PLAN_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export type SupportedPlanFormat = 'xlsx' | 'xls';
 

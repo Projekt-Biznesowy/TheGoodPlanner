@@ -1,0 +1,253 @@
+{
+  "wydzial": {
+    "nazwa": "",
+    "oferty": [
+      {
+        "id": "imf-ft-1",
+        "etykieta": "imf-ft-1",
+        "stopien": null,
+        "semestr": null,
+        "kierunek": null,
+        "specjalnosc": null,
+        "plan": [
+          {
+            "dzien": "poniedzialek",
+            "zajecia": [
+              {
+                "przedmiot": "Procesy chemiczne w inzynierii materiałowej",
+                "prowadzacy": "ADa",
+                "rodzaj": "W",
+                "grupa": null,
+                "sala": "F202",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "10:30",
+                  "do": "12:45"
+                },
+                "tydzien": "co tydz.",
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Ekonomia",
+                "prowadzacy": "VSh",
+                "rodzaj": "W",
+                "grupa": null,
+                "sala": "F110",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "13:00",
+                  "do": "14:30"
+                },
+                "tydzien": "co tydz.",
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Wstęp do pr.",
+                "prowadzacy": "ASz",
+                "rodzaj": "W",
+                "grupa": null,
+                "sala": "F112",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "14:45",
+                  "do": "15:30"
+                },
+                "tydzien": "co tydz.",
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Wstęp do pr.",
+                "prowadzacy": "ASz",
+                "rodzaj": "?",
+                "grupa": "K01",
+                "sala": "F112",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "15:45",
+                  "do": "18:00"
+                },
+                "tydzien": "co tydz.",
+                "uwagi": null
+              }
+            ]
+          },
+          {
+            "dzien": "wtorek",
+            "zajecia": [
+              {
+                "przedmiot": "Podstawy fizyki",
+                "prowadzacy": "MPo",
+                "rodzaj": "W",
+                "grupa": null,
+                "sala": "F101",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "09:45",
+                  "do": "11:15"
+                },
+                "tydzien": "co tydz.",
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Podstawy fizyki",
+                "prowadzacy": "MPo",
+                "rodzaj": "C",
+                "grupa": null,
+                "sala": "F101",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "11:30",
+                  "do": "13:00"
+                },
+                "tydzien": "co tydz.",
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Opracowanie danych doświadczalnych",
+                "prowadzacy": "KWo",
+                "rodzaj": "W",
+                "grupa": null,
+                "sala": "F205",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "13:15",
+                  "do": "14:45"
+                },
+                "tydzien": "co tydz.",
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Wstęp do programowania",
+                "prowadzacy": "ASz",
+                "rodzaj": "?",
+                "grupa": "K02",
+                "sala": "F108",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "15:00",
+                  "do": "17:30"
+                },
+                "tydzien": "co tydz.",
+                "uwagi": null
+              }
+            ]
+          },
+          {
+            "dzien": "sroda",
+            "zajecia": [
+              {
+                "przedmiot": "Analiza matematyczna",
+                "prowadzacy": "ABi",
+                "rodzaj": "W",
+                "grupa": null,
+                "sala": "F204",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "08:00",
+                  "do": "09:30"
+                },
+                "tydzien": "co tydz.",
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Analiza matematyczna",
+                "prowadzacy": "ABi",
+                "rodzaj": "C",
+                "grupa": null,
+                "sala": "F204",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "09:45",
+                  "do": "12:00"
+                },
+                "tydzien": "co tydz.",
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Język angielski",
+                "prowadzacy": "ZMa",
+                "rodzaj": "?",
+                "grupa": null,
+                "sala": "F206",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "13:15",
+                  "do": "14:45"
+                },
+                "tydzien": "co tydz.",
+                "uwagi": null
+              }
+            ]
+          },
+          {
+            "dzien": "piatek",
+            "zajecia": [
+              {
+                "przedmiot": "Technologia informacyjna",
+                "prowadzacy": "PKa",
+                "rodzaj": "W",
+                "grupa": null,
+                "sala": "F110",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "08:45",
+                  "do": "10:15"
+                },
+                "tydzien": "co tydz.",
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Technologia informacyjna",
+                "prowadzacy": "PKa",
+                "rodzaj": "?",
+                "grupa": "K01",
+                "sala": "F205",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "10:30",
+                  "do": "12:00"
+                },
+                "tydzien": "co tydz.",
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Technologia informacyjna",
+                "prowadzacy": "PKa",
+                "rodzaj": "?",
+                "grupa": "K02",
+                "sala": "F205",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "10:30",
+                  "do": "12:00"
+                },
+                "tydzien": "co tydz.",
+                "uwagi": null
+              },
+              {
+                "przedmiot": "Laboratorium fizyczne",
+                "prowadzacy": "NNo, BBu",
+                "rodzaj": "L",
+                "grupa": null,
+                "sala": "F115",
+                "sposob": "stacjonarnie",
+                "godzina": {
+                  "od": "12:15",
+                  "do": "14:30"
+                },
+                "tydzien": "co tydz.",
+                "uwagi": null
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "_meta": {
+    "sourceFile": "imf-ft-1.pdf",
+    "parsedAt": "2026-12-06T19:46:18.534Z",
+    "totalZajecia": 15,
+    "formatDetected": "unknown"
+  }
+}
