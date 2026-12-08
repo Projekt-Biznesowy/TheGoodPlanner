@@ -54,7 +54,7 @@ export interface ImportRowError {
 }
 
 export interface ParsePlanResult {
-  format: 'inf' | 'mat';
+  format: 'inf' | 'mat' | 'pdf';
   entries: ParsedClassEntry[];
   errors: string[];
   warnings: string[];
@@ -769,7 +769,7 @@ export function inferGroupKind(code: string, classType: ClassType): GroupKind {
   return 'OTHER';
 }
 
-function generateSubjectCode(name: string): string {
+export function generateSubjectCode(name: string): string {
   const words = name
     .replace(/[^A-Za-zÀ-ÖØ-öø-ÿĄĆĘŁŃÓŚŹŻąćęłńóśźż0-9\s]/g, ' ')
     .split(/\s+/)

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { isIPv4, isIPv6 } from 'node:net';
 
 export interface Config {
@@ -238,4 +239,30 @@ export function loadTestDatabaseUrl(env: NodeJS.ProcessEnv = process.env): strin
   }
 
   return rawTestUrl;
+}
+
+export interface PdfReaderConfig {
+  pythonPath: string;
+  timeoutMs: number;
+}
+
+const DEFAULT_PDF_READER_TIMEOUT_MS = 20_000;
+const MAX_PDF_READER_TIMEOUT_MS = 300_000;
+
+export function defaultPdfReaderPython(platform: NodeJS.Platform = process.platform): string {
+  const venvPython = platform === 'win32' ? ['Scripts', 'python.exe'] : ['bin', 'python'];
+  return path.resolve(import.meta.dirname, '..', 'pdf-reader', '.venv', ...venvPython);
+}
+
+export function loadPdfReaderConfig(env: NodeJS.ProcessEnv = process.env): PdfReaderConfig {
+  const pythonPath = env.PDF_READER_PYTHON?.trim() || defaultPdfReaderPython();
+  const rawTimeout = env.PDF_READER_TIMEOUT_MS?.trim();
+  if (!rawTimeout) {
+    return { pythonPath, timeoutMs: DEFAULT_PDF_READER_TIMEOUT_MS };
+  }
+  const timeoutMs = /^\d+$/.test(rawTimeout) ? Number(rawTimeout) : 0;
+  if (timeoutMs < 1 || timeoutMs > MAX_PDF_READER_TIMEOUT_MS) {
+    throw new Error(`PDF_READER_TIMEOUT_MS must be a whole number of milliseconds (1-${MAX_PDF_READER_TIMEOUT_MS})`);
+  }
+  return { pythonPath, timeoutMs };
 }
