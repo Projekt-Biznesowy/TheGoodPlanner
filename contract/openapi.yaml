@@ -171,18 +171,34 @@ paths:
         - name: weekStart
           in: query
           required: false
-          description: Optional Monday ISO date (`YYYY-MM-DD`) to scope `occurrences` to a single week; omit for the full semester.
+          description: Optional Monday ISO date (`YYYY-MM-DD`) to scope `occurrences` to that 7-day week; mutually exclusive with `from`/`to`. Omit all range params for the full semester.
           schema:
             type: string
             format: date
             example: '2026-11-09'
+        - name: from
+          in: query
+          required: false
+          description: Optional range start ISO date (`YYYY-MM-DD`); must be paired with `to` (`from <= to`) and mutually exclusive with `weekStart`.
+          schema:
+            type: string
+            format: date
+            example: '2026-11-09'
+        - name: to
+          in: query
+          required: false
+          description: Optional range end ISO date (`YYYY-MM-DD`); must be paired with `from` (`from <= to`) and mutually exclusive with `weekStart`.
+          schema:
+            type: string
+            format: date
+            example: '2026-11-15'
         - name: If-None-Match
           in: header
           required: false
-          description: Previously cached `planHash` for conditional GET.
+          description: Previously cached `ETag` header value for conditional GET (quoted `"sha256:..."` or unquoted).
           schema:
             type: string
-            example: 'sha256:8c3d1e9a7b2f4012'
+            example: '"sha256:8c3d1e9a7b2f4012"'
       responses:
         '200':
           description: Complete effective plan for the caller.
@@ -265,7 +281,16 @@ paths:
                   addedSeriesIds: []
                   hiddenSeriesIds: []
         '304':
-          description: Plan hash matches `If-None-Match`; device copy is up to date.
+          description: Response `ETag` matches `If-None-Match`; device copy is up to date.
+          headers:
+            X-Plan-Version:
+              schema: { type: integer, minimum: 0 }
+            X-Plan-Hash:
+              schema: { type: string }
+            ETag:
+              schema: { type: string }
+        '400':
+          $ref: '#/components/responses/InvalidInput'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':

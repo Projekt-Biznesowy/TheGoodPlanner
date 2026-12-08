@@ -1,15 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { addIsoDays, parseIsoDate, type DateRange } from './plan-expander.ts';
+import { addIsoDays, isoWeekday, parseIsoDate, type DateRange } from './plan-expander.ts';
 import type { PlansRepo } from './plan-repo.ts';
-
-function normalizeEtag(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-  const trimmed = value.trim();
-  if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
-    return trimmed.slice(1, -1);
-  }
-  return trimmed;
-}
 
 function parseRangeQuery(query: {
   weekStart?: unknown;
@@ -18,8 +9,16 @@ function parseRangeQuery(query: {
 }): { ok: true; range?: DateRange } | { ok: false } {
   const { weekStart, from, to } = query;
 
+  if (weekStart !== undefined && (from !== undefined || to !== undefined)) {
+    return { ok: false };
+  }
+
   if (weekStart !== undefined) {
-    if (typeof weekStart !== 'string' || !parseIsoDate(weekStart)) {
+    if (
+      typeof weekStart !== 'string' ||
+      !parseIsoDate(weekStart) ||
+      isoWeekday(weekStart) !== 1
+    ) {
       return { ok: false };
     }
     return {
@@ -88,22 +87,22 @@ export function planRoutes(app: FastifyInstance, { plans }: { plans: PlansRepo }
       return reply.code(400).send({ error: 'invalid-input' });
     }
 
-    const result = await plans.getMyPlan(userId, parsedRange.range);
+    const rawIfNoneMatch = request.headers['if-none-match'];
+    const ifNoneMatch = Array.isArray(rawIfNoneMatch)
+      ? rawIfNoneMatch.join(', ')
+      : rawIfNoneMatch;
+
+    const result = await plans.getMyPlan(userId, parsedRange.range, { ifNoneMatch });
     if (result.status === 'no-groups') {
       return reply.code(409).send({ error: 'groups-not-chosen' });
     }
 
-    const ifNoneMatch = normalizeEtag(
-      typeof request.headers['if-none-match'] === 'string'
-        ? request.headers['if-none-match']
-        : undefined,
-    );
-    if (ifNoneMatch && ifNoneMatch === result.planHash) {
+    if (result.status === 'not-modified') {
       return reply
         .code(304)
         .header('X-Plan-Version', String(result.planVersion))
         .header('X-Plan-Hash', result.planHash)
-        .header('ETag', result.planHash)
+        .header('ETag', result.etag)
         .send();
     }
 
@@ -111,7 +110,7 @@ export function planRoutes(app: FastifyInstance, { plans }: { plans: PlansRepo }
       .code(200)
       .header('X-Plan-Version', String(result.planVersion))
       .header('X-Plan-Hash', result.planHash)
-      .header('ETag', result.planHash)
+      .header('ETag', result.etag)
       .send({
         planVersion: result.planVersion,
         planHash: result.planHash,

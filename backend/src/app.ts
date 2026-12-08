@@ -203,7 +203,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       },
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       allowedHeaders: ['authorization', 'content-type', 'if-none-match'],
-      exposedHeaders: ['retry-after', 'x-plan-version', 'x-plan-hash'],
+      exposedHeaders: ['retry-after', 'x-plan-version', 'x-plan-hash', 'etag'],
       maxAge: 600,
       credentials: false,
     });

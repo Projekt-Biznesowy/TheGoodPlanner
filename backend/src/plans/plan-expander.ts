@@ -179,12 +179,18 @@ export function parseSelectedDates(
     }
   }
 
-  // Short DD.MM dates (not already followed by .YYYY)
-  const shortPlRe = /\b(\d{1,2})\.(\d{1,2})\b(?!\.\d{4})/g;
+  // Strip room numbers (e.g. "s. 2.11") and dotted time ranges (e.g. "10.15-11.45")
+  // before scanning short DD.MM dates.
+  const cleanedNote = note
+    .replace(/\b(?:s\.|sala)\s*\d{1,2}\.\d{1,2}\b/gi, ' ')
+    .replace(/\b\d{1,2}\.\d{2}\s*[-–]\s*\d{1,2}\.\d{2}\b/g, ' ');
+
+  // Short DD.MM dates (not already part of DD.MM.YY / DD.MM.YYYY or dotted numbers)
+  const shortPlRe = /(?<!\d\.)\b(\d{1,2})\.(\d{1,2})\b(?!\.\d{2,4})/g;
   const startYear = Number(startDate.slice(0, 4));
   const endYear = Number(endDate.slice(0, 4));
   let match: RegExpExecArray | null;
-  while ((match = shortPlRe.exec(note)) !== null) {
+  while ((match = shortPlRe.exec(cleanedNote)) !== null) {
     const d = Number(match[1]);
     const mo = Number(match[2]);
     for (let y = startYear; y <= endYear; y += 1) {
@@ -217,29 +223,59 @@ export function expandSeriesDates(
     );
   }
 
-  const dates: string[] = [];
-  const startWd = isoWeekday(effectiveFrom);
+  const startWd = isoWeekday(calendar.startDate);
   const delta = (series.weekday - startWd + 7) % 7;
-  let current = addIsoDays(effectiveFrom, delta);
+  let current = addIsoDays(calendar.startDate, delta);
+  let candidates: string[] = [];
 
-  while (current <= effectiveTo) {
+  while (current <= calendar.endDate) {
     if (!daysOffSet.has(current)) {
-      if (series.recurrence === 'WEEKLY') {
-        dates.push(current);
-      } else {
-        const parity = weekParity(current, calendar.weekAStart);
-        if (
-          (series.recurrence === 'WEEK_A' && parity === 'A') ||
-          (series.recurrence === 'WEEK_B' && parity === 'B')
-        ) {
-          dates.push(current);
-        }
-      }
+      candidates.push(current);
     }
     current = addIsoDays(current, 7);
   }
 
-  return dates;
+  const note = series.recurrenceNote ?? '';
+  const startAnchorMatch = note.match(/\bod\s+(\d{1,2}\.\d{1,2}(?:\.\d{4})?|\d{4}-\d{2}-\d{2})/i);
+  if (startAnchorMatch) {
+    const parsedAnchors = parseSelectedDates(
+      startAnchorMatch[1],
+      calendar.startDate,
+      calendar.endDate,
+    );
+    const anchorDate = parsedAnchors[0];
+    if (anchorDate) {
+      candidates = candidates.filter((d) => d >= anchorDate);
+      if (
+        series.recurrence === 'WEEK_A' ||
+        series.recurrence === 'WEEK_B' ||
+        /co\s+2\s+tygodni|zamienn?ie/i.test(note)
+      ) {
+        candidates = candidates.filter((d) => weekParity(d, anchorDate) === 'A');
+      }
+    }
+  } else if (series.recurrence === 'WEEK_A' || series.recurrence === 'WEEK_B') {
+    const expectedParity = series.recurrence === 'WEEK_A' ? 'A' : 'B';
+    candidates = candidates.filter(
+      (d) => weekParity(d, calendar.weekAStart) === expectedParity,
+    );
+  }
+
+  if (/\bII\s+połow/i.test(note)) {
+    candidates = candidates.slice(Math.floor(candidates.length / 2));
+  } else if (/\bI\s+połow/i.test(note)) {
+    candidates = candidates.slice(0, Math.ceil(candidates.length / 2));
+  }
+
+  const excludedMatch = note.match(/\bbez\s+(.+)$/i);
+  if (excludedMatch) {
+    const excluded = new Set(
+      parseSelectedDates(excludedMatch[1], calendar.startDate, calendar.endDate),
+    );
+    candidates = candidates.filter((d) => !excluded.has(d));
+  }
+
+  return candidates.filter((d) => d >= effectiveFrom && d <= effectiveTo);
 }
 
 function normalizeTime(value: string): string {
@@ -251,12 +287,27 @@ function resolveRoomCode(roomCode: string | null, deliveryMode: DeliveryMode): s
   return deliveryMode === 'ONLINE' ? 'Zdalnie' : '—';
 }
 
+function applyRoomOverride(
+  roomCode: string,
+  deliveryMode: DeliveryMode,
+  newRoomCode: string | null,
+): { roomCode: string; deliveryMode: DeliveryMode } {
+  if (!newRoomCode || newRoomCode.trim().length === 0) {
+    return { roomCode, deliveryMode };
+  }
+  if (/^(?:zdalnie|online)$/i.test(newRoomCode.trim())) {
+    return { roomCode: 'Zdalnie', deliveryMode: 'ONLINE' };
+  }
+  return { roomCode: newRoomCode, deliveryMode: 'IN_PERSON' };
+}
+
 function applyNotice(
   occ: PlanOccurrence,
   notice: ChangeNoticeRecord,
 ): PlanOccurrence {
   let status: OccurrenceStatus = occ.status;
   let roomCode = occ.roomCode;
+  let deliveryMode = occ.deliveryMode;
   let startTime = occ.startTime;
   let endTime = occ.endTime;
   let date = occ.date;
@@ -264,19 +315,31 @@ function applyNotice(
 
   if (notice.kind === 'CANCELLATION') {
     status = 'CANCELLED';
-  } else if (notice.kind === 'ROOM_CHANGE') {
-    if (status !== 'CANCELLED') status = 'CHANGED';
-    if (notice.newRoomCode) {
-      roomCode = notice.newRoomCode;
+  } else if (
+    notice.kind === 'ROOM_CHANGE' ||
+    notice.kind === 'TIME_CHANGE' ||
+    notice.kind === 'EXTRA_CLASS'
+  ) {
+    if (occ.status === 'CANCELLED') {
+      if (occ.changeNotice?.scope === 'SERIES' && notice.scope === 'OCCURRENCE') {
+        status = 'CHANGED';
+      } else {
+        return occ;
+      }
+    } else {
+      status = 'CHANGED';
     }
-  } else if (notice.kind === 'TIME_CHANGE' || notice.kind === 'EXTRA_CLASS') {
-    if (status !== 'CANCELLED') status = 'CHANGED';
-    if (notice.newStartTime) startTime = normalizeTime(notice.newStartTime);
-    if (notice.newEndTime) endTime = normalizeTime(notice.newEndTime);
-    if (notice.newRoomCode) roomCode = notice.newRoomCode;
-    if (notice.scope === 'OCCURRENCE' && notice.newDate) {
-      date = notice.newDate;
-      weekday = isoWeekday(notice.newDate);
+
+    if (notice.kind === 'ROOM_CHANGE') {
+      ({ roomCode, deliveryMode } = applyRoomOverride(roomCode, deliveryMode, notice.newRoomCode));
+    } else {
+      if (notice.newStartTime) startTime = normalizeTime(notice.newStartTime);
+      if (notice.newEndTime) endTime = normalizeTime(notice.newEndTime);
+      ({ roomCode, deliveryMode } = applyRoomOverride(roomCode, deliveryMode, notice.newRoomCode));
+      if (notice.scope === 'OCCURRENCE' && notice.newDate) {
+        date = notice.newDate;
+        weekday = isoWeekday(notice.newDate);
+      }
     }
   }
 
@@ -287,6 +350,7 @@ function applyNotice(
     startTime,
     endTime,
     roomCode,
+    deliveryMode,
     status,
     changeNotice: {
       id: notice.id,
@@ -317,26 +381,56 @@ export function buildEffectiveOccurrences(input: {
     seriesById.set(s.id, s);
   }
 
-  const occBySeriesAndDate = new Map<string, OccurrenceRecord>();
+  const occBySeriesAndDate = new Map<string, OccurrenceRecord[]>();
   for (const row of occurrenceRows) {
-    occBySeriesAndDate.set(`${row.classSeriesId}:${row.date}`, row);
-  }
-
-  // Latest active notice wins for a given scope target
-  const seriesNoticeMap = new Map<string, ChangeNoticeRecord>();
-  const occNoticeMap = new Map<string, ChangeNoticeRecord>();
-  const sortedNotices = [...changeNotices].sort((a, b) =>
-    a.createdAt.localeCompare(b.createdAt),
-  );
-  for (const notice of sortedNotices) {
-    if (notice.scope === 'SERIES' && notice.classSeriesId) {
-      seriesNoticeMap.set(notice.classSeriesId, notice);
-    } else if (notice.scope === 'OCCURRENCE' && notice.classOccurrenceId) {
-      occNoticeMap.set(notice.classOccurrenceId, notice);
+    const key = `${row.classSeriesId}:${row.date}`;
+    const list = occBySeriesAndDate.get(key);
+    if (list) {
+      list.push(row);
+    } else {
+      occBySeriesAndDate.set(key, [row]);
     }
   }
 
-  const emittedKeys = new Set<string>();
+  const seriesNoticeMap = new Map<string, ChangeNoticeRecord[]>();
+  const occNoticeMap = new Map<string, ChangeNoticeRecord[]>();
+  const sortedNotices = [...changeNotices].sort((a, b) => {
+    if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
+    if (a.id !== b.id) return a.id < b.id ? -1 : 1;
+    return 0;
+  });
+  for (const notice of sortedNotices) {
+    if (notice.scope === 'SERIES' && notice.classSeriesId) {
+      const list = seriesNoticeMap.get(notice.classSeriesId);
+      if (list) list.push(notice);
+      else seriesNoticeMap.set(notice.classSeriesId, [notice]);
+    } else if (notice.scope === 'OCCURRENCE' && notice.classOccurrenceId) {
+      const list = occNoticeMap.get(notice.classOccurrenceId);
+      if (list) list.push(notice);
+      else occNoticeMap.set(notice.classOccurrenceId, [notice]);
+    }
+  }
+
+  const movedWeeksBySeries = new Map<string, Set<string>>();
+  for (const row of occurrenceRows) {
+    const series = seriesById.get(row.classSeriesId);
+    if (!series) continue;
+    if (isoWeekday(row.date) === series.weekday) continue;
+    const rowNotices = occNoticeMap.get(row.id) ?? [];
+    const hasTimeMoveNotice = rowNotices.some(
+      (n) => n.kind === 'TIME_CHANGE' && n.newDate === row.date,
+    );
+    if (row.status === 'CHANGED' || hasTimeMoveNotice) {
+      let weeks = movedWeeksBySeries.get(series.id);
+      if (!weeks) {
+        weeks = new Set<string>();
+        movedWeeksBySeries.set(series.id, weeks);
+      }
+      weeks.add(mondayOfWeek(row.date));
+    }
+  }
+
+  const emittedRowIds = new Set<string>();
   const result: PlanOccurrence[] = [];
 
   const emit = (series: SeriesRecord, date: string, row?: OccurrenceRecord) => {
@@ -362,13 +456,13 @@ export function buildEffectiveOccurrences(input: {
       changeNotice: null,
     };
 
-    const seriesNotice = seriesNoticeMap.get(series.id);
-    if (seriesNotice) {
+    for (const seriesNotice of seriesNoticeMap.get(series.id) ?? []) {
       occ = applyNotice(occ, seriesNotice);
     }
-    const occNotice = row ? occNoticeMap.get(row.id) : undefined;
-    if (occNotice) {
-      occ = applyNotice(occ, occNotice);
+    if (row) {
+      for (const occNotice of occNoticeMap.get(row.id) ?? []) {
+        occ = applyNotice(occ, occNotice);
+      }
     }
 
     if (daysOffSet.has(occ.date)) return;
@@ -381,18 +475,26 @@ export function buildEffectiveOccurrences(input: {
     const dates = expandSeriesDates(series, calendar, daysOffSet, range);
     for (const date of dates) {
       const key = `${series.id}:${date}`;
-      emittedKeys.add(key);
-      emit(series, date, occBySeriesAndDate.get(key));
+      const rowsForDate = occBySeriesAndDate.get(key);
+      if (rowsForDate && rowsForDate.length > 0) {
+        for (const row of rowsForDate) {
+          emittedRowIds.add(row.id);
+          emit(series, date, row);
+        }
+      } else {
+        if (movedWeeksBySeries.get(series.id)?.has(mondayOfWeek(date))) {
+          continue;
+        }
+        emit(series, date);
+      }
     }
   }
 
-  // Include explicit non-scheduled or selected-date or noticed occurrences not already emitted
   for (const row of occurrenceRows) {
-    const key = `${row.classSeriesId}:${row.date}`;
-    if (emittedKeys.has(key)) continue;
+    if (emittedRowIds.has(row.id)) continue;
     const series = seriesById.get(row.classSeriesId);
     if (!series) continue;
-    const hasOccNotice = occNoticeMap.has(row.id);
+    const hasOccNotice = (occNoticeMap.get(row.id)?.length ?? 0) > 0;
     if (
       row.status === 'SCHEDULED' &&
       series.recurrence !== 'SELECTED_DATES' &&
@@ -400,13 +502,13 @@ export function buildEffectiveOccurrences(input: {
     ) {
       continue;
     }
-    emittedKeys.add(key);
+    emittedRowIds.add(row.id);
     emit(series, row.date, row);
   }
 
   result.sort((a, b) => {
-    if (a.date !== b.date) return a.date.localeCompare(b.date);
-    if (a.startTime !== b.startTime) return a.startTime.localeCompare(b.startTime);
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    if (a.startTime !== b.startTime) return a.startTime < b.startTime ? -1 : 1;
     if (a.subjectName !== b.subjectName) return a.subjectName.localeCompare(b.subjectName);
     return a.groupLabel.localeCompare(b.groupLabel);
   });

@@ -88,12 +88,15 @@ Completes the accounts database schema on top of merged `SCRUM-48` (`backend/` s
   - Done when: `contract/openapi.yaml` defines method, path, roles, request, response, error cases, and example payloads for XLSX import, my plan, plan version, lecturer plan, group plan, field plan search, group list, save my groups, group change requests, and lecturer change notices; `plan-logic-confluence-draft.md` includes Mermaid diagrams of the four plan layers and online/offline flow aligned with the ERD; YAML parses cleanly and repo checks pass.
   - Depends on: SCRUM-50
 
-
-### SCRUM-83 Plan API contract with example payloads and plan logic page
-- [x] SCRUM-83.1 OpenAPI 3.1 plan contract (`contract/openapi.yaml`) and Confluence plan logic draft
-  - Files: `contract/openapi.yaml`, `docs/sections/contract-integration/plan-logic-confluence-draft.md`, `docs/sections/contract-integration/architecture.md`, `docs/sections/contract-integration/contract-integration_todo.md`, `AGENTS.md`
-  - Done when: `contract/openapi.yaml` defines method, path, roles, request, response, error cases, and example payloads for XLSX import, my plan, plan version, lecturer plan, group plan, field plan search, group list, save my groups, group change requests, and lecturer change notices; `plan-logic-confluence-draft.md` includes Mermaid diagrams of the four plan layers and online/offline flow aligned with the ERD; YAML parses cleanly and repo checks pass.
+### SCRUM-84 Semester calendar, GET /plans/my, and GET /plans/version
+- [x] SCRUM-84.1 Semester calendar database migration (`0009_semester_calendar.sql`)
+  - Files: `backend/migrations/0009_semester_calendar.sql`, `backend/test/accounts-schema.test.ts`, `backend/test/db-scripts.test.ts`
+  - Done when: `semester_calendar` and `semester_day_off` tables are seeded with Winter 2026/27 dates (`2026-10-01`..`2027-01-31`, `week_a_start = 2026-11-09`) and holidays (`2026-11-11`, `2026-12-23`..`2027-01-06`), and down/up migration round-trip passes.
   - Depends on: SCRUM-50
+- [x] SCRUM-84.2 Effective student plan expansion, repo, routes, CORS `etag`, contract alignment, and tests
+  - Files: `backend/src/plans/plan-expander.ts`, `backend/src/plans/plan-repo.ts`, `backend/src/plans/routes.ts`, `backend/src/app.ts`, `backend/src/server.ts`, `contract/openapi.yaml`, `backend/test/plan-expander.test.ts`, `backend/test/plan-routes.test.ts`, `backend/test/cors.test.ts`, `backend/test/plans-integration.test.ts`
+  - Done when: `GET /plans/version` and `GET /plans/my` enforce auth + `read-own-plan`, return `409 groups-not-chosen` or `400 invalid-input` as specified, run `getMyPlan` in `REPEATABLE READ READ ONLY`, include whole-cohort classes (`student_group_id IS NULL`), expand `WEEKLY`/`WEEK_A`/`WEEK_B`/`SELECTED_DATES` with `recurrence_note` rules and days off excluded, apply active `change_notice` overrides cleanly, compute response-scoped RFC 9110 `ETag` with early `304` short-circuit and CORS `exposedHeaders`, and lint/typecheck/tests pass.
+  - Depends on: SCRUM-84.1, SCRUM-83.1
 
 
 ### C1 API client layer and C6 feature-by-feature integration
@@ -311,4 +314,9 @@ Acceptance criteria:
   - Expanded unit tests in `http-client.test.ts`, `session-storage.test.ts`, `auth-http.test.ts`, and `session-lifecycle.test.ts`.
 - Next conversation needs to know: perform the interactive screen walkthrough and light/dark UI spot-check for `SCRUM-56.6`, then tick `SCRUM-56.6` and open/merge the PR.
 - Fragile / not covered: interactive UI screen walkthrough and light/dark mode browser/device verification remain open under `SCRUM-56.6`; web `localStorage` bearer token storage remains a documented release decision in `docs/sections/accounts/architecture.md`.
+
+### 2026-12-08 · SCRUM-84
+- Done: added `backend/migrations/0009_semester_calendar.sql` (`semester_calendar` and `semester_day_off` seeded for Winter 2026/27) and implemented `GET /plans/version` and `GET /plans/my` (`backend/src/plans/plan-expander.ts`, `plan-repo.ts`, `routes.ts`, wired in `app.ts`/`server.ts`). Applied code-review fixes: included whole-cohort classes (`student_group_id IS NULL`, label `'Cały rocznik'`), wrapped `getMyPlan` in `REPEATABLE READ READ ONLY`, selected cohort deterministically (`academic_year DESC, semester DESC, created_at DESC, id ASC`) and scoped groups/`plan_entry` to it, aligned `expandSeriesDates` with `import-repo.ts` (`od`, `I/II połowa`, `bez`) and tightened `parseSelectedDates` against room/time false positives, handled multiple rows per date, `TIME_CHANGE` week moves without ghost duplicates, `Zdalnie` -> `ONLINE` transitions, multi-notice merging, and `SERIES` cancellation overrides in `applyNotice`, fixed `fallbackSemesterCalendar` Monday parity, exposed `etag` in CORS, added response-scoped RFC 9110 `ETag` with early `304` short-circuit, updated `contract/openapi.yaml` (`from`/`to`, Monday `weekStart`, `304` headers, `400 invalid-input`), and deduplicated the `SCRUM-83` block in this todo file.
+- Next conversation needs to know: `change_notice` with `scope: 'SERIES'` applies across all occurrences of the series as an MVP simplification; `backend/src/imports/import-repo.ts` still uses its own `defaultSemesterWindow()` (`endDate: 2027-02-02`) and should be updated in a follow-up to read `semester_calendar` / `semester_day_off`; when wiring `If-None-Match` on the frontend, `src/services/http-client.ts` currently needs explicit handling for HTTP `304`.
+- Fragile / not covered: DB integration tests (`plans-integration.test.ts` and full `npm --prefix backend test`) require PostgreSQL running with `TEST_DATABASE_URL` configured.
 
