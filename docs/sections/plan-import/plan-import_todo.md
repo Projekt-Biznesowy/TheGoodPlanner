@@ -60,13 +60,27 @@ All files live in `spikes/SCRUM-40-ocr/`. Nothing goes into `src/` or the backen
   - Depends on: SCRUM-40.8, SCRUM-40.9
 
 ### P1 XLSX parser
-No Jira ticket yet.
+Covered in backend by SCRUM-90 (`backend/src/imports/plan-parser.ts`); frontend copy in `src/data/plan-parser.ts` remains until SCRUM-93 switches the admin screen.
 
 ### P2 Semester import
-No Jira ticket yet.
+Covered for single-cohort replacement by SCRUM-90 (`POST /imports/xlsx`); Sprint 4 diff-based conflict resolution (`changed_count`, `conflict_count`, preserving `plan_entry` / `change_notice`) remains open.
 
 ### P3 Automatic group assignment
-No Jira ticket yet.
+Group creation and subgroup hierarchy (`student_group`) are handled during SCRUM-90 import; student one-time choice stays in Schedule.
+
+### SCRUM-90 XLSX plan import on the backend (admin only)
+- [x] SCRUM-90.1 Backend INF/MAT XLSX parser with cohort-band filtering and per-row error reporting
+  - Files: `backend/src/imports/plan-parser.ts`, `backend/test/plan-parser.test.ts`
+  - Done when: `node --test backend/test/plan-parser.test.ts` passes against `inf-zima-2026-2027.xlsx`, `mat-zima-2026-2027.xls`, and `mat-stosowana-2026-2027.xls`.
+  - Depends on: SCRUM-83, SCRUM-53
+- [x] SCRUM-90.2 Transactional plan import repository and occurrence generation
+  - Files: `backend/src/imports/import-repo.ts`, `backend/test/plan-import.test.ts`
+  - Done when: re-import replaces `class_series` for a cohort while preserving `student_group` and `group_membership`, handles `SELECTED_DATES` / exclusions, and avoids wiping the plan when 0 valid entries are parsed.
+  - Depends on: SCRUM-90.1
+- [x] SCRUM-90.3 Admin-only `POST /imports/xlsx` multipart route and docs
+  - Files: `backend/src/imports/routes.ts`, `backend/src/app.ts`, `backend/src/server.ts`, `backend/package.json`, `AGENTS.md`, `docs/sections/plan-import/architecture.md`, `docs/sections/plan-import/plan-import_todo.md`
+  - Done when: `npm --prefix backend run lint`, `typecheck`, and `test` pass with 401/403/400/404/413/422/201 coverage.
+  - Depends on: SCRUM-90.2
 
 ## Open questions
 - [x] The SCRUM-40 hard stop is 2026-11-24 and the spike has not started: move the hard stop, or record the ticket's default (XLSX only in the MVP, PDF/OCR after the MVP) and close the spike (team, Jira SCRUM-40)
@@ -147,3 +161,8 @@ No Jira ticket yet.
 - Done: on the user's request removed `ocr_cloud.py`, the Azure README section and its parts of the reproduce command, the Azure column, `cloud` block and cost row in `results.md`, and the Azure statements, the cloud OCR follow-up ticket and the cloud-key open item in `findings.md`. Step 40.5 and the cloud open question are struck through, not deleted.
 - Next conversation needs to know: the spike now compares pdfplumber, Tesseract, Docling and PaddleOCR only. `results.md` still lists "no cloud OCR service was measured" as a limit of the measurement.
 - Fragile / not covered: the section `AGENTS.md` still lists "one cloud OCR" as part of spike step 2; that rule was not changed.
+
+### 2026-12-07 · SCRUM-90
+- Done: fixed cohort-band filtering (`extractOfferBands` + `matchesCohortTarget`), `SELECTED_DATES` / `WEEK_A` / `WEEK_B` / `bez ...` / half-semester / biweekly occurrence generation (aligned with `week_a_start = '2026-11-09'` / `mondayOfWeek(startDate)`), 0-valid-entries safety (`status: 'ERROR'` without wiping `class_series`), whole-cohort classes (`cały rocznik / wskazani uczestnicy`) stored with `student_group_id = NULL`, group kind & hierarchy rules (`LANGUAGE`, `ELECTIVE`, no wrong `parentCode` on `LAB`/`EXERCISE` parents), lecturer name splitting, nullable PE/missing lecturers, normalized rooms, safe `ROLLBACK` + `client.release(broken)`, batch `unnest` inserts, magic-byte + filename checks, expanded unit/integration tests, and section docs.
+- Next conversation needs to know: `POST /imports/xlsx` expects the target `cohortId` to match one offer band inside the uploaded file (e.g. `Informatyka` FIRST sem 3, `Informatyka` SECOND sem 2 `CY`, `Matematyka` FIRST sem 3); `src/data/import-file.ts` still has a 15 MB limit while backend/OpenAPI use 10 MB (align in SCRUM-93); SCRUM-84 `plan-repo.ts` must include `cs.student_group_id IS NULL` so students receive whole-cohort classes.
+- Fragile / not covered: `DELETE FROM class_series` on re-import cascades into `plan_entry` (and future `change_notice`/`room_proposal` rows) until Sprint 4 diff-based re-import; `xlsx@0.18.5` remains an accepted MVP dependency risk until upgraded or replaced post-MVP.
