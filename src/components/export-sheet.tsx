@@ -4,11 +4,11 @@ import { Icon } from '@/components/icon';
 import { FormError } from '@/components/ui';
 import { ClassKindLabels, font, Type } from '@/constants/theme';
 import { buildPlanIcs, PLAN_ICS_FILENAME } from '@/data/ics-export';
-import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
-import { useMyPlan } from '@/hooks/use-my-plan';
+import { semesterMondays } from '@/data/semester';
 import { useRequest } from '@/hooks/use-request';
 import { useTheme } from '@/hooks/use-theme';
 import { sharePlanFile } from '@/services/plan-export';
+import { usePlanRepository } from '@/state/plan-repository';
 
 const EXPORT_ERROR = 'Nie udało się wyeksportować planu. Spróbuj ponownie.';
 
@@ -23,16 +23,19 @@ interface ExportSheetProps {
  */
 export function ExportSheet({ visible, onClose }: ExportSheetProps) {
   const theme = useTheme();
-  const { days, series, base, weekMonday } = useMyPlan();
+  const { days, calendar, daysForWeek } = usePlanRepository();
   const exporting = useRequest();
 
   const exportIcs = () =>
     exporting.run(async () => {
+      if (days.length === 0) {
+        throw new Error('Plan is not loaded yet');
+      }
+      const allSemesterDays = semesterMondays(calendar).flatMap((monday) => daysForWeek(monday).days);
       const content = buildPlanIcs({
-        week: days,
-        base,
-        series: { from: weekMonday, days: series },
-        calendar: WINTER_SEMESTER_2026,
+        week: allSemesterDays,
+        base: [],
+        calendar,
         now: new Date(),
         kindLabels: ClassKindLabels,
       });

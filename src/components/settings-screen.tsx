@@ -12,6 +12,7 @@ import { useRequest } from '@/hooks/use-request';
 import { useTheme } from '@/hooks/use-theme';
 import { accountService } from '@/services/account';
 import { usePlanPersonalization } from '@/state/plan-personalization';
+import { usePlanRepository } from '@/state/plan-repository';
 import { usePreferences } from '@/state/preferences';
 import { useSession } from '@/state/session';
 import { type ThemePreference, useThemePreference } from '@/state/theme-preference';
@@ -44,6 +45,7 @@ export function SettingsScreen({ variant }: { variant: SettingsVariant }) {
   const { preference, setPreference } = useThemePreference();
   const { preferences, setNotification, setReminderLead, resetPreferences } = usePreferences();
   const { clearForCurrentUser } = usePlanPersonalization();
+  const { clearCurrentUserCache } = usePlanRepository();
   const [exportOpen, setExportOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const deletion = useRequest();
@@ -62,6 +64,7 @@ export function SettingsScreen({ variant }: { variant: SettingsVariant }) {
       }
       await resetPreferences();
       await clearForCurrentUser();
+      await clearCurrentUserCache();
       setConfirmOpen(false);
       await signOut();
     });

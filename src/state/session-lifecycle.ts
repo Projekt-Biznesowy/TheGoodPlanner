@@ -1,4 +1,4 @@
-import { samePlanGroups } from '@/data/groups';
+import { copyGroupChoice, samePlanGroups } from '@/data/groups';
 import type { NetworkStatus } from '@/hooks/use-network-status';
 import type { AuthSession, AuthUser, CurrentUserResult, SignOutResult, UserRole } from '@/services/auth-types';
 
@@ -120,7 +120,11 @@ export function mergeRefreshedUser(
     email: incoming.email,
     name: preserveLocalName ? current.name : incoming.name,
     field: incoming.field ?? current.field,
-    groups: incoming.groups ? { ...incoming.groups } : current.groups ? { ...current.groups } : null,
+    groups: incoming.groups
+      ? copyGroupChoice(incoming.groups)
+      : current.groups
+        ? copyGroupChoice(current.groups)
+        : null,
   };
 }
 

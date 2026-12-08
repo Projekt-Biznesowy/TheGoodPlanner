@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 
 import { buildFieldPlan } from '@/data/field-plan';
 import { type FieldClass, fieldPlanService } from '@/services/field-plan';
-import { useSchedule } from '@/state/schedule-store';
+import { usePlanRepository } from '@/state/plan-repository';
 
 export type FieldPlanStatus = 'loading' | 'ready' | 'error';
 
 /** The whole field plan: the student's live plan plus the classes of other groups from the service. */
 export function useFieldPlan() {
-  const { days } = useSchedule();
+  const { officialDays } = usePlanRepository();
   const [status, setStatus] = useState<FieldPlanStatus>('loading');
   const [others, setOthers] = useState<FieldClass[]>([]);
   const [attempt, setAttempt] = useState(0);
@@ -43,5 +43,5 @@ export function useFieldPlan() {
     setAttempt((current) => current + 1);
   };
 
-  return { status, classes: buildFieldPlan(days, others), reload };
+  return { status, classes: buildFieldPlan(officialDays, others), reload };
 }

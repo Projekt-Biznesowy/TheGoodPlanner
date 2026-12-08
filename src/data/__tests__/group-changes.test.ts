@@ -1,5 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 
+import { MOCK_PLAN_COHORTS } from '@/data/mock-plan-groups';
+
 import {
   CANCEL_ERROR_MESSAGE,
   cancelOutcome,
@@ -99,12 +101,12 @@ describe('groups picked from the imported plan', () => {
   const planChoice: GroupChoice = {
     field: 'Informatyka, I st. sem. 1',
     deanGroup: 'GL3',
-    lab: 'GL3',
+    lab: '',
     exercise: 'C2',
     plan: {
       cohortId: 'inf:i-st-sem-1',
       groups: [
-        { code: 'GL3', kind: 'lab', label: 'GL3' },
+        { code: 'GL3', kind: 'dean', label: 'GL3' },
         { code: 'C2', kind: 'exercise', label: 'C2 (GL3+GL4)' },
       ],
     },
@@ -132,6 +134,18 @@ describe('groups picked from the imported plan', () => {
     expect(['GL1', 'L3', 'B2', 'J5'].map(groupBadge)).toEqual(['GL1', 'L3', 'B2', 'J5']);
     expect(groupBadge('C1 (GL3+GL2)')).toBe('C1');
     expect(groupBadge('grupa 11')).toBe('11');
+  });
+
+  test('badges tell apart the groups of one cohort and fit the round badge', () => {
+    expect(['grupa 11 S', 'grupa 12 S', '13 S'].map(groupBadge)).toEqual(['11 S', '12 S', '13 S']);
+    expect(['CY_GL1', 'CY_C2', 'SIRR_GL1', 'SIRR_GL', 'SIRR_C'].map(groupBadge)).toEqual(['GL1', 'C2', 'GL1', 'GL', 'C']);
+    expect(groupBadge('Modelowanie Mat')).toBe('MM');
+    expect(groupBadge('Mat Finanse i Ekon.')).toBe('MFIE');
+  });
+
+  test('every group of the imported plans gets a badge of at most four characters', () => {
+    const codes = MOCK_PLAN_COHORTS.flatMap((cohort) => cohort.groups.map((group) => group.code));
+    expect(codes.map(groupBadge).filter((badge) => badge.length > 4)).toEqual([]);
   });
 });
 

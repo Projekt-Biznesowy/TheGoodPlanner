@@ -35,6 +35,22 @@ describe('effective role', () => {
 describe('checking an assignment', () => {
   const none: RoleAssignment[] = [];
 
+  test('a student with groups from the imported plan is refused until the starosta panel covers them', () => {
+    const ola = {
+      id: 'u-7',
+      role: 'student' as const,
+      groups: { deanGroup: 'GL2', plan: { cohortId: 'inf-1', groups: [{ code: 'GL2', kind: 'dean' as const, label: 'GL2' }] } },
+    };
+    expect(checkAssignment({ email: 'ola@student.pk.edu.pl', deanGroup: 'GL2', account: ola, assignments: none })).toEqual({
+      ok: false,
+      error: 'plan-groups',
+    });
+    expect(assignErrorMessage({ error: 'plan-groups' }, 'GL2')).toBe(
+      'Ten student ma grupy z wgranego planu, a panel starosty działa na razie tylko na grupach demo.',
+    );
+    expect(refreshesAfter('plan-groups')).toBe(false);
+  });
+
   test('a student of the group can become its starosta, whatever the letter case and spaces', () => {
     expect(checkAssignment({ email: '  J.Nowak@Student.PK.edu.pl ', deanGroup: 'GL2', account: jan, assignments: none })).toEqual({ ok: true });
   });

@@ -94,7 +94,13 @@ export default function GroupScreen() {
                       key={`${group.kind}-${group.code}`}
                       style={[styles.groupRow, index > 0 && { borderTopWidth: 1, borderTopColor: theme.border }]}>
                       <View style={[styles.codeCircle, { backgroundColor: theme.primarySoft }]}>
-                        <Text style={[styles.codeText, { color: theme.primaryInk }]}>{groupBadge(group.code)}</Text>
+                        <Text
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.7}
+                          style={[styles.codeText, { color: theme.primaryInk }]}>
+                          {groupBadge(group.code)}
+                        </Text>
                       </View>
                       <View style={styles.groupTexts}>
                         <Text style={[styles.groupName, { color: theme.text }]}>{group.name}</Text>
@@ -106,7 +112,9 @@ export default function GroupScreen() {
                   ))}
                 </View>
               )}
-              <Text style={[Type.small, { color: theme.textSecondary }]}>{groupsNote(data.starostaName)}</Text>
+              {data.groups.length > 0 ? (
+                <Text style={[Type.small, { color: theme.textSecondary }]}>{groupsNote(data.starostaName)}</Text>
+              ) : null}
             </Section>
 
             {data.groups.length > 0 ? (

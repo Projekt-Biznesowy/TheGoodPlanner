@@ -51,11 +51,21 @@ describe('groupsFromOferta – INF layout', () => {
     ]),
   );
 
-  test('GL groups are lab groups with no parents, in natural order', () => {
-    expect(groups.filter((group) => group.kind === 'lab')).toEqual([
-      { code: 'GL1', kind: 'lab', label: 'GL1', parentCodes: [] },
-      { code: 'GL2', kind: 'lab', label: 'GL2', parentCodes: [] },
-      { code: 'GL10', kind: 'lab', label: 'GL10', parentCodes: [] },
+  test('GL groups are dean groups (as GET /groups classifies them), with no parents, in natural order', () => {
+    expect(groups.filter((group) => group.kind === 'dean')).toEqual([
+      { code: 'GL1', kind: 'dean', label: 'GL1', parentCodes: [] },
+      { code: 'GL2', kind: 'dean', label: 'GL2', parentCodes: [] },
+      { code: 'GL10', kind: 'dean', label: 'GL10', parentCodes: [] },
+    ]);
+    expect(groups.some((group) => group.kind === 'lab')).toBe(false);
+  });
+
+  test('prefixed and unnumbered GL codes are dean groups too, whatever classes use them', () => {
+    const prefixed = groupsFromOferta(oferta([cls('L', 'CY_GL2'), cls('C', 'SIRR_GL'), cls('W', 'DS_GL1')]));
+    expect(prefixed.map((group) => [group.code, group.kind])).toEqual([
+      ['CY_GL2', 'dean'],
+      ['DS_GL1', 'dean'],
+      ['SIRR_GL', 'dean'],
     ]);
   });
 
@@ -107,12 +117,20 @@ describe('groupsFromOferta – MAT layout', () => {
     ]);
   });
 
-  test('a label used only by lectures (a specialization) is skipped; exercise codes without parents stay free', () => {
+  test('a label used only by lectures (a specialization) is skipped; with several GL groups, exercise codes without parents stay free', () => {
     const groups = groupsFromOferta(
-      oferta([cls('W', 'CY'), cls('W', 'CY + DS + SIRR'), cls('C', 'CY_C2'), cls('C', 'CY_C1'), cls('L', 'CY_GL1')]),
+      oferta([
+        cls('W', 'CY'),
+        cls('W', 'CY + DS + SIRR'),
+        cls('C', 'CY_C2'),
+        cls('C', 'CY_C1'),
+        cls('L', 'CY_GL2'),
+        cls('L', 'CY_GL1'),
+      ]),
     );
     expect(groups).toEqual([
-      { code: 'CY_GL1', kind: 'lab', label: 'CY_GL1', parentCodes: [] },
+      { code: 'CY_GL1', kind: 'dean', label: 'CY_GL1', parentCodes: [] },
+      { code: 'CY_GL2', kind: 'dean', label: 'CY_GL2', parentCodes: [] },
       { code: 'CY_C1', kind: 'exercise', label: 'CY_C1', parentCodes: [] },
       { code: 'CY_C2', kind: 'exercise', label: 'CY_C2', parentCodes: [] },
     ]);

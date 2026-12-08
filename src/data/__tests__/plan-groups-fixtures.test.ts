@@ -35,10 +35,11 @@ describe('plan-groups mock data', () => {
     }
   });
 
-  test('Informatyka sem. 1: six GL groups, exercises from GL pairs, six language groups', () => {
+  test('Informatyka sem. 1: six GL dean groups, no lab groups, exercises from GL pairs, six language groups', () => {
     const inf1 = MOCK_PLAN_COHORTS.find((item) => item.cohort.id === 'inf-zima-2026-2027:i-st-sem-1');
     expect(inf1?.cohort.label).toBe('Informatyka, I st. sem. 1');
-    expect(inf1?.groups.filter((group) => group.kind === 'lab').map((group) => group.code)).toEqual([
+    expect(inf1?.groups.some((group) => group.kind === 'lab')).toBe(false);
+    expect(inf1?.groups.filter((group) => group.kind === 'dean').map((group) => group.code)).toEqual([
       'GL1',
       'GL2',
       'GL3',

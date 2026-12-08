@@ -11,7 +11,7 @@ import {
   validateResetEmail,
   validateVerificationCode,
 } from '@/data/auth-rules';
-import { type GroupChoice, INITIAL_CHOICE } from '@/data/groups';
+import { copyGroupChoice, type GroupChoice, INITIAL_CHOICE } from '@/data/groups';
 import { MOCK_ACCOUNTS, type MockAccount } from '@/data/mock-accounts';
 import { effectiveRole } from '@/data/role-assignments';
 import type {
@@ -76,8 +76,7 @@ function copyGroups(groups: GroupChoice | null): GroupChoice | null {
   if (!groups) {
     return null;
   }
-  const { plan, ...rest } = groups;
-  return plan ? { ...rest, plan: { cohortId: plan.cohortId, groups: plan.groups.map((group) => ({ ...group })) } } : rest;
+  return copyGroupChoice(groups);
 }
 
 function toUser(account: StoredMockAccount, fallbackGroups: GroupChoice | null = null): AuthUser {

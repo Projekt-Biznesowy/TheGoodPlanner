@@ -110,12 +110,12 @@ describe('plan groups in a stored session', () => {
   const planChoice = {
     field: 'Informatyka, I st. sem. 1',
     deanGroup: 'GL3',
-    lab: 'GL3',
+    lab: '',
     exercise: 'C2',
     plan: {
       cohortId: 'inf-zima-2026-2027:i-st-sem-1',
       groups: [
-        { code: 'GL3', kind: 'lab' as const, label: 'GL3' },
+        { code: 'GL3', kind: 'dean' as const, label: 'GL3' },
         { code: 'C2', kind: 'exercise' as const, label: 'C2 (GL3+GL4)' },
         { code: 'J1', kind: 'language' as const, label: 'grupa językowa J1 (mieszana)' },
       ],
@@ -158,7 +158,7 @@ describe('plan groups in a stored session', () => {
       JSON.stringify({ token: 't', user: { ...sampleSession.user, groups: { ...planChoice, plan } } });
     expect(parseSession(broken({ groups: [] }))).toBeNull();
     expect(parseSession(broken({ cohortId: 'c', groups: [{ code: 'GL3', kind: 'wf', label: 'GL3' }] }))).toBeNull();
-    expect(parseSession(broken({ cohortId: 'c', groups: [{ code: 'GL3', kind: 'lab' }] }))).toBeNull();
+    expect(parseSession(broken({ cohortId: 'c', groups: [{ code: 'GL3', kind: 'dean' }] }))).toBeNull();
   });
 });
 

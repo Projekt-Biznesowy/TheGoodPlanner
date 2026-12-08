@@ -98,3 +98,54 @@ export function samePlanGroups(a: GroupChoice, b: GroupChoice): boolean {
     codesA.every((code, index) => code === codesB[index])
   );
 }
+
+const GROUP_KINDS: ReadonlySet<string> = new Set<GroupKind>(['dean', 'lab', 'exercise', 'language']);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function parsePlanGroups(raw: unknown): GroupChoice['plan'] | null {
+  if (!isRecord(raw) || typeof raw.cohortId !== 'string' || !Array.isArray(raw.groups)) {
+    return null;
+  }
+  const groups: PlanGroup[] = [];
+  for (const item of raw.groups) {
+    if (
+      !isRecord(item) ||
+      typeof item.code !== 'string' ||
+      typeof item.label !== 'string' ||
+      typeof item.kind !== 'string' ||
+      !GROUP_KINDS.has(item.kind)
+    ) {
+      return null;
+    }
+    groups.push({ code: item.code, kind: item.kind as GroupKind, label: item.label });
+  }
+  return { cohortId: raw.cohortId, groups };
+}
+
+/**
+ * A group choice read back from device storage; null when it is malformed.
+ * Dean, lab and exercise codes may be empty: plan cohorts without exercises or without groups leave them blank.
+ */
+export function parseGroupChoice(raw: unknown): GroupChoice | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  const { field, deanGroup, lab, exercise } = raw;
+  if (typeof field !== 'string' || typeof deanGroup !== 'string' || typeof lab !== 'string' || typeof exercise !== 'string') {
+    return null;
+  }
+  if (raw.plan === undefined) {
+    return { field, deanGroup, lab, exercise };
+  }
+  const plan = parsePlanGroups(raw.plan);
+  return plan ? { field, deanGroup, lab, exercise, plan } : null;
+}
+
+/** A copy that shares nothing with `choice`, plan groups included. */
+export function copyGroupChoice(choice: GroupChoice): GroupChoice {
+  const { plan, ...codes } = choice;
+  return plan ? { ...codes, plan: { cohortId: plan.cohortId, groups: plan.groups.map((group) => ({ ...group })) } } : codes;
+}

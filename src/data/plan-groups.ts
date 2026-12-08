@@ -22,7 +22,7 @@ export interface ChoiceSection {
 const ORDER: GroupKind[] = ['dean', 'lab', 'exercise', 'language'];
 
 const KIND_NAMES: Record<GroupKind, string> = {
-  dean: 'Grupa rocznika',
+  dean: 'Grupa dziekańska',
   lab: 'Grupa laboratoryjna',
   exercise: 'Ćwiczenia',
   language: 'Grupa językowa',
@@ -70,8 +70,8 @@ export function pickGroup(groups: CohortGroup[], picks: GroupPicks, kind: GroupK
 }
 
 /**
- * The choice saved for the student. `plan` holds the picked groups; the older fields keep the main group
- * (year group, else GL group), the lab group and the exercise group for the screens still on demo data.
+ * The choice saved for the student. `plan` holds the picked groups; the older fields keep the dean group
+ * (GL group or year group, else the lab group), the lab group and the exercise group for the screens still on demo data.
  */
 export function planChoice(cohort: CohortSummary, groups: CohortGroup[], picks: GroupPicks): GroupChoice {
   const sections = resolve(groups, picks);
@@ -94,17 +94,27 @@ export function sectionTitle(kind: GroupKind): string {
   return KIND_NAMES[kind];
 }
 
-/** Grid columns for a section: three short codes in a row (fewer when there are fewer), one long code per row. */
+/**
+ * Grid columns for a section, sized for a 375 px screen: three short codes in a row (fewer when there are fewer),
+ * two codes of five or six characters, one longer code per row.
+ */
 export function sectionColumns(codes: string[]): number {
   if (codes.some((code) => code.length > 6)) {
     return 1;
   }
+  if (codes.some((code) => code.length > 4)) {
+    return Math.min(codes.length, 2);
+  }
   return codes.length <= 4 ? Math.max(codes.length, 1) : 3;
 }
 
-/** Name on the Grupa screen, e.g. "Grupa laboratoryjna GL3" or "Grupa rocznika: grupa 11". */
+/**
+ * Name on the Grupa screen, e.g. "Grupa dziekańska GL3", "Grupa laboratoryjna L1";
+ * a dean group named in words gets a colon: "Grupa dziekańska: grupa 11".
+ */
 export function planGroupName(group: PlanGroup): string {
-  return group.kind === 'dean' ? `${KIND_NAMES.dean}: ${group.code}` : `${KIND_NAMES[group.kind]} ${group.code}`;
+  const separator = group.kind === 'dean' && group.code.includes(' ') ? ': ' : ' ';
+  return `${KIND_NAMES[group.kind]}${separator}${group.code}`;
 }
 
 /** Second line on the Grupa screen: the group as written in the plan. */

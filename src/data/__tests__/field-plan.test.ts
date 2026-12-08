@@ -171,6 +171,13 @@ describe('classesForDay', () => {
   test('keeps one day in time order', () => {
     expect(classesForDay(plan(), 'tue-10').map((item) => item.id)).toEqual(['tue-1', 'tue-2', 'tue-3', 'field-gl2-l5-db']);
   });
+
+  test('matches classes by weekday prefix when ScheduleDay uses short day ids', () => {
+    const items = buildFieldPlan(SCHEDULE_DAYS, [otherLab, otherProject]);
+
+    expect(classesForDay(items, 'tue').map((item) => item.id)).toEqual(['tue-1', 'tue-2', 'tue-3', 'field-gl2-l5-db']);
+    expect(classesForDay(items, 'thu').map((item) => item.id)).toEqual(['thu-1', 'thu-2', 'field-gl3-p2-io']);
+  });
 });
 
 describe('mergeAddedIntoDays', () => {
