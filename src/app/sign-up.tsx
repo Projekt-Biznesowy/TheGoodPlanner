@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icon';
-import { Button, FormError, SelectField, StepHeader, TextField } from '@/components/ui';
+import { Button, ErrorState, FormError, LoadingState, SelectField, StepHeader, TextField } from '@/components/ui';
 import { font, MaxContentWidth, Radius } from '@/constants/theme';
 import { AUTH_ERRORS, REQUEST_FAILED, resendCooldownMessage } from '@/data/auth-messages';
 import { normalizeEmail, roleForEmail, validateSignUp } from '@/data/auth-rules';
@@ -37,6 +37,8 @@ export default function SignUpScreen() {
   const isStudent = detectedRole === 'student';
   const fieldOptions = cohorts.cohorts.map((cohort) => ({ value: cohort.label, label: cohort.label }));
   const field = pickedField ?? fieldOptions[0]?.value ?? null;
+  // A student signs up with a cohort; the button waits until the cohorts of the imported plan are in.
+  const waitsForCohorts = isStudent && !field;
 
   const errors = submitted ? validateSignUp({ name, email, password }) : {};
   const emailError =
@@ -85,6 +87,9 @@ export default function SignUpScreen() {
   };
 
   const submit = () => {
+    if (waitsForCohorts) {
+      return;
+    }
     setSubmitted(true);
     setSignUpError(null);
     if (Object.keys(validateSignUp({ name, email, password })).length > 0) {
@@ -179,6 +184,25 @@ export default function SignUpScreen() {
           {isStudent && field ? (
             <SelectField label="Kierunek i rocznik" value={field} options={fieldOptions} onChange={editField} />
           ) : null}
+          {isStudent && cohorts.status === 'loading' ? (
+            <LoadingState variant="cards" label="Wczytujemy kierunki i roczniki…" count={1} />
+          ) : null}
+          {isStudent && cohorts.status === 'error' ? (
+            <ErrorState
+              variant="banner"
+              title="Nie udało się wczytać kierunków"
+              description="Bez kierunku nie założysz konta studenta."
+              onRetry={cohorts.reload}
+            />
+          ) : null}
+          {isStudent && cohorts.status === 'ready' && !field ? (
+            <ErrorState
+              variant="banner"
+              title="Nie ma jeszcze planu"
+              description="Administrator nie wgrał jeszcze planu zajęć. Wróć tu, gdy plan będzie gotowy."
+              onRetry={cohorts.reload}
+            />
+          ) : null}
         </View>
 
         <View style={[styles.infoBox, { backgroundColor: theme.primarySoft }]}>
@@ -193,7 +217,13 @@ export default function SignUpScreen() {
         <View style={[styles.shellWidth, styles.footerContent]}>
           {signUpError ? <FormError message={signUpError} /> : null}
           {request.failed ? <FormError message={REQUEST_FAILED.signUp} /> : null}
-          <Button label="Załóż konto" height={50} loading={request.busy} onPress={submit} />
+          <Button
+            label="Załóż konto"
+            height={50}
+            disabled={waitsForCohorts}
+            loading={request.busy}
+            onPress={submit}
+          />
         </View>
       </View>
     </SafeAreaView>

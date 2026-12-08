@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 
 import { type CohortGroups, type CohortSummary, planGroupsService } from '@/services/plan-groups';
 
-export type PlanGroupsStatus = 'loading' | 'ready' | 'error';
+/** `idle`: no cohort to load groups for yet. */
+export type PlanGroupsStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 /** Cohorts of the imported plan, for "Kierunek i rocznik" at sign-up and in the group choice. */
 export function useCohorts() {
@@ -74,10 +75,24 @@ export function useCohortGroups(cohortId: string | null) {
   }, [cohortId, attempt]);
 
   const current = loaded && loaded.cohortId === cohortId && loaded.attempt === attempt ? loaded : null;
-  let status: PlanGroupsStatus = 'loading';
-  if (current) {
-    status = current.data ? 'ready' : 'error';
-  }
 
-  return { status, data: current?.data ?? null, reload: () => setAttempt((value) => value + 1) };
+  return {
+    status: cohortGroupsStatus(cohortId, current),
+    data: current?.data ?? null,
+    reload: () => setAttempt((value) => value + 1),
+  };
+}
+
+/** Status of the groups of `cohortId`, given what has arrived for it so far (`null`: nothing yet). */
+export function cohortGroupsStatus(
+  cohortId: string | null,
+  current: { data: CohortGroups | null } | null,
+): PlanGroupsStatus {
+  if (!cohortId) {
+    return 'idle';
+  }
+  if (!current) {
+    return 'loading';
+  }
+  return current.data ? 'ready' : 'error';
 }

@@ -112,7 +112,9 @@ export default function GroupScreen() {
                   ))}
                 </View>
               )}
-              <Text style={[Type.small, { color: theme.textSecondary }]}>{groupsNote(data.starostaName)}</Text>
+              {data.groups.length > 0 ? (
+                <Text style={[Type.small, { color: theme.textSecondary }]}>{groupsNote(data.starostaName)}</Text>
+              ) : null}
             </Section>
 
             {data.groups.length > 0 ? (
