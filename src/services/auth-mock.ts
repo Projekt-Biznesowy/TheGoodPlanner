@@ -53,7 +53,8 @@ interface ActiveTokenRecord {
   fallbackGroups: GroupChoice | null;
 }
 
-function parseSeededToken(token: string): { isDemo: boolean; userId: string } | null {
+/** The account a mock token was issued for (`mock-token-<userId>-<n>`, demo tokens too), or null. */
+export function parseSeededToken(token: string): { isDemo: boolean; userId: string } | null {
   if (!token.startsWith('mock-token-')) {
     return null;
   }

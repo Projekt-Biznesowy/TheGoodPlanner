@@ -6,7 +6,7 @@ import { MOCK_PLAN_COHORTS } from '@/data/mock-plan-groups';
 import type { ScheduleDay } from '@/data/mock-schedule';
 import { WINTER_SEMESTER_2026 } from '@/data/mock-semester';
 import { datedWeek } from '@/data/plan-week';
-import { classKind, sampleChanges, studentPlanTemplate, takesPart } from '@/data/student-plan';
+import { classKind, studentPlanTemplate, takesPart } from '@/data/student-plan';
 
 const calendar = WINTER_SEMESTER_2026;
 const INF1 = 'inf-zima-2026-2027:i-st-sem-1';
@@ -139,6 +139,7 @@ describe('studentPlanTemplate', () => {
       title: 'Fizyka',
       room: 's. P1',
       lecturer: 'Drożdż Stanisław',
+      groupLabel: 'C2',
       recurrence: 'weekly',
       dates: { except: ['2026-10-06'] },
     });
@@ -148,6 +149,20 @@ describe('studentPlanTemplate', () => {
       's. 150 SJO',
       { except: ['2026-10-07', '2026-10-14', '2026-10-21'] },
     ]);
+  });
+
+  test('a class card names its group: the code of a cohort group, "cały rocznik" for whole-year classes', () => {
+    expect(inf[0].classes.map((item) => item.groupLabel)).toEqual(['cały rocznik', 'cały rocznik', 'cały rocznik', 'cały rocznik']);
+    expect(inf[2].classes[4].groupLabel).toBe('J1');
+    const labels = inf.flatMap((day) => day.classes.map((item) => item.groupLabel));
+    expect(labels).toContain('GL3');
+    expect(labels.every((label) => label === 'cały rocznik' || ['GL3', 'C2', 'J1'].includes(label as string))).toBe(true);
+  });
+
+  test('specialisation tags and classes shared by groups keep the label written in the plan', () => {
+    const cy = template(CY, ['CY_GL1', 'CY_C1']);
+    const labels = new Set(cy.flatMap((day) => day.classes.map((item) => item.groupLabel)));
+    expect([...labels].sort()).toEqual(['CY', 'CY + DS + SIRR', 'CY_C1', 'CY_GL1', 'CY_GL1 + CY_GL2']);
   });
 
   test('week A and B and the dates left out reach the weeks of the semester', () => {
@@ -185,29 +200,5 @@ describe('studentPlanTemplate', () => {
     expect(ms1[0].classes.find((item) => item.title === 'Elementy Matematyki Praktycznej')).toEqual(
       expect.objectContaining({ startTime: '9:15', room: 's. S2', lecturer: '' }),
     );
-  });
-});
-
-describe('sampleChanges', () => {
-  const inf = template(INF1, ['GL3', 'C2', 'J1']);
-  const week = datedWeek(inf, calendar, '2026-12-07');
-
-  test('a room change on the first lab or exercise in a room and a cancelled first lecture', () => {
-    expect(sampleChanges(week, '2026-12-06')).toEqual([
-      { classId: `${INF1}#1-4`, kind: 'room', scope: 'occurrence', room: '3.12' },
-      { classId: `${INF1}#0-0`, kind: 'cancellation', scope: 'occurrence' },
-    ]);
-  });
-
-  test('only classes from today on, so the demo day shows them', () => {
-    const changes = sampleChanges(week, '2026-12-09');
-    const ids = changes.map((change) => change.classId);
-    const wednesday = onDate(week, '2026-12-09').classes.map((item) => item.id);
-    expect(ids.every((id) => wednesday.includes(id))).toBe(true);
-    expect(changes.map((change) => change.kind)).toEqual(['room', 'cancellation']);
-  });
-
-  test('nothing when no class is left in the week', () => {
-    expect(sampleChanges(week, '2026-12-12')).toEqual([]);
   });
 });

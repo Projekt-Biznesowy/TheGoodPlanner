@@ -4,7 +4,7 @@ import type { SemesterCalendar } from '@/data/mock-semester';
 import type { PlanFileClass } from '@/data/plan-classes-import';
 import { readWeekMarker } from '@/data/plan-dates';
 import { datedWeek } from '@/data/plan-week';
-import { toMinutes, type ChangeNotice } from '@/data/schedule-changes';
+import { toMinutes } from '@/data/schedule-changes';
 import { addDays } from '@/data/semester';
 import type { CohortGroup } from '@/services/plan-groups-types';
 
@@ -99,7 +99,24 @@ function cardNote(row: PlanFileClass, markerNote: string | undefined): string | 
   return note || undefined;
 }
 
-function toClass(row: PlanFileClass, id: string, kind: ClassKind, calendar: SemesterCalendar): ScheduleClassItem {
+const WHOLE_YEAR_LABEL = 'cały rocznik';
+
+/** Group on the card: the code of a cohort group ("C2" for "C2 (GL3+GL4)"), "cały rocznik", or the plan's label. */
+function cardGroup(group: string | null, cohortGroups: CohortGroup[]): string {
+  const label = group?.trim() ?? '';
+  if (!label || WHOLE_YEAR.test(label)) {
+    return WHOLE_YEAR_LABEL;
+  }
+  return cohortGroups.find((item) => item.label === label || item.code === label)?.code ?? label;
+}
+
+function toClass(
+  row: PlanFileClass,
+  id: string,
+  kind: ClassKind,
+  cohortGroups: CohortGroup[],
+  calendar: SemesterCalendar,
+): ScheduleClassItem {
   const marker = readWeekMarker(row.week, calendar);
   const note = cardNote(row, marker.note);
   return {
@@ -110,6 +127,7 @@ function toClass(row: PlanFileClass, id: string, kind: ClassKind, calendar: Seme
     title: row.subject,
     room: planRoom(row),
     lecturer: row.lecturer,
+    groupLabel: cardGroup(row.group, cohortGroups),
     ...(row.online ? { remote: true } : {}),
     recurrence: marker.recurrence,
     ...(marker.dates ? { dates: marker.dates } : {}),
@@ -161,34 +179,10 @@ export function studentPlanTemplate(input: {
     if (kind === null || !takesPart(row.group, cohortGroups, picked)) {
       continue;
     }
-    classes[row.day].push(toClass(row, `${cohortId}#${row.day}-${position}`, kind, calendar));
+    classes[row.day].push(toClass(row, `${cohortId}#${row.day}-${position}`, kind, cohortGroups, calendar));
   }
   return days.map((day, index) => ({
     ...day,
     classes: [...classes[index]].sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime)),
   }));
-}
-
-const ROOM_CHANGE_KINDS: ClassKind[] = ['lab', 'exercise', 'project'];
-
-/**
- * A few sample lecturer changes for the demo of the real plan, on classes of the shown week from `today` on:
- * the first lab, exercise or project in a room moves to room 3.12 and the first lecture is cancelled.
- * Applied with `applyChange`, so they look like the changes lecturers send.
- */
-export function sampleChanges(live: ScheduleDay[], today: string): ChangeNotice[] {
-  const ahead = live
-    .filter((day) => day.date !== undefined && day.date >= today)
-    .flatMap((day) => day.classes)
-    .filter((item) => !item.cancelled);
-  const moved = ahead.find((item) => ROOM_CHANGE_KINDS.includes(item.kind) && !item.remote && item.room !== '');
-  const cancelled = ahead.find((item) => item.kind === 'lecture' && item.id !== moved?.id);
-  const changes: ChangeNotice[] = [];
-  if (moved) {
-    changes.push({ classId: moved.id, kind: 'room', scope: 'occurrence', room: '3.12' });
-  }
-  if (cancelled) {
-    changes.push({ classId: cancelled.id, kind: 'cancellation', scope: 'occurrence' });
-  }
-  return changes;
 }

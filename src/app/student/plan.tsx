@@ -38,7 +38,7 @@ import {
 } from '@/data/day-plan';
 import { classesForDay, filterFieldClasses, tabCardMeta } from '@/data/field-plan';
 import { hiddenIdsForDay } from '@/data/plan-mapper';
-import { runningClass, weekLabel } from '@/data/plan-week';
+import { classMeta, runningClass, runningMeta, weekLabel } from '@/data/plan-week';
 import { localIsoDate, semesterMondays } from '@/data/semester';
 import { useFieldPlan } from '@/hooks/use-field-plan';
 import { useNow } from '@/hooks/use-now';
@@ -393,7 +393,7 @@ export default function PlanScreen() {
                 {running.item.title} · {ClassKindLabels[running.item.kind]}
               </Text>
               <Text style={[styles.heroDetails, { color: theme.heroTextMuted }]}>
-                {`${running.item.room} · ${running.item.lecturer} · ${running.item.startTime}–${running.item.endTime}`}
+                {runningMeta(running.item)}
               </Text>
 
               <View
@@ -469,11 +469,7 @@ export default function PlanScreen() {
                           endTime={item.endTime}
                           kind={item.kind}
                           title={item.title}
-                          meta={
-                            item.groupLabel
-                              ? `${item.room} · ${item.groupLabel} · ${item.lecturer}`
-                              : `${item.room} · ${item.lecturer}`
-                          }
+                          meta={classMeta(item)}
                           changeNotice={item.changeNotice}
                           changeKind={item.changeKind}
                           cancelled={item.cancelled}

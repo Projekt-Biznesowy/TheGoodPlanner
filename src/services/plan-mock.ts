@@ -30,6 +30,7 @@ import type {
   SemesterCalendar as ApiSemesterCalendar,
   SemesterDayOff,
 } from '@/services/plan-types';
+import { studentDaysForToken } from '@/services/student-plan-mock';
 
 /**
  * Contract-compliant mock implementation of `PlanService` (`SCRUM-83`, `SCRUM-87.3`)
@@ -510,4 +511,6 @@ export function createPlanMock({
 
 export const planService: PlanService = createPlanMock({
   scenario: scenarioFromEnv(process.env.EXPO_PUBLIC_PLAN_SCENARIO),
+  // Accounts with groups picked from the plan get their week from the PK plan files (SCRUM-95).
+  resolveStudentDays: studentDaysForToken,
 });
