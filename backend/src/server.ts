@@ -1,16 +1,24 @@
 import { createAccountsRepo } from './accounts/accounts-repo.ts';
+import { createVerificationRepo } from './accounts/verification-repo.ts';
 import { getDummyHash } from './accounts/password.ts';
 import { buildApp } from './app.ts';
-import { loadConfig } from './config.ts';
+import { loadCodeHmacKey, loadConfig, loadMailConfig } from './config.ts';
 import { createPool } from './db.ts';
 import { loadLocalEnv } from './env.ts';
+import { createPlanImportRepo } from './imports/import-repo.ts';
+import { createSmtpMailer } from './mail/smtp-mailer.ts';
 import { createPgSessionStore } from './session/pg-session-store.ts';
 
 loadLocalEnv();
 
 let config: ReturnType<typeof loadConfig>;
+let codeHmacKey: Buffer;
+let mailer: ReturnType<typeof createSmtpMailer>;
 try {
   config = loadConfig();
+  codeHmacKey = loadCodeHmacKey();
+  const mailConfig = loadMailConfig();
+  mailer = createSmtpMailer({ url: mailConfig.smtpUrl, from: mailConfig.from, requireTls: mailConfig.requireTls });
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   console.error(`Invalid configuration: ${message}`);
@@ -22,8 +30,18 @@ const app = buildApp({
   db: pool,
   sessionStore: createPgSessionStore(pool),
   accounts: createAccountsRepo(pool),
+  planImports: createPlanImportRepo(pool),
+  mailer,
+  verification: createVerificationRepo(pool, { key: codeHmacKey }),
+  corsOrigins: config.corsOrigins,
   logger: true,
 });
+
+if (config.corsOrigins.length > 0) {
+  app.log.info({ corsOrigins: config.corsOrigins }, 'CORS allowed origins');
+} else {
+  app.log.warn('CORS_ORIGINS is empty: web clients are blocked');
+}
 
 pool.on('error', (error) => {
   app.log.error({ code: (error as { code?: string }).code }, 'idle postgres client error');

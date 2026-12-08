@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '@/components/icon';
 import { Button, ErrorState, FormError, LoadingState, SelectField, StepHeader } from '@/components/ui';
 import { font, MaxContentWidth, Radius } from '@/constants/theme';
-import { REQUEST_FAILED } from '@/data/auth-messages';
+import { AUTH_ERRORS, REQUEST_FAILED } from '@/data/auth-messages';
 import { choiceSummary } from '@/data/groups';
 import {
   choiceSections,
@@ -36,6 +36,7 @@ export default function GroupChoiceScreen() {
   const cohortId = pickedCohort ?? initialCohortId(cohorts.cohorts, user?.field);
   const groups = useCohortGroups(cohorts.status === 'ready' ? cohortId : null);
   const [picks, setPicks] = useState<{ cohortId: string | null; picks: GroupPicks }>({ cohortId: null, picks: {} });
+  const [saveError, setSaveError] = useState<string | null>(null);
   const request = useRequest();
 
   if (!user) {
@@ -47,8 +48,14 @@ export default function GroupChoiceScreen() {
   const sections = data ? choiceSections(data.groups, currentPicks) : [];
   const choice = data ? planChoice(data.cohort, data.groups, currentPicks) : null;
 
+  const pickCohort = (id: string) => {
+    setSaveError(null);
+    setPickedCohort(id);
+  };
+
   const pick = (kind: GroupKind, code: string) => {
     if (data) {
+      setSaveError(null);
       setPicks({ cohortId, picks: pickGroup(data.groups, currentPicks, kind, code) });
     }
   };
@@ -57,9 +64,31 @@ export default function GroupChoiceScreen() {
     if (!choice) {
       return;
     }
+    setSaveError(null);
     void request.run(async () => {
-      const updated = await authService.saveGroupChoice(user.id, choice);
-      await updateUser(updated);
+      try {
+        const updated = await authService.saveGroupChoice(user.id, choice);
+        await updateUser(updated);
+      } catch (error) {
+        const code =
+          error && typeof error === 'object' && 'error' in error ? (error as { error?: unknown }).error : undefined;
+        switch (code) {
+          case 'network-error':
+            setSaveError(AUTH_ERRORS.networkError);
+            return;
+          case 'server-error':
+            setSaveError(AUTH_ERRORS.serverError);
+            return;
+          case 'too-many-attempts':
+            setSaveError(AUTH_ERRORS.tooManyAttempts);
+            return;
+          case 'resend-cooldown':
+            setSaveError(AUTH_ERRORS.resendCooldown);
+            return;
+          default:
+            return false;
+        }
+      }
     });
   };
 
@@ -102,7 +131,7 @@ export default function GroupChoiceScreen() {
             label="Kierunek i rocznik"
             value={cohortId}
             options={cohorts.cohorts.map((cohort) => ({ value: cohort.id, label: cohort.label }))}
-            onChange={setPickedCohort}
+            onChange={pickCohort}
           />
         ) : null}
 
@@ -151,6 +180,7 @@ export default function GroupChoiceScreen() {
 
       <View style={[styles.footer, { borderTopColor: theme.border, backgroundColor: theme.background }]}>
         <View style={[styles.shellWidth, styles.footerContent]}>
+          {saveError ? <FormError message={saveError} /> : null}
           {request.failed ? <FormError message={REQUEST_FAILED.saveGroups} /> : null}
           <Button
             label={choice ? `Zapisz wybór: ${choiceSummary(choice)}` : 'Zapisz wybór'}

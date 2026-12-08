@@ -1,6 +1,9 @@
+import { isIPv4, isIPv6 } from 'node:net';
+
 export interface Config {
   port: number;
   databaseUrl: string;
+  corsOrigins: string[];
 }
 
 const PG_COMPAT_VARS = ['PGHOST', 'PGPORT', 'PGUSER', 'PGPASSWORD', 'PGDATABASE'] as const;
@@ -90,11 +93,127 @@ function databaseTargetKey(url: URL): string {
   return `${url.hostname.toLowerCase()}:${port}/${dbName}`;
 }
 
+function parseCorsOrigins(rawValue: string | undefined): string[] {
+  const entries = (rawValue ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== '');
+  const origins = entries.map((entry) => {
+    if (entry.includes('*')) {
+      throw new Error('CORS_ORIGINS must list exact origins; wildcards are not allowed');
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(entry);
+    } catch {
+      throw new Error(`CORS_ORIGINS entry is not a valid origin: ${entry}`);
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error(`CORS_ORIGINS entry must use http or https: ${entry}`);
+    }
+    if (parsed.origin !== entry) {
+      if (entry.startsWith(`${parsed.origin}/`) || entry.includes('?') || entry.includes('#')) {
+        throw new Error(
+          `CORS_ORIGINS entry must be scheme://host[:port] with no path, query or trailing slash: ${entry}`,
+        );
+      }
+      throw new Error(`CORS_ORIGINS entry is not in normalized form: ${entry} (did you mean ${parsed.origin}?)`);
+    }
+    return parsed.origin;
+  });
+  return [...new Set(origins)];
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const rawPort = env.PORT?.trim();
   const port = rawPort ? parsePort('PORT', rawPort) : 3000;
   const databaseUrl = resolveDatabaseUrl(env);
-  return { port, databaseUrl };
+  const corsOrigins = parseCorsOrigins(env.CORS_ORIGINS);
+  return { port, databaseUrl, corsOrigins };
+}
+
+export function loadCodeHmacKey(env: NodeJS.ProcessEnv = process.env): Buffer {
+  const raw = env.CODE_HMAC_KEY?.trim();
+  if (!raw) {
+    throw new Error('Missing required environment variable: CODE_HMAC_KEY');
+  }
+  if (!/^[0-9a-fA-F]{64}$/.test(raw)) {
+    throw new Error('CODE_HMAC_KEY must be 64 hex characters (32 bytes)');
+  }
+  return Buffer.from(raw, 'hex');
+}
+
+export interface MailConfig {
+  smtpUrl: string;
+  from: string;
+  requireTls: boolean;
+}
+
+function isLoopbackOrUnspecifiedV4(address: string): boolean {
+  return address === '0.0.0.0' || address.startsWith('127.');
+}
+
+function isLocalSmtpHost(rawHost: string): boolean {
+  let host = rawHost.toLowerCase().replace(/^\[|\]$/g, '');
+  if (host.endsWith('.')) host = host.slice(0, -1);
+  try {
+    host = new URL(`http://${host.includes(':') ? `[${host}]` : host}`).hostname;
+  } catch {
+    return false;
+  }
+  host = host.replace(/^\[|\]$/g, '');
+  if (host === 'localhost' || host.endsWith('.localhost') || host === 'mailpit') return true;
+  if (isIPv4(host)) return isLoopbackOrUnspecifiedV4(host);
+  if (!isIPv6(host)) return false;
+  if (host === '::' || host === '::1') return true;
+  const dotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(host);
+  if (dotted) return isLoopbackOrUnspecifiedV4(dotted[1]!);
+  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(host);
+  if (hex) {
+    const high = parseInt(hex[1]!, 16);
+    const low = parseInt(hex[2]!, 16);
+    return isLoopbackOrUnspecifiedV4(`${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`);
+  }
+  return false;
+}
+
+export function loadMailConfig(env: NodeJS.ProcessEnv = process.env): MailConfig {
+  const smtpUrl = env.SMTP_URL?.trim();
+  if (!smtpUrl) {
+    throw new Error('Missing required environment variable: SMTP_URL');
+  }
+  const from = env.MAIL_FROM?.trim();
+  if (!from) {
+    throw new Error('Missing required environment variable: MAIL_FROM');
+  }
+  if (/[\r\n]/.test(from)) {
+    throw new Error('MAIL_FROM must be a single line');
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(smtpUrl);
+  } catch {
+    throw new Error('SMTP_URL must be a valid smtp:// or smtps:// URL');
+  }
+  if (parsed.protocol !== 'smtp:' && parsed.protocol !== 'smtps:') {
+    throw new Error('SMTP_URL must use the smtp:// or smtps:// scheme');
+  }
+  if (parsed.search !== '' || parsed.hash !== '') {
+    throw new Error('SMTP_URL must not contain a query string or fragment');
+  }
+  const host = parsed.hostname;
+  if (!host) {
+    throw new Error('SMTP_URL must include a host');
+  }
+  if (parsed.port) {
+    parsePort('SMTP_URL port', parsed.port);
+  }
+  if (env.NODE_ENV === 'production' && isLocalSmtpHost(host)) {
+    throw new Error('SMTP_URL must not point to a local or development mail host when NODE_ENV=production');
+  }
+  const requireTls = env.NODE_ENV === 'production' && parsed.protocol === 'smtp:';
+  return { smtpUrl, from, requireTls };
 }
 
 export function loadTestDatabaseUrl(env: NodeJS.ProcessEnv = process.env): string {

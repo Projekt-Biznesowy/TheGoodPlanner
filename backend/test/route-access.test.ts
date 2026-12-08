@@ -5,21 +5,33 @@ import type { AccountsRepo } from '../src/accounts/accounts-repo.ts';
 import { buildApp } from '../src/app.ts';
 import { registerGuard } from '../src/auth/guard.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
+import { createMemoryMailer } from './support/memory-mailer.ts';
+import { stubAccountDeps } from './support/app-stubs.ts';
 
 type Ctx = { after: (fn: () => Promise<void>) => void };
 
 const accounts: AccountsRepo = {
   findByEmail: async () => undefined,
+  findByPkEmail: async () => undefined,
   findPrincipalById: async () => undefined,
   findDomainRole: async () => undefined,
-  createAccount: async () => {
+  registerPending: async () => {
+    throw new Error('not used');
+  },
+  inTransaction: async () => {
+    throw new Error('not used');
+  },
+  verifyPendingEmail: async () => {
+    throw new Error('not used');
+  },
+  resetPassword: async () => {
     throw new Error('not used');
   },
 };
 
 function build(t: Ctx) {
   const db = { query: async () => ({}) };
-  const app = buildApp({ db, sessionStore: createMemorySessionStore(), accounts });
+  const app = buildApp({ mailer: createMemoryMailer(), db, sessionStore: createMemorySessionStore(), accounts, verification: stubAccountDeps().verification });
   t.after(() => app.close());
   return app;
 }
@@ -86,6 +98,14 @@ test('adding a route with public inside a list fails', (t) => {
   assert.throws(
     () => app.get('/listed-public', { config: { access: ['public'] as never } }, async () => ({ ok: true })),
     /declares no access/,
+  );
+});
+
+test('adding a route with an allow-if-owner action and no resource loader fails', (t) => {
+  const app = build(t);
+  assert.throws(
+    () => app.get('/owned', { config: { access: { action: 'read-own-plan' } } }, async () => ({ ok: true })),
+    /GET \/owned action 'read-own-plan' needs a resource loader/,
   );
 });
 

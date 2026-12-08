@@ -16,6 +16,8 @@ export interface UserPlanPersonalization {
   /** Copies of classes added from the browser, so the plan shows them without the network. */
   addedClasses: FieldClass[];
   tabs: SavedTab[];
+  /** Classes (whole series) the user hid from their plan with "Ukryj u mnie" (SCRUM-60). */
+  hiddenClassIds?: string[];
 }
 
 export type PersonalizationStore = Record<string, UserPlanPersonalization>;
@@ -92,7 +94,13 @@ function parseUser(value: unknown): UserPlanPersonalization {
     ? value.addedClasses.map(parseFieldClass).filter((item): item is FieldClass => item !== null)
     : [];
   const tabs = Array.isArray(value.tabs) ? value.tabs.map(parseTab).filter((tab): tab is SavedTab => tab !== null) : [];
-  return addedClasses.length === 0 && tabs.length === 0 ? EMPTY_PERSONALIZATION : { addedClasses, tabs };
+  const hiddenClassIds = Array.isArray(value.hiddenClassIds)
+    ? value.hiddenClassIds.filter((id): id is string => typeof id === 'string')
+    : [];
+  if (addedClasses.length === 0 && tabs.length === 0 && hiddenClassIds.length === 0) {
+    return EMPTY_PERSONALIZATION;
+  }
+  return hiddenClassIds.length > 0 ? { addedClasses, tabs, hiddenClassIds } : { addedClasses, tabs };
 }
 
 /** Reads the saved store; anything missing, broken or from an older shape starts empty. */
@@ -143,11 +151,18 @@ export function addedClassIds(personalization: UserPlanPersonalization): string[
 /** Adds a copy of a class from the browser to the plan, or removes it when it is already there. */
 export function toggleAddedClass(personalization: UserPlanPersonalization, item: FieldClass): UserPlanPersonalization {
   const has = personalization.addedClasses.some((added) => added.id === item.id);
+  if (has) {
+    const hidden = personalization.hiddenClassIds;
+    return {
+      ...personalization,
+      addedClasses: personalization.addedClasses.filter((added) => added.id !== item.id),
+      // A removed class cannot stay hidden: "Ukryte u Ciebie" would count a class that is not in the plan.
+      ...(hidden ? { hiddenClassIds: hidden.filter((id) => id !== item.id) } : {}),
+    };
+  }
   return {
     ...personalization,
-    addedClasses: has
-      ? personalization.addedClasses.filter((added) => added.id !== item.id)
-      : [...personalization.addedClasses, { ...item, deanGroups: [...item.deanGroups], mine: false }],
+    addedClasses: [...personalization.addedClasses, { ...item, deanGroups: [...item.deanGroups], mine: false }],
   };
 }
 
@@ -192,4 +207,18 @@ export function setTabAutoAdd(
     ...personalization,
     tabs: personalization.tabs.map((tab) => (tab.id === tabId ? { ...tab, autoAdd } : tab)),
   };
+}
+
+/** Hides a class (its whole series) from the user's plan, or shows it again. */
+export function toggleHiddenClass(personalization: UserPlanPersonalization, classId: string): UserPlanPersonalization {
+  const hidden = personalization.hiddenClassIds ?? [];
+  return {
+    ...personalization,
+    hiddenClassIds: hidden.includes(classId) ? hidden.filter((id) => id !== classId) : [...hidden, classId],
+  };
+}
+
+/** "Przywróć": every hidden class is back in the plan. */
+export function restoreHidden(personalization: UserPlanPersonalization): UserPlanPersonalization {
+  return { ...personalization, hiddenClassIds: [] };
 }

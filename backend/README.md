@@ -19,13 +19,15 @@ Run these commands from the repository root:
    cp backend/.env.example backend/.env
    ```
 
+   Then put a value after `CODE_HMAC_KEY=` in `backend/.env` (the server refuses to start without it; the generator command is in the table below).
+
 2. Install backend dependencies:
 
    ```sh
    npm --prefix backend install
    ```
 
-3. Start PostgreSQL 17 in Docker Compose and wait until it is healthy:
+3. Start PostgreSQL 17 and the Mailpit inbox in Docker Compose and wait until both are healthy:
 
    ```sh
    docker compose -f backend/docker-compose.yml up -d --wait
@@ -65,6 +67,10 @@ Configuration is loaded by [`src/env.ts`](./src/env.ts) (which reads `backend/.e
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `PORT` | No | `3000` | HTTP listen port (`1`–`65535`). |
+| `CORS_ORIGINS` | No | none | Comma-separated exact origins (`scheme://host[:port]`, no path, no `*`) allowed to call the API from a browser, e.g. `http://localhost:8081` for Expo web. Empty or unset allows no origin. The phone app sends no `Origin` and is unaffected. |
+| `CODE_HMAC_KEY` | Yes (server) | — | Server secret for hashing one-time e-mail codes: 64 hex characters (32 bytes). The server refuses to start without it. Generate with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Changing it invalidates every code that is still live. Not needed for `db:*` scripts or tests. |
+| `SMTP_URL` | Yes (server) | — | SMTP connection URL (`smtp://` or `smtps://`) the server sends one-time codes through. In development it points at the Mailpit container, e.g. `smtp://planner:change-me@127.0.0.1:54331`. With `NODE_ENV=production` the host must not be `localhost`, `127.0.0.1`, `::1` or `mailpit`. Error messages never echo the URL. Not needed for `db:*` scripts or tests. |
+| `MAIL_FROM` | Yes (server) | — | Sender address of the codes, e.g. `TheGoodPlanner <no-reply@thegoodplanner.test>`; one line. The server refuses to start without it. |
 | `DATABASE_URL` | Yes* | — | Primary PostgreSQL connection URL (`postgres://` or `postgresql://`, with host and database name). |
 | `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | Yes* | — | Libpq-style fallback used when `DATABASE_URL` is not set; if any is set, all five are required. |
 | `TEST_DATABASE_URL` | For tests | — | PostgreSQL URL used by `npm test` to create and drop isolated throwaway databases. Must not point to the same host, port, and database as `DATABASE_URL` / `PG*`. |
@@ -76,6 +82,18 @@ Configuration is loaded by [`src/env.ts`](./src/env.ts) (which reads `backend/.e
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | For `seed:admin` | — | First admin account, see below. Set them in the shell, never in a committed file. |
 
 \* Either `DATABASE_URL` or the full set of `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` must be provided.
+
+## Development inbox (Mailpit)
+
+The server sends e-mail only through SMTP. In development the SMTP server is [Mailpit](https://mailpit.axllent.org/), a container that accepts any message and keeps it in memory; nothing leaves your machine and nothing is written to the backend log.
+
+```sh
+docker compose -f backend/docker-compose.yml up -d --wait mailpit
+```
+
+- SMTP: `127.0.0.1:54331` (set `SMTP_URL` and `MAIL_FROM` from `.env.example`).
+- Inbox (web UI): http://127.0.0.1:54332. A sign-up code appears there as a Polish message with the 6-digit code.
+- Both ports are bound to `127.0.0.1` only. `docker compose down` clears the inbox.
 
 ## Scripts
 
@@ -136,14 +154,24 @@ ADMIN_EMAIL=admin@pk.edu.pl ADMIN_PASSWORD='<long secret>' npm run seed:admin
 | Method & path | Access | Responses |
 |---|---|---|
 | `GET /health` | public | `200 {"status":"ok","database":"ok"}` or `503 {"status":"error","database":"unreachable"}` |
-| `POST /auth/sign-up` | public | `201 {id, email, role, verified}`; `400 invalid-input`; `409 email-taken` |
+| `POST /auth/sign-up` | public | `201 {status: 'pending-verification', email, role, expiresInSeconds, resendAfterSeconds}` and a 6-digit code by e-mail; `400 invalid-input` or `unsupported-domain`; `409 email-taken`; `429 resend-cooldown` with `retryAfterSeconds` and `Retry-After` |
+| `POST /auth/verify-email` | public | body `{email, code, password}`; `200 {token, user: {id, email, role}}`; `400 invalid-input`, `invalid-code`, `code-expired`, `code-blocked`; `429 too-many-attempts` with `Retry-After` |
+| `POST /auth/resend-code` | public | body `{email, purpose}` (`email-verify` or `password-reset`); `200 {email, expiresInSeconds, resendAfterSeconds}` for every address; `400 invalid-input`; `429 resend-cooldown` with `retryAfterSeconds` and `Retry-After` |
+| `POST /auth/password-reset/request` | public | body `{email}`; same answers as `resend-code` with `password-reset` |
+| `POST /auth/password-reset/confirm` | public | body `{email, code, newPassword}`; `200 {ok: true}`, revokes every session of the account and verifies it; `400 invalid-input`, `invalid-code`, `code-expired`, `code-blocked`; `429 too-many-attempts` with `Retry-After` |
 | `POST /auth/sign-in` | public | `200 {token, user: {id, email, role}}`; `400 invalid-input`; `401 invalid-credentials`; `403 unverified`; `429 too-many-attempts` with `Retry-After` |
 | `GET /auth/me` | any signed-in role | `200 {id, email, role}`; `401 unauthorized` |
 | `POST /auth/sign-out` | any signed-in role | `204`, ends the current session; `401 unauthorized` |
 | `POST /auth/sign-out-all` | any signed-in role | `204`, ends every session of the caller; `401 unauthorized` |
 | `POST /admin/users/:id/sign-out` | admin | `204`, ends every session of that user; `401`; `403 forbidden`; `404 not-found` |
 
-Every route declares who may call it; a route without a declaration stops the server at start.
+Every route declares who may call it in `config.access`; a route without a valid declaration stops the server at start. There are three forms:
+
+- `'public'`: no token needed.
+- A non-empty role list, for example `['admin']`: any signed-in account whose effective role is in the list.
+- `{ action, resource? }`: an action id from the permission matrix. The guard allows or denies by the caller's role. For an action with an `allow-if-owner` cell the route must also give a `resource` loader, otherwise the server does not start. The loader returns facts about the thing touched and the pure `can` function decides.
+
+Answers: `401 unauthorized` for a missing, unknown or expired token, a deleted account or an unverified one; `403 forbidden` for a valid account that may not do this. An action outside the matrix is `403` for every role. A resource that does not exist, one that belongs to someone else and one the caller may not touch all answer the same `403`, and the handler is not called. Every response carries the security headers. Details: [`architecture.md`](../docs/sections/accounts/architecture.md#route-access-backend-guard), the matrix in [`permissions.md`](../docs/sections/accounts/permissions.md), the threat table in [`security.md`](../docs/sections/accounts/security.md).
 
 The protected calls send `Authorization: Bearer <token>`. The sign-out calls take no body: send no `Content-Type: application/json` header with an empty body, or the answer is `400 invalid-input`.
 
@@ -151,7 +179,11 @@ A session lasts 30 days from the last use and at most 90 days from sign-in.
 
 ## Not working yet
 
-- There is no e-mail verification or password-reset endpoint yet (`email_verification` table schema is in place for upcoming work), so accounts are verified only by `db:seed` (dev/test), `seed:admin`, or by hand in the database.
+- No production mail provider is configured: `SMTP_URL` must be set by whoever deploys, and the server refuses local hosts when `NODE_ENV=production`.
+- Sign-in, resend and reset limits are kept in server memory: a restart resets them and each instance counts on its own. Behind a reverse proxy set `trustProxy` first, otherwise every client shares one IP counter.
+- No account expiry for unverified sign-ups and no endpoint for the group choice (`saveGroupChoice`).
+
+Differences between these endpoints and the app's `src/services/auth-types.ts` are listed in the contract note in [`architecture.md`](../docs/sections/accounts/architecture.md#contract-note-for-c6-and-kacper-korpacki).
 
 ## Directory layout
 
@@ -161,7 +193,8 @@ backend/
   scripts/            migrate.ts, reset.ts, seed.ts, seed-admin.ts
   src/
     accounts/         sign-up, sign-in, password hashing, attempt limit, role resolution
-    auth/             route guard with default deny
+    auth/             route guard with default deny (guard.ts), pure permission matrix (permissions.ts)
+    mail/             Mailer interface, SMTP implementation (nodemailer), code e-mail text
     session/          session store interface and its PostgreSQL implementation
     app.ts            buildApp(deps) Fastify instance and error handler
     config.ts         env configuration and validation
@@ -172,5 +205,5 @@ backend/
     support/          throwaway test database lifecycle, in-memory session store
     *.test.ts         unit and PostgreSQL integration tests
   .env.example        placeholder env template
-  docker-compose.yml  local PostgreSQL 17 service
+  docker-compose.yml  local PostgreSQL 17 and Mailpit services
 ```
