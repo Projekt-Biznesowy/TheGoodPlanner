@@ -15,9 +15,9 @@ reviews:
   collapse_walkthrough: false
   review_status: false
 
-finishing_touches:
-  autofix:
-    enabled: false
+  finishing_touches:
+    autofix:
+      enabled: false
 
   auto_review:
     # Wyłączone: review startuje wyłącznie ręcznie po wpisaniu @coderabbitai review
