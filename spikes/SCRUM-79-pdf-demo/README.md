@@ -100,6 +100,8 @@ A card layout like FK Planer needs only `{"reader": "cards"}`. For a grid, `time
 
 ## See what pdfplumber sees
 
+How both readers work, in short: `pdfplumber.md`.
+
 ```
 .venv/Scripts/python visualize.py ../SCRUM-40-ocr/samples/imf-ft-1.pdf
 .venv/Scripts/python visualize.py samples/inf-st-fkplaner.pdf

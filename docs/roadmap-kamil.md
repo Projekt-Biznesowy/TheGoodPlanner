@@ -1,0 +1,70 @@
+# Roadmap: Kamil Klimas
+
+Open Jira work assigned to Kamil, in the order it should be done. Read 2026-12-08. Jira decides scope; the step plans live in each section's todo file. This file only orders the work and says how to run it.
+
+## Run it (target: one command)
+
+Needs once: Node 24, Docker Desktop (running), Python 3.13, and `backend/.env` filled from `backend/.env.example`.
+
+```
+npm run dev:all
+```
+
+Then open http://localhost:8081, sign in as the admin, go to the import screen and pick a PDF.
+
+What the command does, in order: starts PostgreSQL and Mailpit (`docker compose up -d --wait`), applies migrations, creates the Python venv for the PDF reader if it is missing, then starts the backend and the Expo web app side by side, with `EXPO_PUBLIC_API_URL` pointing at the local backend. Ctrl+C stops both.
+
+Until step 1 below is done, `npm run dev:all` does not exist. Today the PDF reader runs only as the spike demo:
+
+```
+cd spikes/SCRUM-79-pdf-demo
+py -3.13 -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt
+.venv/Scripts/python demo.py ../SCRUM-40-ocr/samples/imf-ft-1.pdf
+```
+
+How the reader works: `spikes/SCRUM-79-pdf-demo/pdfplumber.md`.
+
+## Order of work
+
+### 0. Housekeeping (no code)
+
+- [ ] Epic SCRUM-36: every child ticket is done; close the epic.
+- [ ] Branch `chore/pdf-import-scope` (PDF as an MVP source in `ROADMAP.md`, item P8) is not merged. Merge it or drop it: today `AGENTS.md` on `main` says the MVP is XLSX-only, while SCRUM-99 and SCRUM-100 build PDF import.
+- [ ] Epic SCRUM-79 lists "PDF import in the app or the backend" as out of scope, but SCRUM-99 and SCRUM-100 sit under it. Ask the team to update the epic or move both stories.
+
+### 1. SCRUM-99 PDF import on the backend (section: plan-import)
+
+Branch `feat/SCRUM-99-pdf-import-backend`. The first conversation adds the steps to `docs/sections/plan-import/plan-import_todo.md`. Planned order:
+
+1. Reader package: move `read_cards.py` and the grid extractor out of `spikes/` into `backend/pdf-reader/` as one CLI that takes PDF paths and a layout and prints JSON to stdout; Python tests move with it.
+2. One command: root `npm run dev:all` and the Python setup in `backend/README.md` (the "Run it" section above becomes true).
+3. Runner in Node: spawn the reader with a time limit, map its JSON to `ParsePlanResult` (`backend/src/imports/plan-parser.ts`), unit tests with the sample PDFs.
+4. `POST /imports/pdf`: admin only, up to 7 files, 10 MB, `%PDF` magic bytes, layout field (`grid` or `cards`), saved through `import-repo.ts`; 422 for a scan or an unknown layout; integration tests for every acceptance criterion.
+5. Contract: `POST /imports/pdf` in `contract/openapi.yaml`, note to the team.
+
+Done when: the seven acceptance criteria of SCRUM-99 have tests and the backend definition of done is green.
+
+### 2. SCRUM-100 PDF option on the admin import screen (section: plan-import)
+
+Branch `feat/SCRUM-100-pdf-import-screen`. Depends on SCRUM-99 (`POST /imports/pdf` in the contract).
+
+1. Service: `src/services/plan-import-http.ts` sends PDF files and the layout; pure file validation in `src/data/import-file.ts` accepts `.pdf`.
+2. Screen: layout picker (IMF grid, FK Planer cards), up to 7 FK Planer files, Polish 422 messages, files kept when offline.
+
+Done when: in the browser (`npm run dev:all`) the IMF PDF imports and shows the report with 15 classes; frontend definition of done is green.
+
+### 3. SCRUM-86 Lecturer change notices on the backend (section: changes-notifications)
+
+Not in the current sprint (the sprint holds SCRUM-99 and SCRUM-100 only). Branch `feat/SCRUM-86-change-notices-backend`.
+
+- Depends on: SCRUM-51, SCRUM-83, SCRUM-84, SCRUM-53 (all done) and SCRUM-85 (lecturer plan endpoints, not on `main` yet). Check its status when the sprint that holds SCRUM-86 starts.
+- Used by SCRUM-94 (Kacper Koczera, lecturer form on the backend): agree the payload in the contract first.
+
+Done when: the four acceptance criteria of SCRUM-86 have tests (cancel, 403 on a foreign class, history of room or time change, plan version bump).
+
+## Risks
+
+- The FK Planer reader was written and scored on one sample (8/8 is an upper bound) and depends on the browser print settings.
+- Python next to Node is a second runtime on every machine and in CI; CI needs a Python job for the reader tests.
+- FK Planer also has an Excel export and a JSON snapshot, which are better sources than a printed PDF for Informatyka (SCRUM-81 findings).
