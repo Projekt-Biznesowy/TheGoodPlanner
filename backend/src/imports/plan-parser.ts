@@ -54,14 +54,14 @@ export interface ImportRowError {
 }
 
 export interface ParsePlanResult {
-  format: 'inf' | 'mat';
+  format: 'inf' | 'mat' | 'pdf';
   entries: ParsedClassEntry[];
   errors: string[];
   warnings: string[];
   groups: Array<{
     code: string;
     kind: GroupKind;
-    parentCode: string | null;
+    parentCode?: string | null;
   }>;
 }
 
@@ -751,7 +751,7 @@ export function mapRecurrence(
 export function inferGroupKind(code: string, classType: ClassType): GroupKind {
   const trimmed = code.trim();
   if (/językow|poziom\s+[abc][12]|\bSJO\b/i.test(trimmed)) return 'LANGUAGE';
-  if (/obieraln/i.test(trimmed)) return 'ELECTIVE';
+  if (/obieraln|\bwybór\b/i.test(trimmed)) return 'ELECTIVE';
   if (/^L\d+/i.test(trimmed)) return 'LAB';
   if (/^(?:[CĆ]\d+|(?:CY|DS|SIRR)_C\d*)\b/i.test(trimmed)) return 'EXERCISE';
   if (
@@ -769,7 +769,7 @@ export function inferGroupKind(code: string, classType: ClassType): GroupKind {
   return 'OTHER';
 }
 
-function generateSubjectCode(name: string): string {
+export function generateSubjectCode(name: string): string {
   const words = name
     .replace(/[^A-Za-zÀ-ÖØ-öø-ÿĄĆĘŁŃÓŚŹŻąćęłńóśźż0-9\s]/g, ' ')
     .split(/\s+/)

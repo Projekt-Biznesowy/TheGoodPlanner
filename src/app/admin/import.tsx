@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BackHeader, Button, ErrorState, OfflineBanner } from '@/components/ui';
+import { BackHeader, Button, ErrorState, OfflineBanner, SegmentedControl } from '@/components/ui';
 import { font, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import {
   type BackendImportStatusTone,
@@ -12,6 +12,13 @@ import {
   IMPORT_REPORT_COPY,
   type ImportSummaryTileTone,
 } from '@/data/import-report';
+import { MAX_PDF_FILES_PER_LAYOUT } from '@/data/import-file';
+import {
+  canAddMorePdfFiles,
+  getPlanImportFormatOption,
+  pdfLayoutForFormat,
+  PLAN_IMPORT_FORMAT_OPTIONS,
+} from '@/data/import-source';
 import { useNetworkStatus } from '@/hooks/use-network-status';
 import { usePlanImport } from '@/hooks/use-plan-import';
 import { useTheme } from '@/hooks/use-theme';
@@ -43,12 +50,39 @@ function resolveStatusToneColors(
   }
 }
 
-/** Semester plan import screen wired to backend `POST /imports/xlsx` (SCRUM-93, Figma "AdminImport"). */
+/** Semester plan import screen wired to `POST /imports/xlsx` and `POST /imports/pdf` (SCRUM-93, SCRUM-100). */
 export default function PlanImportScreen() {
   const theme = useTheme();
   const { isOffline } = useNetworkStatus();
-  const { phase, file, progress, report, error, targetCohortId, pickFile, submit, retry, reset } =
-    usePlanImport({ isOffline });
+  const {
+    phase,
+    format,
+    file,
+    pdfFiles,
+    pdfError,
+    progress,
+    report,
+    error,
+    targetCohortId,
+    pickFile,
+    submit,
+    retry,
+    reset,
+    setFormat,
+    removePdfFile,
+  } = usePlanImport({ isOffline });
+
+  const formatOption = getPlanImportFormatOption(format);
+  const pdfLayout = pdfLayoutForFormat(format);
+  const selectionEditable = phase === 'pick' || phase === 'ready' || phase === 'invalid-file';
+  const canSwitchFormat = selectionEditable || (phase === 'error' && error === 'pdf-unknown-layout');
+  const canAddMore =
+    pdfLayout !== null &&
+    selectionEditable &&
+    canAddMorePdfFiles(
+      pdfFiles.map((picked) => picked.asset),
+      pdfLayout,
+    );
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/admin'));
 
@@ -56,7 +90,7 @@ export default function PlanImportScreen() {
     if (phase === 'invalid-file' || phase === 'error' || report?.outcome === 'error') {
       return { backgroundColor: theme.dangerSoft, color: theme.danger };
     }
-    if (report?.outcome === 'completed-with-errors') {
+    if (report?.outcome === 'completed-with-errors' || report?.simulated) {
       return { backgroundColor: theme.warningSoft, color: theme.warning };
     }
     return { backgroundColor: theme.successSoft, color: theme.success };
@@ -79,7 +113,7 @@ export default function PlanImportScreen() {
       <View style={styles.shellWidth}>
         <BackHeader
           title="Import planu semestru"
-          subtitle="Plik XLSX lub XLS w formacie PK"
+          subtitle="Plik XLSX, XLS albo PDF z planem PK"
           backLabel="Wróć do panelu"
           onBack={back}
         />
@@ -93,6 +127,20 @@ export default function PlanImportScreen() {
           />
         ) : null}
 
+        {canSwitchFormat ? (
+          <View style={styles.gap10}>
+            <SegmentedControl
+              label="Format pliku"
+              options={PLAN_IMPORT_FORMAT_OPTIONS}
+              value={format}
+              onChange={setFormat}
+            />
+            <Text style={[styles.small13, { color: theme.textSecondary }]}>
+              {formatOption.title}: {formatOption.description}
+            </Text>
+          </View>
+        ) : null}
+
         {phase === 'pick' ? (
           <View style={styles.gap12}>
             <Pressable
@@ -100,13 +148,12 @@ export default function PlanImportScreen() {
               onPress={pickFile}
               style={[styles.drop, { borderColor: theme.border, backgroundColor: theme.surface }]}>
               <Text style={[styles.dropBadge, { backgroundColor: theme.successSoft, color: theme.success }]}>
-                XLSX / XLS
+                {formatOption.badge}
               </Text>
-              <Text style={[styles.dropTitle, { color: theme.text }]}>Wybierz plik z planem semestru</Text>
-              <Text style={[styles.dropText, { color: theme.textSecondary }]}>
-                Plik XLSX lub XLS w formacie PK (maksymalnie 10 MB). Formaty PDF i CSV nie są bezpośrednio
-                importowane.
+              <Text style={[styles.dropTitle, { color: theme.text }]}>
+                {format === 'pdf-cards' ? 'Wybierz pliki PDF z kartami dni' : 'Wybierz plik z planem semestru'}
               </Text>
+              <Text style={[styles.dropText, { color: theme.textSecondary }]}>{formatOption.description}</Text>
             </Pressable>
             <View style={[styles.current, { backgroundColor: theme.backgroundElement }]}>
               <Text style={[styles.currentTitle, { color: theme.text }]}>Obecny plan semestru</Text>
@@ -142,11 +189,61 @@ export default function PlanImportScreen() {
           </View>
         ) : null}
 
-        {phase === 'ready' && file?.valid ? (
+        {pdfLayout !== null && pdfFiles.length > 0 ? (
+          <View style={[styles.fileList, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <View style={styles.fileListHead}>
+              <Text style={[styles.currentTitle, styles.fileTexts, { color: theme.text }]}>
+                {`Wybrane pliki (${pdfFiles.length}/${MAX_PDF_FILES_PER_LAYOUT[pdfLayout]})`}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Zmień wybrane pliki"
+                onPress={reset}
+                style={[styles.change, { borderColor: theme.border, backgroundColor: theme.surface }]}>
+                <Text style={[styles.changeText, { color: theme.primaryInk }]}>Zmień</Text>
+              </Pressable>
+            </View>
+            {pdfFiles.map((picked, index) => (
+              <View key={`${picked.name}-${index}`} style={styles.fileRow}>
+                <Text
+                  style={[
+                    styles.fileBadge,
+                    picked.valid
+                      ? { backgroundColor: theme.successSoft, color: theme.success }
+                      : { backgroundColor: theme.dangerSoft, color: theme.danger },
+                  ]}>
+                  {picked.extension}
+                </Text>
+                <View style={styles.fileTexts}>
+                  <Text numberOfLines={1} style={[styles.fileName, { color: theme.text }]}>
+                    {picked.name}
+                  </Text>
+                  <Text style={[styles.fileMeta, { color: theme.textSecondary }]}>
+                    {report ? `${picked.sizeLabel} · ${report.planVersionLabel}` : picked.sizeLabel}
+                  </Text>
+                </View>
+                {selectionEditable ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Usuń plik ${picked.name}`}
+                    onPress={() => removePdfFile(index)}
+                    style={[styles.change, { borderColor: theme.border, backgroundColor: theme.surface }]}>
+                    <Text style={[styles.changeText, { color: theme.danger }]}>Usuń</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ))}
+            {canAddMore ? (
+              <Button label="Dodaj kolejny plik PDF" variant="secondary" onPress={pickFile} />
+            ) : null}
+          </View>
+        ) : null}
+
+        {phase === 'ready' && (file?.valid || pdfLayout !== null) ? (
           <View style={[styles.box, { backgroundColor: theme.primarySoft }]}>
             <Text style={[styles.boxTitle, { color: theme.primaryInk }]}>Gotowy do wysłania</Text>
             <Text style={[styles.boxText, { color: theme.text }]}>
-              Kliknij „{IMPORT_REPORT_COPY.replaceButtonLabel}”, aby przesłać plik na serwer i zastąpić istniejące
+              Kliknij „{IMPORT_REPORT_COPY.replaceButtonLabel}”, aby przesłać {pdfLayout === 'cards' ? 'pliki' : 'plik'} na serwer i zastąpić istniejące
               serie zajęć wybranego rocznika. Wybory grup studentów zostaną zachowane.
             </Text>
             <Text style={[styles.small13, { color: targetCohortId ? theme.textSecondary : theme.danger }]}>
@@ -161,8 +258,10 @@ export default function PlanImportScreen() {
           <View style={[styles.box, { backgroundColor: theme.dangerSoft }]}>
             <Text style={[styles.boxTitle, { color: theme.danger }]}>Błąd weryfikacji pliku</Text>
             <Text style={[styles.boxText, { color: theme.text }]}>
-              {file?.validationError ??
-                'Wgraj plik XLSX lub XLS w formacie PK (maksymalnie 10 MB). Inne formaty nie są obsługiwane.'}
+              {pdfLayout !== null
+                ? pdfError
+                : (file?.validationError ??
+                  'Wgraj plik XLSX lub XLS w formacie PK (maksymalnie 10 MB). Inne formaty nie są obsługiwane.')}
             </Text>
           </View>
         ) : null}
@@ -265,7 +364,18 @@ export default function PlanImportScreen() {
 
       <View style={[styles.footer, { borderTopColor: theme.border }]}>
         <View style={[styles.shellWidth, styles.footerInner]}>
-          {phase === 'pick' ? <Button label="Wybierz plik XLSX / XLS" onPress={pickFile} /> : null}
+          {phase === 'pick' ? (
+            <Button
+              label={
+                format === 'pdf-cards'
+                  ? 'Wybierz pliki PDF'
+                  : format === 'pdf-grid'
+                    ? 'Wybierz plik PDF'
+                    : 'Wybierz plik XLSX / XLS'
+              }
+              onPress={pickFile}
+            />
+          ) : null}
           {phase === 'ready' ? (
             <Button
               label={isOffline ? IMPORT_REPORT_COPY.offlineButtonLabel : IMPORT_REPORT_COPY.replaceButtonLabel}
@@ -273,8 +383,11 @@ export default function PlanImportScreen() {
               onPress={isOffline ? undefined : submit}
             />
           ) : null}
-          {phase === 'invalid-file' ? (
+          {phase === 'invalid-file' && (format !== 'pdf-cards' || pdfFiles.length === 0) ? (
             <Button label={IMPORT_REPORT_COPY.pickOtherButtonLabel} onPress={pickFile} />
+          ) : null}
+          {phase === 'invalid-file' && format === 'pdf-cards' && pdfFiles.length > 0 ? (
+            <Button label="Wyczyść listę plików" variant="secondary" onPress={reset} />
           ) : null}
           {phase === 'uploading' && progressView ? (
             <Button
@@ -359,6 +472,9 @@ const styles = StyleSheet.create({
     ...font(800),
   },
   fileTexts: { flex: 1, minWidth: 0, gap: Spacing.half },
+  fileList: { borderRadius: Radius.xl, borderWidth: 1, padding: Spacing.lg, gap: Spacing.md },
+  fileListHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  fileRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   fileName: { fontSize: 15, ...font(700) },
   fileMeta: { fontSize: 12, ...font(400) },
   change: {

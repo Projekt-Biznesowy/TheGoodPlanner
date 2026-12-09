@@ -3,7 +3,13 @@ import { createVerificationRepo } from './accounts/verification-repo.ts';
 import { getDummyHash } from './accounts/password.ts';
 import { createRoleAssignmentsRepo } from './accounts/role-assignments-repo.ts';
 import { buildApp } from './app.ts';
-import { loadCodeHmacKey, loadConfig, loadMailConfig } from './config.ts';
+import {
+  loadCodeHmacKey,
+  loadConfig,
+  loadMailConfig,
+  loadPdfReaderConfig,
+  pdfReaderStartupWarning,
+} from './config.ts';
 import { createPool } from './db.ts';
 import { loadLocalEnv } from './env.ts';
 import { createGroupsRepo } from './groups/groups-repo.ts';
@@ -17,9 +23,11 @@ loadLocalEnv();
 let config: ReturnType<typeof loadConfig>;
 let codeHmacKey: Buffer;
 let mailer: ReturnType<typeof createSmtpMailer>;
+let pdfReader: ReturnType<typeof loadPdfReaderConfig>;
 try {
   config = loadConfig();
   codeHmacKey = loadCodeHmacKey();
+  pdfReader = loadPdfReaderConfig();
   const mailConfig = loadMailConfig();
   mailer = createSmtpMailer({ url: mailConfig.smtpUrl, from: mailConfig.from, requireTls: mailConfig.requireTls });
 } catch (error) {
@@ -35,6 +43,7 @@ const app = buildApp({
   accounts: createAccountsRepo(pool),
   roleAssignments: createRoleAssignmentsRepo(pool),
   planImports: createPlanImportRepo(pool),
+  pdfReader,
 
   groups: createGroupsRepo(pool),
 
@@ -45,6 +54,9 @@ const app = buildApp({
   corsOrigins: config.corsOrigins,
   logger: true,
 });
+
+const pdfReaderWarning = pdfReaderStartupWarning(pdfReader);
+if (pdfReaderWarning) app.log.warn(pdfReaderWarning);
 
 if (config.corsOrigins.length > 0) {
   app.log.info({ corsOrigins: config.corsOrigins }, 'CORS allowed origins');

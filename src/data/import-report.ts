@@ -477,6 +477,8 @@ export interface BackendImportReportItem {
   problem: string;
   column: string | null;
   raw: string;
+  file?: string;
+  page?: number;
 }
 
 export type ImportSummaryTileTone = 'default' | 'success' | 'warning' | 'danger';
@@ -517,6 +519,7 @@ export interface BackendImportReport {
   completedAt: string;
   outcome: BackendImportOutcome;
   planReplaced: boolean;
+  simulated: boolean;
   summary: BackendImportSummary;
   tiles: [ImportSummaryTile, ImportSummaryTile, ImportSummaryTile];
   statusCard: BackendImportStatusCard;
@@ -546,6 +549,7 @@ export interface PlanImportErrorCopy {
 }
 
 const BACKEND_ROW_REPORT_PATTERN = /^w\.\s*(\d+)\s*·\s*([^·]+?)(?:\s*·\s*(.+))?$/i;
+const BACKEND_PDF_REPORT_PATTERN = /^(.+?\.pdf)\s*·\s*s\.\s*(\d+)\s*·\s*([^·]+?)(?:\s*·\s*(.+))?$/i;
 
 /** Parses a single backend error or warning line, falling back to raw text when unstructured. */
 export function parseBackendReportMessage(
@@ -581,6 +585,24 @@ export function parseBackendReportMessage(
     }
   }
 
+  const pdfMatch = trimmed.match(BACKEND_PDF_REPORT_PATTERN);
+  if (pdfMatch) {
+    const page = Number(pdfMatch[2]);
+    const problem = pdfMatch[3].trim();
+    if (Number.isSafeInteger(page) && page > 0 && problem) {
+      return {
+        id: `${severity}-${index}-p${page}`,
+        severity,
+        row: null,
+        problem,
+        column: pdfMatch[4]?.trim() || null,
+        raw: rawMessage,
+        file: pdfMatch[1].trim(),
+        page,
+      };
+    }
+  }
+
   return {
     id: `${severity}-${index}`,
     severity,
@@ -599,8 +621,13 @@ export function parseBackendReportItems(
 }
 
 export function formatBackendReportItem(
-  item: Pick<BackendImportReportItem, 'row' | 'problem' | 'column'>,
+  item: Pick<BackendImportReportItem, 'row' | 'problem' | 'column'> &
+    Partial<Pick<BackendImportReportItem, 'file' | 'page'>>,
 ): string {
+  if (item.file && item.page !== undefined) {
+    const place = `${item.file} · s. ${item.page}`;
+    return item.column ? `${place} · ${item.problem} · ${item.column}` : `${place} · ${item.problem}`;
+  }
   if (item.row !== null && item.column) {
     return `w. ${item.row} · ${item.problem} · ${item.column}`;
   }
@@ -643,8 +670,12 @@ function formatClassEntryCountPl(count: number): string {
   return `${count} wpisów zajęć`;
 }
 
-/** Adapts `POST /imports/xlsx` response into summary tiles, status card, and row lists. */
-export function adaptBackendImportReport(response: XlsxImportResponse): BackendImportReport {
+/** Adapts `POST /imports/xlsx` or `POST /imports/pdf` response into summary tiles, status card, and row lists. */
+export function adaptBackendImportReport(
+  response: XlsxImportResponse,
+  options?: { simulated?: boolean },
+): BackendImportReport {
+  const simulated = Boolean(options?.simulated);
   const validCount = Math.max(0, response.newCount);
   const errors = parseBackendReportItems(response.report.errors, 'error');
   const warnings = parseBackendReportItems(response.report.warnings, 'warning');
@@ -654,7 +685,41 @@ export function adaptBackendImportReport(response: XlsxImportResponse): BackendI
     warningCount: warnings.length,
   };
   const tiles = formatBackendSummaryTiles(summary);
-  const planVersionLabel = `v${response.planVersion}`;
+  const planVersionLabel = simulated ? 'TRYB DEMO' : `v${response.planVersion}`;
+
+  if (simulated) {
+    const outcome: BackendImportOutcome =
+      response.status === 'COMPLETED'
+        ? errors.length === 0
+          ? 'completed'
+          : 'completed-with-errors'
+        : 'error';
+    return {
+      importId: response.importId,
+      cohortId: response.cohortId,
+      fileName: response.fileName,
+      fileSize: response.fileSize,
+      planVersion: response.planVersion,
+      planVersionLabel,
+      planHash: response.planHash,
+      completedAt: response.completedAt,
+      outcome,
+      planReplaced: false,
+      simulated: true,
+      summary,
+      tiles,
+      statusCard: {
+        tone: 'warning',
+        title: 'Symulacja importu — plan nie został zapisany',
+        description: `Brak skonfigurowanego serwera (EXPO_PUBLIC_API_URL) — wynik ma charakter demonstracyjny (${formatClassEntryCountPl(validCount)}). Plan semestru nie został zapisany na serwerze.`,
+        versionLabel: 'TRYB DEMO',
+      },
+      errors,
+      warnings,
+      fixAndReuploadNote: errors.length > 0 ? IMPORT_REPORT_COPY.partialFixAndReuploadNote : null,
+      primaryAction: outcome === 'completed' ? 'done' : 'reupload-corrected',
+    };
+  }
 
   if (response.status === 'COMPLETED' && errors.length === 0) {
     return {
@@ -668,6 +733,7 @@ export function adaptBackendImportReport(response: XlsxImportResponse): BackendI
       completedAt: response.completedAt,
       outcome: 'completed',
       planReplaced: true,
+      simulated: false,
       summary,
       tiles,
       statusCard: {
@@ -698,6 +764,7 @@ export function adaptBackendImportReport(response: XlsxImportResponse): BackendI
       completedAt: response.completedAt,
       outcome: 'completed-with-errors',
       planReplaced: true,
+      simulated: false,
       summary,
       tiles,
       statusCard: {
@@ -724,6 +791,7 @@ export function adaptBackendImportReport(response: XlsxImportResponse): BackendI
     completedAt: response.completedAt,
     outcome: 'error',
     planReplaced: false,
+    simulated: false,
     summary,
     tiles,
     statusCard: {
@@ -814,7 +882,7 @@ export const PLAN_IMPORT_ERROR_COPY: Record<PlanImportError, PlanImportErrorCopy
     code: 'invalid-input',
     title: 'Nieprawidłowe dane importu',
     description: 'Serwer odrzucił żądanie, ponieważ plik lub dane formularza są niekompletne.',
-    hint: 'Wybierz plik XLSX lub XLS ponownie i spróbuj jeszcze raz.',
+    hint: 'Wybierz plik planu ponownie i spróbuj jeszcze raz.',
     retryable: false,
     requiresSignIn: false,
     outcomeUncertain: false,
@@ -848,7 +916,7 @@ export const PLAN_IMPORT_ERROR_COPY: Record<PlanImportError, PlanImportErrorCopy
     code: 'file-too-large',
     title: 'Plik jest za duży',
     description: 'Serwer odrzucił plik, ponieważ przekracza limit rozmiaru 10 MB.',
-    hint: 'Zmniejsz rozmiar arkusza i wybierz inny plik. Obecny plan działa bez zmian.',
+    hint: 'Zmniejsz rozmiar pliku i wybierz inny plik. Obecny plan działa bez zmian.',
     retryable: false,
     requiresSignIn: false,
     outcomeUncertain: false,
@@ -859,6 +927,51 @@ export const PLAN_IMPORT_ERROR_COPY: Record<PlanImportError, PlanImportErrorCopy
     description: 'Plik jest uszkodzony, ma niewłaściwy format albo nie zawiera sekcji pasującej do docelowego rocznika.',
     hint: 'Sprawdź strukturę arkusza XLSX/XLS w formacie PK i wybierz poprawiony plik. Obecny plan działa bez zmian.',
     retryable: false,
+    requiresSignIn: false,
+    outcomeUncertain: false,
+  },
+  'invalid-pdf': {
+    code: 'invalid-pdf',
+    title: 'Plik nie jest poprawnym PDF-em',
+    description: 'Co najmniej jeden plik nie ma rozszerzenia .pdf albo jest uszkodzony i serwer nie rozpoznał w nim dokumentu PDF.',
+    hint: 'Wybierz oryginalny plik PDF planu pobrany ze strony wydziału. Obecny plan działa bez zmian.',
+    retryable: false,
+    requiresSignIn: false,
+    outcomeUncertain: false,
+  },
+  'pdf-no-text-layer': {
+    code: 'pdf-no-text-layer',
+    title: 'PDF to skan bez tekstu',
+    description: 'Ten PDF to skan bez warstwy tekstowej, więc nie da się z niego odczytać zajęć.',
+    hint: 'Wgraj PDF z tekstem (taki, w którym można zaznaczyć i skopiować tekst) albo plik XLSX. Obecny plan działa bez zmian.',
+    retryable: false,
+    requiresSignIn: false,
+    outcomeUncertain: false,
+  },
+  'pdf-unknown-layout': {
+    code: 'pdf-unknown-layout',
+    title: 'PDF nie pasuje do wybranego układu',
+    description: 'Tekst w pliku nie wygląda na wybrany układ planu (siatka IMF albo karty FK Planer).',
+    hint: 'Sprawdź, czy wybrano właściwy układ dla tego pliku, i spróbuj ponownie. Obecny plan działa bez zmian.',
+    retryable: false,
+    requiresSignIn: false,
+    outcomeUncertain: false,
+  },
+  'pdf-reader-timeout': {
+    code: 'pdf-reader-timeout',
+    title: 'Odczyt PDF trwał za długo',
+    description: 'Serwer przerwał odczytywanie PDF, bo odczyt przekroczył limit czasu. Nic nie zostało zapisane.',
+    hint: 'Spróbuj ponownie za chwilę. Obecny plan działa bez zmian.',
+    retryable: true,
+    requiresSignIn: false,
+    outcomeUncertain: false,
+  },
+  unavailable: {
+    code: 'unavailable',
+    title: 'Serwer jest zajęty',
+    description: 'Serwer właśnie czyta inne pliki PDF. Spróbuj ponownie za chwilę.',
+    hint: 'Nic nie zostało zapisane, a obecny plan działa bez zmian.',
+    retryable: true,
     requiresSignIn: false,
     outcomeUncertain: false,
   },

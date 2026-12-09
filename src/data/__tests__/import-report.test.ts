@@ -246,6 +246,14 @@ function makeBackendResponse(overrides?: Partial<XlsxImportResponse>): XlsxImpor
   };
 }
 
+describe('format-neutral error hints', () => {
+  test('invalid-input and file-too-large hints do not mention spreadsheets', () => {
+    for (const code of ['invalid-input', 'file-too-large'] as const) {
+      expect(getPlanImportErrorCopy(code).hint ?? '').not.toMatch(/XLSX|XLS|arkusz/i);
+    }
+  });
+});
+
 describe('parseBackendReportMessage, parseBackendReportItems, and formatBackendReportItem', () => {
   test('parses standard 3-part backend error string and formats identically', () => {
     const raw = 'w. 214 · Brak sali · Kolumna „Sala” jest pusta';
@@ -337,6 +345,31 @@ describe('parseBackendReportMessage, parseBackendReportItems, and formatBackendR
       column: null,
       raw: '',
     });
+  });
+
+  test('parses a pdf warning into file, page, problem and column and formats it back', () => {
+    const raw = 'inf-st-fkplaner-pon.pdf · s. 2 · Nie udało się przypisać linii · Sala 0.12';
+    const item = parseBackendReportMessage(raw, 'warning', 3);
+
+    expect(item).toEqual({
+      id: 'warning-3-p2',
+      severity: 'warning',
+      row: null,
+      problem: 'Nie udało się przypisać linii',
+      column: 'Sala 0.12',
+      raw,
+      file: 'inf-st-fkplaner-pon.pdf',
+      page: 2,
+    });
+    expect(formatBackendReportItem(item)).toBe(raw);
+  });
+
+  test('formats a pdf warning without a column', () => {
+    const item = parseBackendReportMessage('imf.pdf · s. 1 · Nieznany rodzaj zajęć', 'warning', 0);
+
+    expect(item.page).toBe(1);
+    expect(item.column).toBeNull();
+    expect(formatBackendReportItem(item)).toBe('imf.pdf · s. 1 · Nieznany rodzaj zajęć');
   });
 
   test('assigns unique ids when multiple errors or warnings share the same row', () => {
@@ -474,6 +507,27 @@ describe('adaptBackendImportReport and formatBackendSummaryTiles', () => {
     });
   });
 
+  test('marks simulated mock reports as demo-only without confirming a server plan replacement', () => {
+    const report = adaptBackendImportReport(
+      makeBackendResponse({ fileName: 'imf-ft-1.pdf', newCount: 15, planVersion: 2 }),
+      { simulated: true },
+    );
+
+    expect(report.simulated).toBe(true);
+    expect(report.planReplaced).toBe(false);
+    expect(report.planVersionLabel).toBe('TRYB DEMO');
+    expect(report.summary).toEqual({ validCount: 15, errorCount: 0, warningCount: 0 });
+    expect(report.tiles[0]).toEqual({ value: '15', label: 'poprawnych', tone: 'default' });
+    expect(report.statusCard).toEqual({
+      tone: 'warning',
+      title: 'Symulacja importu — plan nie został zapisany',
+      description:
+        'Brak skonfigurowanego serwera (EXPO_PUBLIC_API_URL) — wynik ma charakter demonstracyjny (15 wpisów zajęć). Plan semestru nie został zapisany na serwerze.',
+      versionLabel: 'TRYB DEMO',
+    });
+    expect(report.primaryAction).toBe('done');
+  });
+
   test('maps unexpected IN_PROGRESS status safely to non-replacing error outcome', () => {
     const report = adaptBackendImportReport(
       makeBackendResponse({
@@ -592,10 +646,38 @@ describe('PLAN_IMPORT_ERROR_COPY and getPlanImportErrorCopy', () => {
     'not-found',
     'file-too-large',
     'invalid-xlsx',
+    'invalid-pdf',
+    'pdf-no-text-layer',
+    'pdf-unknown-layout',
+    'pdf-reader-timeout',
+    'unavailable',
     'server-error',
     'network-error',
     'aborted',
   ];
+
+  test('explains what is wrong with the file for every PDF reader rejection and keeps the current plan', () => {
+    expect(getPlanImportErrorCopy('invalid-pdf').description).toContain('.pdf');
+    expect(getPlanImportErrorCopy('pdf-no-text-layer').description).toBe(
+      'Ten PDF to skan bez warstwy tekstowej, więc nie da się z niego odczytać zajęć.',
+    );
+    expect(getPlanImportErrorCopy('pdf-no-text-layer').hint).toContain('Wgraj PDF z tekstem');
+    expect(getPlanImportErrorCopy('pdf-unknown-layout').description).toContain('siatka IMF albo karty FK Planer');
+    expect(getPlanImportErrorCopy('pdf-reader-timeout').description).toContain('limit czasu');
+
+    for (const code of ['invalid-pdf', 'pdf-no-text-layer', 'pdf-unknown-layout', 'pdf-reader-timeout'] as const) {
+      const copy = getPlanImportErrorCopy(code);
+      expect(copy.outcomeUncertain).toBe(false);
+      expect(copy.hint).toContain('Obecny plan działa bez zmian.');
+    }
+  });
+
+  test('tells the admin the server is busy reading other pdf files and that nothing was saved', () => {
+    const copy = getPlanImportErrorCopy('unavailable');
+    expect(copy.description).toBe('Serwer właśnie czyta inne pliki PDF. Spróbuj ponownie za chwilę.');
+    expect(copy.retryable).toBe(true);
+    expect(copy.outcomeUncertain).toBe(false);
+  });
 
   test('provides non-empty Polish copy for every PlanImportError code', () => {
     expect(Object.keys(PLAN_IMPORT_ERROR_COPY).sort()).toEqual([...allErrorCodes].sort());
@@ -609,7 +691,14 @@ describe('PLAN_IMPORT_ERROR_COPY and getPlanImportErrorCopy', () => {
   });
 
   test('marks retryable vs non-retryable errors and requiresSignIn accurately', () => {
-    const retryableCodes: PlanImportError[] = ['network-error', 'server-error', 'not-found', 'aborted'];
+    const retryableCodes: PlanImportError[] = [
+      'network-error',
+      'server-error',
+      'not-found',
+      'aborted',
+      'pdf-reader-timeout',
+      'unavailable',
+    ];
     const nonRetryableCodes: PlanImportError[] = [
       'api-not-configured',
       'cohort-not-configured',
@@ -618,6 +707,9 @@ describe('PLAN_IMPORT_ERROR_COPY and getPlanImportErrorCopy', () => {
       'forbidden',
       'file-too-large',
       'invalid-xlsx',
+      'invalid-pdf',
+      'pdf-no-text-layer',
+      'pdf-unknown-layout',
     ];
 
     for (const code of retryableCodes) {

@@ -1,13 +1,17 @@
 import { describe, expect, jest, test } from '@jest/globals';
 
 import { MAX_PLAN_FILE_SIZE_BYTES } from '@/data/import-file';
+import { getPlanImportErrorCopy } from '@/data/import-report';
 import {
   createPlanImportController,
   INITIAL_PLAN_IMPORT_SNAPSHOT,
+  normalizePickedPlanAsset,
   type PlanImportSnapshot,
 } from '@/hooks/use-plan-import';
 import type {
+  ImportPlanPdfInput,
   ImportPlanXlsxInput,
+  PdfImportLayout,
   PlanImportFileAsset,
   PlanImportResult,
   PlanImportService,
@@ -51,9 +55,12 @@ function setupController(options: {
   isOffline?: boolean;
   pickDocument?: () => Promise<PlanImportFileAsset | null>;
   importPlanXlsx?: (input: ImportPlanXlsxInput) => Promise<PlanImportResult>;
+  pickPdfDocuments?: (layout: PdfImportLayout) => Promise<PlanImportFileAsset[]>;
+  importPlanPdf?: (input: ImportPlanPdfInput) => Promise<PlanImportResult>;
 } = {}) {
   const snapshots: PlanImportSnapshot[] = [];
   const calls: ImportPlanXlsxInput[] = [];
+  const pdfCalls: ImportPlanPdfInput[] = [];
   const onUnauthorized = jest.fn<(expectedToken?: string) => void>();
 
   const service: PlanImportService = {
@@ -64,7 +71,19 @@ function setupController(options: {
       }
       return { ok: true, data: makeResponse() };
     }),
+    importPlanPdf: jest.fn(async (input: ImportPlanPdfInput): Promise<PlanImportResult> => {
+      pdfCalls.push(input);
+      if (options.importPlanPdf) {
+        return options.importPlanPdf(input);
+      }
+      return { ok: true, data: makeResponse() };
+    }),
   };
+
+  const pickPdfDocuments = jest.fn(
+    options.pickPdfDocuments ??
+      (async (): Promise<PlanImportFileAsset[]> => [{ name: 'imf.pdf', uri: 'file:///imf.pdf', size: 2048 }]),
+  );
 
   const pickDocument = jest.fn(
     options.pickDocument ?? (async () => ({ name: 'plan.xlsx', uri: 'file:///plan.xlsx', size: 2048 })),
@@ -76,6 +95,7 @@ function setupController(options: {
   const controller = createPlanImportController({
     service,
     pickDocument,
+    pickPdfDocuments,
     getToken: () => currentToken,
     getIsOffline: () => currentOffline,
     onUnauthorized,
@@ -88,8 +108,10 @@ function setupController(options: {
     controller,
     snapshots,
     calls,
+    pdfCalls,
     service,
     pickDocument,
+    pickPdfDocuments,
     onUnauthorized,
     setToken: (next: string | null) => {
       currentToken = next;
@@ -506,5 +528,324 @@ describe('createPlanImportController', () => {
       phase: 'report',
       report: { planVersionLabel: 'v9' },
     });
+  });
+});
+
+describe('createPlanImportController with the pdf option', () => {
+  const cardFiles: PlanImportFileAsset[] = [
+    { name: 'poniedzialek.pdf', uri: 'file:///pon.pdf', size: 1024 },
+    { name: 'wtorek.pdf', uri: 'file:///wt.pdf', size: 1024 },
+    { name: 'sroda.pdf', uri: 'file:///sr.pdf', size: 1024 },
+  ];
+
+  test('uploads one imf grid pdf to the pdf service and shows the report as for xlsx', async () => {
+    const { controller, calls, pdfCalls, pickPdfDocuments } = setupController({
+      importPlanPdf: async () => ({
+        ok: true,
+        data: makeResponse({ fileName: 'imf.pdf', newCount: 15, planVersion: 6 }),
+      }),
+    });
+
+    controller.setFormat('pdf-grid');
+    await controller.pickFile();
+
+    expect(pickPdfDocuments).toHaveBeenCalledWith('grid');
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'ready',
+      format: 'pdf-grid',
+      file: null,
+      pdfFiles: [{ name: 'imf.pdf', extension: 'PDF', kind: 'pdf', valid: true }],
+      pdfError: null,
+    });
+
+    await controller.submit();
+
+    expect(calls).toHaveLength(0);
+    expect(pdfCalls).toHaveLength(1);
+    expect(pdfCalls[0]).toMatchObject({
+      layout: 'grid',
+      token: 'admin-token-1',
+      files: [{ name: 'imf.pdf', uri: 'file:///imf.pdf', size: 2048 }],
+    });
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'report',
+      format: 'pdf-grid',
+      report: { outcome: 'completed', planVersionLabel: 'v6', summary: { validCount: 15 } },
+    });
+  });
+
+  test('replaces the grid file when another pdf is picked', () => {
+    const { controller } = setupController();
+
+    controller.setFormat('pdf-grid');
+    controller.selectPdfFiles([cardFiles[0]]);
+    controller.selectPdfFiles([cardFiles[1]]);
+
+    expect(controller.getSnapshot().pdfFiles.map((file) => file.name)).toEqual(['wtorek.pdf']);
+  });
+
+  test('sends several fk planer day files in one request after adding and removing files', async () => {
+    const { controller, pdfCalls, pickPdfDocuments } = setupController({
+      pickPdfDocuments: async () => [cardFiles[2]],
+    });
+
+    controller.setFormat('pdf-cards');
+    controller.selectPdfFiles([cardFiles[0], cardFiles[1]]);
+    await controller.pickFile();
+    controller.removePdfFile(1);
+
+    expect(pickPdfDocuments).toHaveBeenCalledWith('cards');
+    expect(controller.getSnapshot().pdfFiles.map((file) => file.name)).toEqual(['poniedzialek.pdf', 'sroda.pdf']);
+
+    await controller.submit();
+
+    expect(pdfCalls).toHaveLength(1);
+    expect(pdfCalls[0].layout).toBe('cards');
+    expect(pdfCalls[0].files.map((file) => file.name)).toEqual(['poniedzialek.pdf', 'sroda.pdf']);
+    expect(controller.getSnapshot().phase).toBe('report');
+  });
+
+  test('blocks upload with a polish message when more than seven card files are picked', async () => {
+    const { controller, pdfCalls } = setupController();
+    const seven = Array.from({ length: 7 }, (_, i) => ({ name: `dzien-${i}.pdf`, uri: `file:///d${i}.pdf`, size: 10 }));
+    const extra = [{ name: 'dzien-7.pdf', uri: 'file:///d7.pdf', size: 10 }];
+
+    controller.setFormat('pdf-cards');
+    controller.selectPdfFiles(seven.slice(0, 5));
+    controller.selectPdfFiles([...seven.slice(5), ...extra]);
+
+    expect(controller.getSnapshot()).toMatchObject({ phase: 'invalid-file' });
+    expect(controller.getSnapshot().pdfError).toContain('najwyżej 7');
+    expect(controller.getSnapshot().pdfFiles).toHaveLength(5);
+    await controller.submit();
+    expect(pdfCalls).toHaveLength(0);
+
+    controller.selectPdfFiles(seven.slice(5));
+    expect(controller.getSnapshot()).toMatchObject({ phase: 'ready', pdfError: null });
+    expect(controller.getSnapshot().pdfFiles).toHaveLength(7);
+  });
+
+  test('marks a non pdf file in the pdf option as invalid without calling the service', async () => {
+    const { controller, pdfCalls } = setupController();
+
+    controller.setFormat('pdf-grid');
+    controller.selectPdfFiles([{ name: 'plan.xlsx', uri: 'file:///plan.xlsx', size: 10 }]);
+
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'invalid-file',
+      pdfFiles: [{ name: 'plan.xlsx', valid: false }],
+    });
+    expect(controller.getSnapshot().pdfError).toContain('nie jest plikiem PDF');
+    await controller.submit();
+    expect(pdfCalls).toHaveLength(0);
+  });
+
+  test('shows the scan error from a 422 and keeps the picked files', async () => {
+    const { controller, pdfCalls } = setupController({
+      importPlanPdf: async () => ({ ok: false, error: 'pdf-no-text-layer', status: 422 }),
+    });
+
+    controller.setFormat('pdf-cards');
+    controller.selectPdfFiles(cardFiles);
+    await controller.submit();
+
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'error',
+      error: 'pdf-no-text-layer',
+      format: 'pdf-cards',
+    });
+    expect(controller.getSnapshot().pdfFiles).toHaveLength(3);
+    expect(getPlanImportErrorCopy('pdf-no-text-layer').description).toContain('skan bez warstwy tekstowej');
+
+    await controller.retry();
+    expect(pdfCalls).toHaveLength(1);
+  });
+
+  test('shows the unknown layout error from a 422 with a polish message about the chosen layout', async () => {
+    const { controller } = setupController({
+      importPlanPdf: async () => ({ ok: false, error: 'pdf-unknown-layout', status: 422 }),
+    });
+
+    controller.setFormat('pdf-grid');
+    controller.selectPdfFiles([cardFiles[0]]);
+    await controller.submit();
+
+    const { error } = controller.getSnapshot();
+    expect(error).toBe('pdf-unknown-layout');
+    expect(getPlanImportErrorCopy(error ?? 'server-error').title).toBe('PDF nie pasuje do wybranego układu');
+  });
+
+  test('skips the pdf upload while offline, keeps the files, and uploads them once back online', async () => {
+    const { controller, pdfCalls, setOffline } = setupController({ isOffline: true });
+
+    controller.setFormat('pdf-cards');
+    controller.selectPdfFiles(cardFiles);
+    await controller.submit();
+
+    expect(pdfCalls).toHaveLength(0);
+    expect(controller.getSnapshot()).toMatchObject({ phase: 'ready', format: 'pdf-cards' });
+    expect(controller.getSnapshot().pdfFiles.map((file) => file.asset)).toEqual(cardFiles);
+
+    setOffline(false);
+    await controller.submit();
+    expect(pdfCalls).toHaveLength(1);
+    expect(pdfCalls[0].files).toEqual(cardFiles);
+  });
+
+  test('switching the format clears the selection and keeps the xlsx path on the xlsx service', async () => {
+    const { controller, calls, pdfCalls } = setupController();
+
+    controller.setFormat('pdf-cards');
+    controller.selectPdfFiles(cardFiles);
+    controller.setFormat('xlsx');
+
+    expect(controller.getSnapshot()).toEqual(INITIAL_PLAN_IMPORT_SNAPSHOT);
+
+    await controller.pickFile();
+    await controller.submit();
+
+    expect(pdfCalls).toHaveLength(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].file.name).toBe('plan.xlsx');
+    expect(controller.getSnapshot()).toMatchObject({ phase: 'report', format: 'xlsx' });
+  });
+
+  test('switching from the grid to cards keeps the picked pdf', () => {
+    const { controller } = setupController();
+
+    controller.setFormat('pdf-grid');
+    controller.selectPdfFiles([cardFiles[0]]);
+    controller.setFormat('pdf-cards');
+
+    expect(controller.getSnapshot()).toMatchObject({ phase: 'ready', format: 'pdf-cards' });
+    expect(controller.getSnapshot().pdfFiles.map((file) => file.name)).toEqual(['poniedzialek.pdf']);
+  });
+
+  test('switching from cards to the grid keeps only the last picked pdf', () => {
+    const { controller } = setupController();
+
+    controller.setFormat('pdf-cards');
+    controller.selectPdfFiles([cardFiles[0], cardFiles[1]]);
+    controller.setFormat('pdf-grid');
+
+    expect(controller.getSnapshot()).toMatchObject({ phase: 'ready', format: 'pdf-grid' });
+    expect(controller.getSnapshot().pdfFiles.map((file) => file.name)).toEqual(['wtorek.pdf']);
+  });
+
+  test('allows switching pdf layouts after pdf-unknown-layout using the retained file and returns to ready', async () => {
+    const { controller, pdfCalls } = setupController({
+      importPlanPdf: async ({ layout }) => {
+        if (layout === 'grid') {
+          return { ok: false, error: 'pdf-unknown-layout', status: 422 };
+        }
+        return { ok: true, data: makeResponse({ fileName: 'poniedzialek.pdf', newCount: 8, planVersion: 7 }) };
+      },
+    });
+
+    controller.setFormat('pdf-grid');
+    controller.selectPdfFiles([cardFiles[0]]);
+    await controller.submit();
+
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'error',
+      error: 'pdf-unknown-layout',
+      format: 'pdf-grid',
+    });
+
+    controller.setFormat('pdf-cards');
+
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'ready',
+      format: 'pdf-cards',
+      error: null,
+      pdfError: null,
+    });
+    expect(controller.getSnapshot().pdfFiles.map((file) => file.name)).toEqual(['poniedzialek.pdf']);
+
+    await controller.submit();
+    expect(pdfCalls).toHaveLength(2);
+    expect(pdfCalls[1].layout).toBe('cards');
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'report',
+      report: { planReplaced: true, simulated: false, planVersionLabel: 'v7' },
+    });
+  });
+
+  test('forwards simulated mock reports through the controller without marking the plan as replaced', async () => {
+    const { controller } = setupController({
+      importPlanPdf: async () => ({
+        ok: true,
+        simulated: true,
+        data: makeResponse({ fileName: 'imf.pdf', newCount: 15, planVersion: 2 }),
+      }),
+    });
+
+    controller.setFormat('pdf-grid');
+    controller.selectPdfFiles([cardFiles[0]]);
+    await controller.submit();
+
+    expect(controller.getSnapshot()).toMatchObject({
+      phase: 'report',
+      report: {
+        simulated: true,
+        planReplaced: false,
+        planVersionLabel: 'TRYB DEMO',
+        summary: { validCount: 15 },
+      },
+    });
+  });
+
+  test('revokes web blob urls when a File object is returned and keeps native uris untouched', () => {
+    const originalRevoke = URL.revokeObjectURL;
+    const revokeSpy = jest.fn();
+    URL.revokeObjectURL = revokeSpy;
+    try {
+      const webFile = { size: 1024, type: 'application/pdf' } as unknown as File;
+      const webAsset = normalizePickedPlanAsset({
+        name: 'imf.pdf',
+        uri: 'blob:http://localhost:8081/1234',
+        mimeType: 'application/pdf',
+        size: 1024,
+        lastModified: 100,
+        file: webFile,
+      });
+
+      expect(revokeSpy).toHaveBeenCalledWith('blob:http://localhost:8081/1234');
+      expect(webAsset).toEqual({
+        name: 'imf.pdf',
+        mimeType: 'application/pdf',
+        size: 1024,
+        lastModified: 100,
+        file: webFile,
+      });
+      expect(webAsset.uri).toBeUndefined();
+
+      const nativeAsset = normalizePickedPlanAsset({
+        name: 'imf.pdf',
+        uri: 'file:///cache/imf.pdf',
+        mimeType: 'application/pdf',
+        size: 1024,
+      });
+      expect(nativeAsset).toEqual({
+        name: 'imf.pdf',
+        uri: 'file:///cache/imf.pdf',
+        mimeType: 'application/pdf',
+        size: 1024,
+        lastModified: undefined,
+        file: undefined,
+      });
+    } finally {
+      URL.revokeObjectURL = originalRevoke;
+    }
+  });
+
+  test('reset returns to picking while keeping the chosen pdf format', () => {
+    const { controller } = setupController();
+
+    controller.setFormat('pdf-grid');
+    controller.selectPdfFiles([cardFiles[0]]);
+    controller.reset();
+
+    expect(controller.getSnapshot()).toEqual({ ...INITIAL_PLAN_IMPORT_SNAPSHOT, format: 'pdf-grid' });
   });
 });

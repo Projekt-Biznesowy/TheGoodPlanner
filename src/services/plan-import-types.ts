@@ -1,3 +1,5 @@
+import type { PdfImportLayout, PlanImportFileAsset } from '@/data/import-file';
+
 export type XlsxImportStatus = 'IN_PROGRESS' | 'COMPLETED' | 'ERROR';
 
 export interface XlsxImportReport {
@@ -21,14 +23,7 @@ export interface XlsxImportResponse {
   completedAt: string;
 }
 
-export interface PlanImportFileAsset {
-  name: string;
-  uri?: string;
-  mimeType?: string;
-  size?: number;
-  /** Present on web via expo-document-picker (`asset.file`). */
-  file?: Blob | File;
-}
+export type { PdfImportLayout, PlanImportFileAsset };
 
 export type PlanImportProgressPhase = 'uploading' | 'processing';
 
@@ -48,12 +43,17 @@ export type PlanImportError =
   | 'not-found'
   | 'file-too-large'
   | 'invalid-xlsx'
+  | 'invalid-pdf'
+  | 'pdf-no-text-layer'
+  | 'pdf-unknown-layout'
+  | 'pdf-reader-timeout'
+  | 'unavailable'
   | 'server-error'
   | 'network-error'
   | 'aborted';
 
 export type PlanImportResult =
-  | { ok: true; data: XlsxImportResponse }
+  | { ok: true; data: XlsxImportResponse; simulated?: boolean }
   | { ok: false; error: PlanImportError; status?: number };
 
 export interface ImportPlanXlsxInput {
@@ -64,6 +64,17 @@ export interface ImportPlanXlsxInput {
   signal?: AbortSignal;
 }
 
+
+export interface ImportPlanPdfInput {
+  files: PlanImportFileAsset[];
+  layout: PdfImportLayout;
+  token: string;
+  cohortId?: string;
+  onProgress?: (progress: PlanImportProgress) => void;
+  signal?: AbortSignal;
+}
+
 export interface PlanImportService {
   importPlanXlsx(input: ImportPlanXlsxInput): Promise<PlanImportResult>;
+  importPlanPdf(input: ImportPlanPdfInput): Promise<PlanImportResult>;
 }

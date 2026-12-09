@@ -9,7 +9,7 @@ import { createAccountsRepo } from '../src/accounts/accounts-repo.ts';
 import { hashPassword } from '../src/accounts/password.ts';
 import { buildApp } from '../src/app.ts';
 import { createPlanImportRepo } from '../src/imports/import-repo.ts';
-import { MAX_XLSX_UPLOAD_BYTES } from '../src/imports/routes.ts';
+import { MAX_IMPORT_FILE_BYTES } from '../src/imports/routes.ts';
 import { createPgSessionStore } from '../src/session/pg-session-store.ts';
 import { stubAccountDeps } from './support/app-stubs.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
@@ -783,7 +783,7 @@ test('POST /imports/xlsx returns 400, 404, 413, and 422 for invalid inputs, coho
         field: 'file',
         filename: 'huge.xlsx',
         contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        data: Buffer.alloc(MAX_XLSX_UPLOAD_BYTES + 1024, 0x50),
+        data: Buffer.alloc(MAX_IMPORT_FILE_BYTES + 1024, 0x50),
       },
     ],
   );

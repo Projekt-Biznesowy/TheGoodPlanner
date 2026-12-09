@@ -277,7 +277,7 @@ async function upsertGroups(
 
   for (const group of groups) {
     const childId = groupIds.get(group.code);
-    if (!childId) continue;
+    if (!childId || group.parentCode === undefined) continue;
 
     if (group.parentCode && group.parentCode !== group.code) {
       const parentId = groupIds.get(group.parentCode);

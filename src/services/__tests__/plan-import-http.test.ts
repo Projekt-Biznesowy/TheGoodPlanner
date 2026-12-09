@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 
-import { planImportService, resolveConfiguredCohortId } from '@/services/plan-import';
+import { isMockPlanImport, planImportService, resolveConfiguredCohortId } from '@/services/plan-import';
 import {
   createPlanImportHttpClient,
   type PlanImportFormDataLike,
@@ -602,7 +602,309 @@ describe('planImportHttpClient progress and responses', () => {
     expect(onProgress).toHaveBeenCalledTimes(1);
   });
 
-  test('exports planImportService entry point with importPlanXlsx method', () => {
+  test('does not call xhr.send when aborted synchronously during initial onProgress', async () => {
+    const xhrs: FakeXhr[] = [];
+    const client = createPlanImportHttpClient({
+      apiUrl: 'https://api.example.com',
+      defaultCohortId: VALID_COHORT_ID,
+      createXhr: () => {
+        const xhr = new FakeXhr();
+        xhrs.push(xhr);
+        return xhr;
+      },
+      createFormData: () => new FakeFormData(),
+    });
+    const controller = new AbortController();
+
+    const result = await client.importPlanXlsx({
+      file: { name: 'plan.xlsx', uri: 'file:///plan.xlsx', size: 1000 },
+      token: VALID_TOKEN,
+      signal: controller.signal,
+      onProgress: () => {
+        controller.abort();
+      },
+    });
+
+    expect(result).toEqual({ ok: false, error: 'aborted' });
+    expect(xhrs).toHaveLength(1);
+    expect(xhrs[0].aborted).toBe(true);
+    expect(xhrs[0].sentBody).toBeNull();
+  });
+
+  test('exports planImportService entry point with importPlanXlsx and importPlanPdf methods', () => {
     expect(typeof planImportService.importPlanXlsx).toBe('function');
+    expect(typeof planImportService.importPlanPdf).toBe('function');
+  });
+
+  test('selects the mock only when the API URL is unset or blank', () => {
+    delete process.env.EXPO_PUBLIC_API_URL;
+    expect(isMockPlanImport()).toBe(true);
+    expect(isMockPlanImport(undefined)).toBe(true);
+    expect(isMockPlanImport('   ')).toBe(true);
+    expect(isMockPlanImport('https://api.example.com')).toBe(false);
+  });
+});
+
+describe('planImportHttpClient PDF upload', () => {
+  test('sends cohortId, layout and one file part per pdf to /imports/pdf with Bearer auth', async () => {
+    const { client, xhrs, forms } = setupHarness();
+    const webPdf = { size: 2048, type: 'application/pdf' } as unknown as Blob;
+
+    const promise = client.importPlanPdf({
+      files: [
+        { name: 'inf-pon.pdf', uri: 'file:///inf-pon.pdf', size: 1000 },
+        { name: 'inf-wt.pdf', file: webPdf, size: 2048 },
+        { name: 'inf-sr.pdf', uri: 'content://inf-sr', mimeType: 'application/x-pdf', size: 500 },
+      ],
+      layout: 'cards',
+      token: VALID_TOKEN,
+    });
+
+    const xhr = xhrs[0];
+    expect(xhr.method).toBe('POST');
+    expect(xhr.url).toBe('https://api.example.com/imports/pdf');
+    expect(xhr.headers).toEqual({ Authorization: `Bearer ${VALID_TOKEN}`, Accept: 'application/json' });
+    expect(xhr.sentBody).toBe(forms[0]);
+    expect(forms[0].entries).toEqual([
+      { name: 'cohortId', value: VALID_COHORT_ID, fileName: undefined },
+      { name: 'layout', value: 'cards', fileName: undefined },
+      {
+        name: 'file',
+        value: { uri: 'file:///inf-pon.pdf', name: 'inf-pon.pdf', type: 'application/pdf' },
+        fileName: undefined,
+      },
+      { name: 'file', value: webPdf, fileName: 'inf-wt.pdf' },
+      {
+        name: 'file',
+        value: { uri: 'content://inf-sr', name: 'inf-sr.pdf', type: 'application/x-pdf' },
+        fileName: undefined,
+      },
+    ]);
+
+    const response = makeImportResponse({ fileName: 'inf-pon.pdf, inf-wt.pdf, inf-sr.pdf', fileSize: 3548 });
+    xhr.emitResponse(201, response);
+    expect(await promise).toEqual({ ok: true, data: response });
+  });
+
+  test('gives the pdf upload a longer timeout than the xlsx upload', async () => {
+    const { client, xhrs } = setupHarness();
+
+    void client.importPlanXlsx({ file: { name: 'plan.xlsx', uri: 'file:///plan.xlsx' }, token: VALID_TOKEN });
+    void client.importPlanPdf({
+      files: [{ name: 'imf.pdf', uri: 'file:///imf.pdf', size: 10 }],
+      layout: 'grid',
+      token: VALID_TOKEN,
+    });
+
+    expect(xhrs[0].timeout).toBe(60_000);
+    expect(xhrs[1].timeout).toBe(180_000);
+  });
+
+  test('reports the summed size of all pdf files as upload progress', async () => {
+    const { client, xhrs } = setupHarness();
+    const onProgress = jest.fn<(progress: PlanImportProgress) => void>();
+
+    const promise = client.importPlanPdf({
+      files: [
+        { name: 'a.pdf', uri: 'file:///a.pdf', size: 300 },
+        { name: 'b.pdf', uri: 'file:///b.pdf', size: 700 },
+      ],
+      layout: 'cards',
+      token: VALID_TOKEN,
+      onProgress,
+    });
+
+    expect(onProgress).toHaveBeenCalledWith({ phase: 'uploading', loadedBytes: 0, totalBytes: 1000, percent: 0 });
+    xhrs[0].emitUploadLoad();
+    expect(onProgress).toHaveBeenLastCalledWith({
+      phase: 'processing',
+      loadedBytes: 1000,
+      totalBytes: 1000,
+      percent: 100,
+    });
+    xhrs[0].emitResponse(201, makeImportResponse());
+    await promise;
+  });
+
+  test('refuses a wrong file count for the layout without opening XHR', async () => {
+    const { client, xhrs } = setupHarness();
+    const pdf = (name: string) => ({ name, uri: `file:///${name}` });
+
+    const results = await Promise.all([
+      client.importPlanPdf({ files: [pdf('a.pdf'), pdf('b.pdf')], layout: 'grid', token: VALID_TOKEN }),
+      client.importPlanPdf({ files: [], layout: 'cards', token: VALID_TOKEN }),
+      client.importPlanPdf({
+        files: Array.from({ length: 8 }, (_, i) => pdf(`${i}.pdf`)),
+        layout: 'cards',
+        token: VALID_TOKEN,
+      }),
+    ]);
+
+    for (const result of results) {
+      expect(result).toEqual({ ok: false, error: 'invalid-input' });
+    }
+    expect(xhrs).toHaveLength(0);
+  });
+
+  test('refuses a pdf part without a file payload without opening XHR', async () => {
+    const { client, xhrs } = setupHarness();
+
+    const result = await client.importPlanPdf({
+      files: [{ name: 'a.pdf', uri: 'file:///a.pdf' }, { name: 'b.pdf' }],
+      layout: 'cards',
+      token: VALID_TOKEN,
+    });
+
+    expect(result).toEqual({ ok: false, error: 'invalid-input' });
+    expect(xhrs).toHaveLength(0);
+  });
+
+  test.each(['invalid-pdf', 'pdf-no-text-layer', 'pdf-unknown-layout', 'pdf-reader-timeout'] as const)(
+    'maps a 422 %s body to the same typed error',
+    async (code) => {
+      const { client, xhrs } = setupHarness();
+      const promise = client.importPlanPdf({
+        files: [{ name: 'imf.pdf', uri: 'file:///imf.pdf' }],
+        layout: 'grid',
+        token: VALID_TOKEN,
+      });
+      xhrs[0].emitResponse(422, { error: code });
+      expect(await promise).toEqual({ ok: false, error: code, status: 422 });
+    },
+  );
+
+  test('maps a 422 with an unknown or unreadable body to invalid-pdf', async () => {
+    const { client, xhrs } = setupHarness();
+    const input = { files: [{ name: 'imf.pdf', uri: 'file:///imf.pdf' }], layout: 'grid' as const, token: VALID_TOKEN };
+
+    const unknown = client.importPlanPdf(input);
+    xhrs[0].emitResponse(422, { error: 'invalid-xlsx' });
+    const unreadable = client.importPlanPdf(input);
+    xhrs[1].emitResponse(422, 'not json');
+
+    expect(await unknown).toEqual({ ok: false, error: 'invalid-pdf', status: 422 });
+    expect(await unreadable).toEqual({ ok: false, error: 'invalid-pdf', status: 422 });
+  });
+
+  test('keeps mapping a 422 from the xlsx endpoint to invalid-xlsx whatever the body says', async () => {
+    const { client, xhrs } = setupHarness();
+    const promise = client.importPlanXlsx({ file: { name: 'plan.xlsx', uri: 'file:///plan.xlsx' }, token: VALID_TOKEN });
+    xhrs[0].emitResponse(422, { error: 'pdf-no-text-layer' });
+    expect(await promise).toEqual({ ok: false, error: 'invalid-xlsx', status: 422 });
+  });
+
+  test('maps 400, 401, 403, 404 and 413 from the pdf endpoint like the xlsx endpoint', async () => {
+    const { client, xhrs } = setupHarness();
+    const cases = [
+      [400, 'invalid-input'],
+      [401, 'unauthorized'],
+      [403, 'forbidden'],
+      [404, 'not-found'],
+      [413, 'file-too-large'],
+      [500, 'server-error'],
+    ] as const;
+
+    for (const [index, [status, error]] of cases.entries()) {
+      const promise = client.importPlanPdf({
+        files: [{ name: 'imf.pdf', uri: 'file:///imf.pdf' }],
+        layout: 'grid',
+        token: VALID_TOKEN,
+      });
+      xhrs[index].emitResponse(status, { error });
+      expect(await promise).toEqual({ ok: false, error, status });
+    }
+  });
+
+  test('maps 503 to unavailable only for pdf with error unavailable, and keeps server-error otherwise', async () => {
+    const { client, xhrs } = setupHarness();
+
+    const pdfUnavailable = client.importPlanPdf({
+      files: [{ name: 'imf.pdf', uri: 'file:///imf.pdf' }],
+      layout: 'grid',
+      token: VALID_TOKEN,
+    });
+    xhrs[0].emitResponse(503, { error: 'unavailable' });
+    expect(await pdfUnavailable).toEqual({ ok: false, error: 'unavailable', status: 503 });
+
+    const pdfOther503 = client.importPlanPdf({
+      files: [{ name: 'imf.pdf', uri: 'file:///imf.pdf' }],
+      layout: 'grid',
+      token: VALID_TOKEN,
+    });
+    xhrs[1].emitResponse(503, { error: 'proxy-busy' });
+    expect(await pdfOther503).toEqual({ ok: false, error: 'server-error', status: 503 });
+
+    const xlsxUnavailable = client.importPlanXlsx({
+      file: { name: 'plan.xlsx', uri: 'file:///plan.xlsx' },
+      token: VALID_TOKEN,
+    });
+    xhrs[2].emitResponse(503, { error: 'unavailable' });
+    expect(await xlsxUnavailable).toEqual({ ok: false, error: 'server-error', status: 503 });
+  });
+
+  test('cancels an in-flight pdf upload through the abort signal', async () => {
+    const { client, xhrs } = setupHarness();
+    const controller = new AbortController();
+    const promise = client.importPlanPdf({
+      files: [{ name: 'imf.pdf', uri: 'file:///imf.pdf' }],
+      layout: 'grid',
+      token: VALID_TOKEN,
+      signal: controller.signal,
+    });
+
+    controller.abort();
+
+    expect(await promise).toEqual({ ok: false, error: 'aborted' });
+    expect(xhrs[0].aborted).toBe(true);
+  });
+
+  test('returns invalid-input without calling send when FormData creation or append throws', async () => {
+    const xhrsCreateFail: FakeXhr[] = [];
+    const createFailClient = createPlanImportHttpClient({
+      apiUrl: 'https://api.example.com',
+      defaultCohortId: VALID_COHORT_ID,
+      createXhr: () => {
+        const xhr = new FakeXhr();
+        xhrsCreateFail.push(xhr);
+        return xhr;
+      },
+      createFormData: () => {
+        throw new Error('FormData unavailable');
+      },
+    });
+
+    const resCreateFail = await createFailClient.importPlanPdf({
+      files: [{ name: 'imf.pdf', uri: 'file:///imf.pdf' }],
+      layout: 'grid',
+      token: VALID_TOKEN,
+    });
+    expect(resCreateFail).toEqual({ ok: false, error: 'invalid-input' });
+    expect(xhrsCreateFail).toHaveLength(0);
+
+    const xhrsAppendFail: FakeXhr[] = [];
+    const appendFailClient = createPlanImportHttpClient({
+      apiUrl: 'https://api.example.com',
+      defaultCohortId: VALID_COHORT_ID,
+      createXhr: () => {
+        const xhr = new FakeXhr();
+        xhrsAppendFail.push(xhr);
+        return xhr;
+      },
+      createFormData: () => ({
+        append(name: string) {
+          if (name === 'file') {
+            throw new Error('append failed');
+          }
+        },
+      }),
+    });
+
+    const resAppendFail = await appendFailClient.importPlanPdf({
+      files: [{ name: 'imf.pdf', uri: 'file:///imf.pdf' }],
+      layout: 'grid',
+      token: VALID_TOKEN,
+    });
+    expect(resAppendFail).toEqual({ ok: false, error: 'invalid-input' });
+    expect(xhrsAppendFail).toHaveLength(0);
   });
 });

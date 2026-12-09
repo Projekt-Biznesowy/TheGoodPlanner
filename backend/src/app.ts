@@ -16,11 +16,12 @@ import { accountRoutes } from './accounts/routes.ts';
 import { registerGuard, type CallerFactsLoader } from './auth/guard.ts';
 import type { VerificationRepo } from './accounts/verification-repo.ts';
 import type { Mailer } from './mail/mailer.ts';
+import { loadPdfReaderConfig, type PdfReaderConfig } from './config.ts';
 import { checkDatabaseConnection, type Queryable } from './db.ts';
 import type { GroupsRepo } from './groups/groups-repo.ts';
 import { groupRoutes } from './groups/routes.ts';
 import type { PlanImportRepo } from './imports/import-repo.ts';
-import { importRoutes, MAX_XLSX_UPLOAD_BYTES } from './imports/routes.ts';
+import { importRoutes, MAX_IMPORT_FILE_BYTES } from './imports/routes.ts';
 import type { PlansRepo } from './plans/plan-repo.ts';
 import { planRoutes } from './plans/routes.ts';
 import type { SessionStore } from './session/session-store.ts';
@@ -30,6 +31,7 @@ export interface AppDeps {
   sessionStore: SessionStore;
   accounts: AccountsRepo;
   planImports?: PlanImportRepo;
+  pdfReader?: PdfReaderConfig;
 
   groups?: GroupsRepo;
 
@@ -242,12 +244,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   if (deps.planImports) {
     app.register(multipart, {
       limits: {
-        fileSize: MAX_XLSX_UPLOAD_BYTES,
+        fileSize: MAX_IMPORT_FILE_BYTES,
         files: 1,
         fields: 10,
       },
     });
-    importRoutes(app, { planImports: deps.planImports });
+    importRoutes(app, { planImports: deps.planImports, pdfReader: deps.pdfReader ?? loadPdfReaderConfig() });
   }
 
   if (deps.groups) {

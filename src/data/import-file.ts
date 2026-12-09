@@ -2,6 +2,17 @@ import * as XLSX from 'xlsx';
 
 export const MAX_PLAN_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
+export type PdfImportLayout = 'grid' | 'cards';
+
+export interface PlanImportFileAsset {
+  name: string;
+  uri?: string;
+  mimeType?: string;
+  size?: number;
+  lastModified?: number;
+  file?: Blob | File;
+}
+
 export type SupportedPlanFormat = 'xlsx' | 'xls';
 
 export interface FileValidationResult {
@@ -73,6 +84,64 @@ export function validatePlanFile(name: string, sizeBytes?: number): FileValidati
     kind,
     extension,
   };
+}
+
+export const MAX_PDF_FILES_PER_LAYOUT: Record<PdfImportLayout, number> = { grid: 1, cards: 7 };
+
+export type PdfFileIssue = 'no-files' | 'not-pdf' | 'file-too-large' | 'too-many-files';
+
+export interface PdfFileCandidate {
+  name: string;
+  size?: number;
+}
+
+export type PdfFilesValidationResult =
+  | { valid: true }
+  | { valid: false; issue: PdfFileIssue; fileName?: string; error: string };
+
+const MAX_PLAN_FILE_SIZE_MB = Math.round(MAX_PLAN_FILE_SIZE_BYTES / (1024 * 1024));
+
+export const PDF_TOO_MANY_FILES_COPY: Record<PdfImportLayout, string> = {
+  grid: 'Plan siatkowy IMF to jeden plik PDF. Wybierz dokładnie jeden plik.',
+  cards: `Wydruk FK Planer to najwyżej ${MAX_PDF_FILES_PER_LAYOUT.cards} plików PDF (jeden na dzień). Usuń nadmiarowe pliki.`,
+};
+
+export function isPdfFileName(name: string): boolean {
+  return /\.pdf$/i.test(name.trim());
+}
+
+export function validatePdfFiles(
+  files: readonly PdfFileCandidate[],
+  layout: PdfImportLayout,
+): PdfFilesValidationResult {
+  if (files.length === 0) {
+    return { valid: false, issue: 'no-files', error: 'Wybierz co najmniej jeden plik PDF z planem.' };
+  }
+
+  if (files.length > MAX_PDF_FILES_PER_LAYOUT[layout]) {
+    return { valid: false, issue: 'too-many-files', error: PDF_TOO_MANY_FILES_COPY[layout] };
+  }
+
+  for (const file of files) {
+    if (!isPdfFileName(file.name)) {
+      return {
+        valid: false,
+        issue: 'not-pdf',
+        fileName: file.name,
+        error: `Plik „${file.name}” nie jest plikiem PDF. Wybierz plik z rozszerzeniem .pdf.`,
+      };
+    }
+    if (file.size !== undefined && file.size > MAX_PLAN_FILE_SIZE_BYTES) {
+      return {
+        valid: false,
+        issue: 'file-too-large',
+        fileName: file.name,
+        error: `Plik „${file.name}” przekracza limit ${MAX_PLAN_FILE_SIZE_MB} MB na plik.`,
+      };
+    }
+  }
+
+  return { valid: true };
 }
 
 /** Standardizes file names to pattern: [KIERUNEK]-[ZIMA|LATO]-[ROK]-[ROK+1].[xlsx|xls] */
