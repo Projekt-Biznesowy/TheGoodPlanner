@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const backendDir = path.join(root, 'backend');
@@ -52,12 +53,7 @@ function findPython() {
 
 function readEnvFileValue(file, key) {
   if (!fs.existsSync(file)) return '';
-  const line = fs
-    .readFileSync(file, 'utf8')
-    .split(/\r?\n/)
-    .find((entry) => entry.trim().startsWith(`${key}=`));
-  if (!line) return '';
-  return line.slice(line.indexOf('=') + 1).trim().replace(/^"(.*)"$/, '$1');
+  return parseEnv(fs.readFileSync(file, 'utf8'))[key]?.trim() ?? '';
 }
 
 function backendEnvValue(key) {

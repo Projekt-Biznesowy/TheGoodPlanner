@@ -61,7 +61,7 @@ export interface ParsePlanResult {
   groups: Array<{
     code: string;
     kind: GroupKind;
-    parentCode: string | null;
+    parentCode?: string | null;
   }>;
 }
 

@@ -72,7 +72,7 @@ paths:
           description: XLSX imported and effective plan version bumped.
           headers:
             X-Plan-Version:
-              schema: { type: integer, minimum: 1 }
+              schema: { type: integer, minimum: 0 }
             X-Plan-Hash:
               schema: { type: string }
           content:
@@ -192,7 +192,7 @@ paths:
             `status: ERROR` means no class could be read and the current plan is unchanged. Same schema as the XLSX import.
           headers:
             X-Plan-Version:
-              schema: { type: integer, minimum: 1 }
+              schema: { type: integer, minimum: 0 }
             X-Plan-Hash:
               schema: { type: string }
           content:

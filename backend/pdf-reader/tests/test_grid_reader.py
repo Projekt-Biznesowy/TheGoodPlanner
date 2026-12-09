@@ -39,6 +39,12 @@ class GridReaderTest(unittest.TestCase):
         row = grid_reader.parse_cell("Wstęp do pr. K01 F112 ASz")
         self.assertEqual((row["kind"], row["group"]), ("lab", "K01"))
 
+    def test_subject_words_starting_like_a_day_name_are_not_day_headings(self):
+        self.assertEqual([grid_reader.day_id(w) for w in ("Pierścienie", "Piotr", "Wtorkowy", "Środowisko")], [None] * 4)
+
+    def test_full_day_names_are_day_headings(self):
+        self.assertEqual([grid_reader.day_id(w) for w in ("Poniedziałek", "wtorek", "Środa", "Czwartek", "Piątek")], ["mon", "tue", "wed", "thu", "fri"])
+
     def test_language_course_without_a_kind_marker_is_a_language_class(self):
         row = grid_reader.parse_cell("Język angielski F206 ZMa")
         self.assertEqual((row["subject"], row["kind"]), ("Język angielski", "language"))

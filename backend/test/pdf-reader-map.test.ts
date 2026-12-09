@@ -108,7 +108,7 @@ test('kind other becomes a LECTURE with a warning naming the subject', () => {
 test('a K01 group of an unknown kind becomes an OTHER group, not a dean group', () => {
   const result = mapReaderOutput(output([readerClass({ kind: 'other', group: 'K01' })]));
 
-  assert.deepEqual(result.groups, [{ code: 'K01', kind: 'OTHER', parentCode: null }]);
+  assert.deepEqual(result.groups, [{ code: 'K01', kind: 'OTHER' }]);
   assert.equal(result.entries[0]?.groupKind, 'OTHER');
 });
 
@@ -177,8 +177,8 @@ test('card groups get kinds from their text and are listed once each', () => {
   );
 
   assert.deepEqual(result.groups, [
-    { code: 'GL4', kind: 'DEAN', parentCode: null },
-    { code: 'wybór W2 / grupa obieralna 1', kind: 'ELECTIVE', parentCode: null },
+    { code: 'GL4', kind: 'DEAN' },
+    { code: 'wybór W2 / grupa obieralna 1', kind: 'ELECTIVE' },
   ]);
 });
 
@@ -221,7 +221,7 @@ test('a K01 lab class makes a LAB group without a warning', () => {
   const result = mapReaderOutput(output([readerClass({ kind: 'lab', group: 'K01' })]));
 
   assert.equal(result.entries[0].classType, 'LAB');
-  assert.deepEqual(result.groups, [{ code: 'K01', kind: 'LAB', parentCode: null }]);
+  assert.deepEqual(result.groups, [{ code: 'K01', kind: 'LAB' }]);
   assert.deepEqual(result.warnings, []);
 });
 

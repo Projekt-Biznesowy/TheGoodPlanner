@@ -176,7 +176,7 @@ export function mapReaderOutput(
   const shownName = (file: string) => displayNames.get(file) ?? file;
   const warnings: string[] = [];
   const entries: ParsedClassEntry[] = [];
-  const groups = new Map<string, { code: string; kind: GroupKind; parentCode: string | null }>();
+  const groups = new Map<string, { code: string; kind: GroupKind }>();
 
   for (const item of output.classes) {
     const known = item.kind === 'other' ? null : CLASS_TYPE[item.kind];
@@ -188,7 +188,7 @@ export function mapReaderOutput(
     const groupCode = item.group;
     const groupKind = groupCode ? inferGroupKind(groupCode, known ? classType : 'PROJECT') : null;
     if (groupCode && groupKind && !groups.has(groupCode)) {
-      groups.set(groupCode, { code: groupCode, kind: groupKind, parentCode: null });
+      groups.set(groupCode, { code: groupCode, kind: groupKind });
     }
 
     const online = item.room === ONLINE_ROOM;

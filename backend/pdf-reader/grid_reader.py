@@ -6,7 +6,13 @@ from reader_error import UNKNOWN_LAYOUT, ReaderError
 
 FIELDS = ["day", "start", "end", "subject", "kind", "group", "room", "lecturer"]
 IMF = {"times": "text", "boxes": "rules", "x_tol": 3}
-DAYS = {"poniedzia": "mon", "wtorek": "tue", "roda": "wed", "czwartek": "thu", "pi": "fri"}
+DAYS = {
+    re.compile(r"^poniedzia.?ek:?$", re.I): "mon",
+    re.compile(r"^wtorek:?$", re.I): "tue",
+    re.compile(r"^.?roda:?$", re.I): "wed",
+    re.compile(r"^czwartek:?$", re.I): "thu",
+    re.compile(r"^pi.?tek:?$", re.I): "fri",
+}
 TIME = re.compile(r"^\d{1,2}[:.]\d{2}$")
 RANGE = re.compile(r"\b(\d{1,2})[.:](\d{2})\s*-\s*(\d{1,2})[.:](\d{2})\b")
 DATE = re.compile(r"^(\d{2})\.(\d{2})\.(\d{4})$")
@@ -25,8 +31,8 @@ def day_id(text):
     m = DATE.match(text)
     if m:
         return f"{m[3]}-{m[2]}-{m[1]}"
-    for key, day in DAYS.items():
-        if re.match(key, text.lower()) or (key == "roda" and text.lower().endswith("roda")):
+    for pattern, day in DAYS.items():
+        if pattern.match(text):
             return day
     return None
 

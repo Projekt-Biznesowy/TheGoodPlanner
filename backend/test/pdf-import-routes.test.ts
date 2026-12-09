@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { Pool } from 'pg';
@@ -22,6 +24,7 @@ const FIXTURES = path.resolve(import.meta.dirname, '..', 'pdf-reader', 'tests', 
 const readerConfig = loadPdfReaderConfig();
 const skipWithoutPython = readerSkipReason(readerConfig.pythonPath);
 
+const READER_SCRIPT = path.resolve(import.meta.dirname, '..', 'pdf-reader', 'read_pdf.py');
 const IMF = readFileSync(path.join(FIXTURES, 'imf-ft-1.pdf'));
 const CARDS = readFileSync(path.join(FIXTURES, 'inf-st-fkplaner.pdf'));
 
@@ -334,17 +337,89 @@ test('a file part under another field name is ignored', { skip: skipWithoutPytho
 });
 
 test('imports above the reader concurrency limit get 503 unavailable', { skip: skipWithoutPython }, async (t) => {
-  const { cohortId, adminToken, upload } = await setup(t);
-
-  const responses = await Promise.all(
-    Array.from({ length: MAX_CONCURRENT_PDF_READERS + 1 }, () =>
-      upload(adminToken, { cohortId, layout: 'grid' }, [{ filename: 'imf-ft-1.pdf', data: IMF }]),
-    ),
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'pdf-gate-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const sentinel = path.join(dir, 'release');
+  const gateScript = path.join(dir, 'gated_read_pdf.py');
+  await writeFile(
+    gateScript,
+    [
+      'import os, runpy, sys, time',
+      `while not os.path.exists(${JSON.stringify(sentinel)}):`,
+      '    time.sleep(0.05)',
+      `sys.path.insert(0, ${JSON.stringify(path.dirname(READER_SCRIPT))})`,
+      `sys.argv = [${JSON.stringify(READER_SCRIPT)}] + sys.argv[1:]`,
+      `runpy.run_path(${JSON.stringify(READER_SCRIPT)}, run_name='__main__')`,
+      '',
+    ].join('\n'),
   );
+  const gatedConfig: PdfReaderConfig & { scriptPath: string } = { ...readerConfig, scriptPath: gateScript };
+  const { cohortId, adminToken, upload } = await setup(t, gatedConfig);
 
-  const codes = responses.map((res) => res.statusCode).sort();
+  const pending = Array.from({ length: MAX_CONCURRENT_PDF_READERS + 1 }, (_, index) =>
+    upload(adminToken, { cohortId, layout: 'grid' }, [{ filename: 'imf-ft-1.pdf', data: IMF }]).then((res) => ({ index, res })),
+  );
+  const first = await Promise.race(pending);
+  await writeFile(sentinel, '');
+  const settled = await Promise.all(pending);
+
+  assert.equal(first.res.statusCode, 503);
+  assert.deepEqual(first.res.json(), { error: 'unavailable' });
+  const codes = settled.map(({ res }) => res.statusCode).sort();
   assert.deepEqual(codes, [...Array(MAX_CONCURRENT_PDF_READERS).fill(201), 503]);
-  assert.deepEqual(responses.find((res) => res.statusCode === 503)?.json(), { error: 'unavailable' });
+});
+
+test('a pdf import keeps the parent group an earlier import assigned', { skip: skipWithoutPython }, async (t) => {
+  const { pool, cohortId, adminToken, upload } = await setup(t);
+  const admin = await pool.query<{ id: string }>("SELECT id FROM app_user WHERE email = 'admin@pk.edu.pl'");
+  const entry = {
+    row: 1,
+    weekday: 1,
+    subjectName: 'Algebra',
+    subjectCode: 'ALG',
+    lecturerDisplayName: null,
+    lecturerFirstName: null,
+    lecturerLastName: null,
+    classType: 'LAB' as const,
+    classTypeRaw: 'L',
+    groupCode: 'L03',
+    parentGroupCode: 'GL1',
+    groupKind: 'LAB' as const,
+    roomCode: null,
+    deliveryMode: 'IN_PERSON' as const,
+    startTime: '10:30',
+    endTime: '12:00',
+    recurrence: 'WEEKLY' as const,
+    recurrenceNote: null,
+  };
+  await createPlanImportRepo(pool).importPlan({
+    cohortId,
+    uploadedBy: admin.rows[0].id,
+    fileName: 'earlier.xlsx',
+    fileBuffer: Buffer.from('PK-earlier'),
+    parsed: {
+      format: 'inf',
+      entries: [entry],
+      errors: [],
+      warnings: [],
+      groups: [
+        { code: 'GL1', kind: 'DEAN', parentCode: null },
+        { code: 'L03', kind: 'LAB', parentCode: 'GL1' },
+      ],
+    },
+  });
+
+  const res = await upload(adminToken, { cohortId, layout: 'cards' }, [
+    { filename: 'wt.pdf', data: buildTextPdf(['Wtorek', '10:00-11:30', 'Algebra - L03', 's. 12', 'Kowalski Jan']) },
+  ]);
+
+  assert.equal(res.statusCode, 201);
+  const groups = await pool.query<{ code: string; parent: string | null }>(
+    `SELECT sg.code, p.code AS parent FROM student_group sg
+     LEFT JOIN student_group p ON p.id = sg.parent_group_id WHERE sg.cohort_id = $1`,
+    [cohortId],
+  );
+  assert.equal(groups.rows.find((row) => row.code === 'L03')?.parent, 'GL1');
 });
 
 test('a request without files gives 400 invalid-input', async (t) => {

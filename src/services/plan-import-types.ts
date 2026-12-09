@@ -21,6 +21,22 @@ export interface XlsxImportResponse {
   completedAt: string;
 }
 
+export type PdfImportLayout = 'grid' | 'cards';
+
+export const PDF_IMPORT_MAX_FILES = 7;
+
+export type PdfImportError =
+  | Exclude<PlanImportError, 'invalid-xlsx'>
+  | 'invalid-pdf'
+  | 'pdf-no-text-layer'
+  | 'pdf-unknown-layout'
+  | 'pdf-reader-timeout'
+  | 'unavailable';
+
+export type PdfImportResult =
+  | { ok: true; data: XlsxImportResponse }
+  | { ok: false; error: PdfImportError; status?: number };
+
 export interface PlanImportFileAsset {
   name: string;
   uri?: string;
@@ -58,6 +74,15 @@ export type PlanImportResult =
 
 export interface ImportPlanXlsxInput {
   file: PlanImportFileAsset;
+  token: string;
+  cohortId?: string;
+  onProgress?: (progress: PlanImportProgress) => void;
+  signal?: AbortSignal;
+}
+
+export interface ImportPlanPdfInput {
+  files: PlanImportFileAsset[];
+  layout: PdfImportLayout;
   token: string;
   cohortId?: string;
   onProgress?: (progress: PlanImportProgress) => void;
