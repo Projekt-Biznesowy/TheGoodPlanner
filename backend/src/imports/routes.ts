@@ -242,30 +242,35 @@ export function importRoutes(
       if (!release) {
         return reply.code(503).send({ error: 'unavailable' });
       }
-      let outcome;
+      let result;
       try {
-        outcome = await runPdfReader(files, layout as PdfLayout, {
+        const outcome = await runPdfReader(files, layout as PdfLayout, {
           ...pdfReader,
           onCleanupError: (error) => request.log.warn({ err: error }, 'PDF reader temp folder not removed'),
+        });
+        if (!outcome.ok) {
+          if (outcome.error === 'reader-internal-error') {
+            request.log.error({ detail: outcome.detail }, 'PDF reader failed');
+            return reply.code(500).send({ error: 'internal' });
+          }
+          return reply.code(422).send({ error: outcome.error });
+        }
+
+        const fileName = files.map((file) => file.name).join(', ');
+        const fileBuffer =
+          files.length === 1 ? files[0].buffer : Buffer.concat(files.map((file) => file.buffer));
+        files.length = 0;
+
+        result = await planImports.importPlan({
+          cohortId,
+          uploadedBy,
+          fileName,
+          fileBuffer,
+          parsed: outcome.parsed,
         });
       } finally {
         release();
       }
-      if (!outcome.ok) {
-        if (outcome.error === 'reader-internal-error') {
-          request.log.error({ detail: outcome.detail }, 'PDF reader failed');
-          return reply.code(500).send({ error: 'internal' });
-        }
-        return reply.code(422).send({ error: outcome.error });
-      }
-
-      const result = await planImports.importPlan({
-        cohortId,
-        uploadedBy,
-        fileName: files.map((file) => file.name).join(', '),
-        fileBuffer: Buffer.concat(files.map((file) => file.buffer)),
-        parsed: outcome.parsed,
-      });
 
       if (!result.found) {
         return reply.code(404).send({ error: 'not-found' });

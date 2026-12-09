@@ -167,16 +167,25 @@ function interpret(run: RawRun, displayNames: Map<string, string>): PdfReaderOut
   if (run.kind === 'spawn-error') return internal('cannot start the PDF reader interpreter');
   if (run.kind === 'overflow') return internal('PDF reader output exceeded the size limit');
 
-  let output: { error?: { code?: unknown } | null };
+  let output: unknown;
   try {
     output = JSON.parse(run.stdout);
   } catch {
     return internal(`PDF reader exit ${run.code}, unreadable output: ${run.stderr.slice(-500)}`);
   }
 
-  if (run.code === 1 && output.error && typeof output.error.code === 'string') {
-    if (FILE_ERRORS.includes(output.error.code)) {
-      return { ok: false, error: output.error.code as PdfReaderFileError };
+  const errorObj =
+    typeof output === 'object' &&
+    output !== null &&
+    'error' in output &&
+    typeof output.error === 'object' &&
+    output.error !== null
+      ? (output.error as { code?: unknown; detail?: unknown })
+      : null;
+
+  if (run.code === 1 && errorObj && typeof errorObj.code === 'string') {
+    if (FILE_ERRORS.includes(errorObj.code)) {
+      return { ok: false, error: errorObj.code as PdfReaderFileError };
     }
   }
   if (run.code === 0) {
@@ -185,7 +194,11 @@ function interpret(run: RawRun, displayNames: Map<string, string>): PdfReaderOut
     if (checked.reason === 'class') return { ok: false, error: 'pdf-unknown-layout' };
     return internal(`PDF reader exit 0: ${checked.detail}`);
   }
-  return internal(`PDF reader exit ${run.code}: ${run.stderr.slice(-500)}`);
+  const diagnostic =
+    errorObj && typeof errorObj.detail === 'string' && errorObj.detail.trim().length > 0
+      ? errorObj.detail
+      : run.stderr;
+  return internal(`PDF reader exit ${run.code}: ${diagnostic.slice(-500)}`);
 }
 
 export async function runPdfReader(

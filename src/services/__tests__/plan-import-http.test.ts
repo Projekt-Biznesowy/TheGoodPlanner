@@ -857,4 +857,54 @@ describe('planImportHttpClient PDF upload', () => {
     expect(await promise).toEqual({ ok: false, error: 'aborted' });
     expect(xhrs[0].aborted).toBe(true);
   });
+
+  test('returns invalid-input without calling send when FormData creation or append throws', async () => {
+    const xhrsCreateFail: FakeXhr[] = [];
+    const createFailClient = createPlanImportHttpClient({
+      apiUrl: 'https://api.example.com',
+      defaultCohortId: VALID_COHORT_ID,
+      createXhr: () => {
+        const xhr = new FakeXhr();
+        xhrsCreateFail.push(xhr);
+        return xhr;
+      },
+      createFormData: () => {
+        throw new Error('FormData unavailable');
+      },
+    });
+
+    const resCreateFail = await createFailClient.importPlanPdf({
+      files: [{ name: 'imf.pdf', uri: 'file:///imf.pdf' }],
+      layout: 'grid',
+      token: VALID_TOKEN,
+    });
+    expect(resCreateFail).toEqual({ ok: false, error: 'invalid-input' });
+    expect(xhrsCreateFail).toHaveLength(0);
+
+    const xhrsAppendFail: FakeXhr[] = [];
+    const appendFailClient = createPlanImportHttpClient({
+      apiUrl: 'https://api.example.com',
+      defaultCohortId: VALID_COHORT_ID,
+      createXhr: () => {
+        const xhr = new FakeXhr();
+        xhrsAppendFail.push(xhr);
+        return xhr;
+      },
+      createFormData: () => ({
+        append(name: string) {
+          if (name === 'file') {
+            throw new Error('append failed');
+          }
+        },
+      }),
+    });
+
+    const resAppendFail = await appendFailClient.importPlanPdf({
+      files: [{ name: 'imf.pdf', uri: 'file:///imf.pdf' }],
+      layout: 'grid',
+      token: VALID_TOKEN,
+    });
+    expect(resAppendFail).toEqual({ ok: false, error: 'invalid-input' });
+    expect(xhrsAppendFail).toHaveLength(0);
+  });
 });

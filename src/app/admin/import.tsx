@@ -383,10 +383,10 @@ export default function PlanImportScreen() {
               onPress={isOffline ? undefined : submit}
             />
           ) : null}
-          {phase === 'invalid-file' && format !== 'pdf-cards' ? (
+          {phase === 'invalid-file' && (format !== 'pdf-cards' || pdfFiles.length === 0) ? (
             <Button label={IMPORT_REPORT_COPY.pickOtherButtonLabel} onPress={pickFile} />
           ) : null}
-          {phase === 'invalid-file' && format === 'pdf-cards' ? (
+          {phase === 'invalid-file' && format === 'pdf-cards' && pdfFiles.length > 0 ? (
             <Button label="Wyczyść listę plików" variant="secondary" onPress={reset} />
           ) : null}
           {phase === 'uploading' && progressView ? (

@@ -171,6 +171,7 @@ test('card groups get kinds from their text and are listed once each', () => {
         readerClass({ kind: 'lab', group: 'GL4' }),
         readerClass({ kind: 'lab', group: 'GL4', day: 'tue' }),
         readerClass({ kind: 'lab', group: 'wybór W2 / grupa obieralna 1' }),
+        readerClass({ kind: 'lecture', group: 'wybór W5' }),
       ],
       'cards',
     ),
@@ -179,6 +180,7 @@ test('card groups get kinds from their text and are listed once each', () => {
   assert.deepEqual(result.groups, [
     { code: 'GL4', kind: 'DEAN' },
     { code: 'wybór W2 / grupa obieralna 1', kind: 'ELECTIVE' },
+    { code: 'wybór W5', kind: 'ELECTIVE' },
   ]);
 });
 

@@ -751,7 +751,7 @@ export function mapRecurrence(
 export function inferGroupKind(code: string, classType: ClassType): GroupKind {
   const trimmed = code.trim();
   if (/językow|poziom\s+[abc][12]|\bSJO\b/i.test(trimmed)) return 'LANGUAGE';
-  if (/obieraln/i.test(trimmed)) return 'ELECTIVE';
+  if (/obieraln|\bwybór\b/i.test(trimmed)) return 'ELECTIVE';
   if (/^L\d+/i.test(trimmed)) return 'LAB';
   if (/^(?:[CĆ]\d+|(?:CY|DS|SIRR)_C\d*)\b/i.test(trimmed)) return 'EXERCISE';
   if (

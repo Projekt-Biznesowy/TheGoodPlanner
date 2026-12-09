@@ -131,9 +131,10 @@ def read_page(page, file_name, cfg=IMF):
     label_pos = [((w["top"] + w["bottom"]) / 2, hhmm(w["text"])) for w in labels]
     lab_box = {y: rule_box((w["x0"] + w["x1"]) / 2, y, hor, ver, page) for (y, _), w in zip(label_pos, labels)}
     head_ids = {id(w) for w, d in heads}
+    label_ids = {id(w) for w in labels}
     cells = {}
     for w in words:
-        if w["x0"] < x_min or w["top"] < first_head or id(w) in head_ids or TIME.match(w["text"]):
+        if w["x0"] < x_min or w["top"] < first_head or id(w) in head_ids or id(w) in label_ids:
             continue
         cx, cy = (w["x0"] + w["x1"]) / 2, (w["top"] + w["bottom"]) / 2
         cells.setdefault(rule_box(cx, cy, hor, ver, page), []).append(w)

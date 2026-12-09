@@ -35,6 +35,51 @@ class GridReaderTest(unittest.TestCase):
         row = grid_reader.parse_cell("Wstęp do pr. 14.45-15.30 W 15h F112 ASz")
         self.assertEqual((row["start"], row["end"], row["kind"], row["room"], row["lecturer"]), ("14:45", "15:30", "lecture", "F112", "ASz"))
 
+    def test_read_page_keeps_space_separated_time_tokens_inside_a_cell(self):
+        def word(text, x0, top, x1=None, bottom=None):
+            return {
+                "text": text,
+                "x0": x0,
+                "x1": x1 if x1 is not None else x0 + 20,
+                "top": top,
+                "bottom": bottom if bottom is not None else top + 10,
+                "upright": True,
+            }
+
+        words = [
+            word("Poniedziałek", 80, 10, 140, 20),
+            word("Wtorek", 200, 10, 240, 20),
+            word("08:00", 10, 40, 40, 50),
+            word("16:00", 10, 120, 40, 130),
+            word("Wstęp", 70, 50, 100, 60),
+            word("14.45", 105, 50, 125, 60),
+            word("-", 127, 50, 131, 60),
+            word("15.30", 133, 50, 153, 60),
+            word("W", 155, 50, 165, 60),
+            word("15h", 167, 50, 180, 60),
+            word("F112", 70, 65, 95, 75),
+            word("ASz", 100, 65, 120, 75),
+        ]
+
+        class GridPage:
+            page_number = 1
+            width = 300
+            height = 200
+            rects = [
+                {"x0": 50, "x1": 180, "top": 30, "bottom": 30},
+                {"x0": 50, "x1": 180, "top": 100, "bottom": 100},
+                {"x0": 50, "x1": 50, "top": 30, "bottom": 100},
+                {"x0": 180, "x1": 180, "top": 30, "bottom": 100},
+            ]
+            lines = []
+
+            def extract_words(self, **_kwargs):
+                return words
+
+        rows = grid_reader.read_page(GridPage(), "grid.pdf")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["day"], rows[0]["start"], rows[0]["end"], rows[0]["subject"], rows[0]["room"], rows[0]["lecturer"]), ("mon", "14:45", "15:30", "Wstęp", "F112", "ASz"))
+
     def test_k_group_cell_is_a_computer_lab(self):
         row = grid_reader.parse_cell("Wstęp do pr. K01 F112 ASz")
         self.assertEqual((row["kind"], row["group"]), ("lab", "K01"))

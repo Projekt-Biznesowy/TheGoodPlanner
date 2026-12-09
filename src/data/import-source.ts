@@ -1,5 +1,6 @@
 import {
   MAX_PDF_FILES_PER_LAYOUT,
+  PDF_TOO_MANY_FILES_COPY,
   type PdfImportLayout,
   type PlanImportFileAsset,
   validatePdfFiles,
@@ -61,27 +62,43 @@ function sameAsset(a: PlanImportFileAsset, b: PlanImportFileAsset): boolean {
   if (a.file && b.file && a.lastModified !== undefined && b.lastModified !== undefined) {
     return a.lastModified === b.lastModified;
   }
-  return true;
+  if (a.uri && b.uri) {
+    return a.uri === b.uri;
+  }
+  return false;
 }
+
+export type MergePdfSelectionResult =
+  | { ok: true; files: PlanImportFileAsset[] }
+  | { ok: false; issue: 'too-many-files'; error: string; files: PlanImportFileAsset[] };
 
 export function mergePdfSelection(
   current: readonly PlanImportFileAsset[],
   added: readonly PlanImportFileAsset[],
   layout: PdfImportLayout,
-): PlanImportFileAsset[] {
+): MergePdfSelectionResult {
   if (added.length === 0) {
-    return [...current];
+    return { ok: true, files: [...current] };
   }
   if (layout === 'grid') {
-    return [added[added.length - 1]];
+    return { ok: true, files: [added[added.length - 1]] };
   }
+  const limit = MAX_PDF_FILES_PER_LAYOUT[layout];
   const merged = [...current];
   for (const asset of added) {
     if (!merged.some((existing) => sameAsset(existing, asset))) {
+      if (merged.length >= limit) {
+        return {
+          ok: false,
+          issue: 'too-many-files',
+          error: PDF_TOO_MANY_FILES_COPY[layout],
+          files: [...current],
+        };
+      }
       merged.push(asset);
     }
   }
-  return merged;
+  return { ok: true, files: merged };
 }
 
 export function removePdfSelectionAt(

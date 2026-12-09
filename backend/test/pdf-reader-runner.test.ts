@@ -114,11 +114,19 @@ test('loadPdfReaderConfig rejects a non numeric or out of range limit', () => {
   }
 });
 
-function fakeReader(t: { after: (fn: () => void) => void }, document: unknown, exitCode = 0) {
+function fakeReader(
+  t: { after: (fn: () => void) => void },
+  document: unknown,
+  exitCode = 0,
+  stderrText = '',
+) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'fake-reader-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const scriptPath = path.join(dir, 'reader.mjs');
-  writeFileSync(scriptPath, `process.stdout.write(${JSON.stringify(JSON.stringify(document))}); process.exitCode = ${exitCode};`);
+  writeFileSync(
+    scriptPath,
+    `process.stdout.write(${JSON.stringify(JSON.stringify(document))}); if (${JSON.stringify(stderrText)}) process.stderr.write(${JSON.stringify(stderrText)}); process.exitCode = ${exitCode};`,
+  );
   return { pythonPath: process.execPath, scriptPath, timeoutMs: 10_000 };
 }
 
@@ -187,4 +195,45 @@ test('pdfReaderStartupWarning names a missing interpreter and is silent when it 
 
   assert.match(pdfReaderStartupWarning(config, () => false) ?? '', /\/opt\/missing\/python/);
   assert.equal(pdfReaderStartupWarning(config, () => true), null);
+});
+
+test('a reader internal error uses error.detail when it is a non-empty string even if stderr is empty', async (t) => {
+  const options = fakeReader(
+    t,
+    {
+      layout: 'grid',
+      error: { code: 'reader-internal-error', file: null, detail: 'RuntimeError: boom' },
+      classes: [],
+      warnings: [],
+    },
+    3,
+  );
+
+  const outcome = await runPdfReader([PDF], 'grid', options);
+
+  assert.equal(outcome.ok, false);
+  assert.ok(!outcome.ok);
+  assert.equal(outcome.error, 'reader-internal-error');
+  assert.match(outcome.detail, /RuntimeError: boom/);
+});
+
+test('a reader internal error falls back to stderr when error.detail is missing or not text', async (t) => {
+  const options = fakeReader(
+    t,
+    {
+      layout: 'grid',
+      error: { code: 'reader-internal-error', file: null, detail: { reason: 42 } },
+      classes: [],
+      warnings: [],
+    },
+    3,
+    'stderr diagnostic line',
+  );
+
+  const outcome = await runPdfReader([PDF], 'grid', options);
+
+  assert.equal(outcome.ok, false);
+  assert.ok(!outcome.ok);
+  assert.equal(outcome.error, 'reader-internal-error');
+  assert.match(outcome.detail, /stderr diagnostic line/);
 });

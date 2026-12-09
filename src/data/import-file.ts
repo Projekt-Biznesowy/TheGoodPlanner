@@ -101,7 +101,7 @@ export type PdfFilesValidationResult =
 
 const MAX_PLAN_FILE_SIZE_MB = Math.round(MAX_PLAN_FILE_SIZE_BYTES / (1024 * 1024));
 
-const PDF_TOO_MANY_FILES_COPY: Record<PdfImportLayout, string> = {
+export const PDF_TOO_MANY_FILES_COPY: Record<PdfImportLayout, string> = {
   grid: 'Plan siatkowy IMF to jeden plik PDF. Wybierz dokładnie jeden plik.',
   cards: `Wydruk FK Planer to najwyżej ${MAX_PDF_FILES_PER_LAYOUT.cards} plików PDF (jeden na dzień). Usuń nadmiarowe pliki.`,
 };

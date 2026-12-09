@@ -188,6 +188,26 @@ export function createPlanImportController(deps: PlanImportControllerDeps): Plan
     });
   };
 
+  const applyMergedPdfSelection = (
+    format: PlanImportFormat,
+    current: readonly PlanImportFileAsset[],
+    added: readonly PlanImportFileAsset[],
+    layout: PdfImportLayout,
+  ) => {
+    const merged = mergePdfSelection(current, added, layout);
+    if (!merged.ok) {
+      emit({
+        ...INITIAL_PLAN_IMPORT_SNAPSHOT,
+        phase: 'invalid-file',
+        format,
+        pdfFiles: merged.files.map(toPickedPdfFile),
+        pdfError: merged.error,
+      });
+      return;
+    }
+    emitPdfSelection(format, merged.files);
+  };
+
   const setFormat = (format: PlanImportFormat) => {
     if (disposed || format === state.format) {
       return;
@@ -205,7 +225,7 @@ export function createPlanImportController(deps: PlanImportControllerDeps): Plan
     cancelActiveUpload();
     pickSeq += 1;
     if (carried.length > 0 && nextLayout) {
-      emitPdfSelection(format, mergePdfSelection([], carried, nextLayout));
+      applyMergedPdfSelection(format, [], carried, nextLayout);
       return;
     }
     emit({ ...INITIAL_PLAN_IMPORT_SNAPSHOT, format });
@@ -220,7 +240,7 @@ export function createPlanImportController(deps: PlanImportControllerDeps): Plan
     pickSeq += 1;
     const keepCurrent = state.phase === 'pick' || state.phase === 'ready' || state.phase === 'invalid-file';
     const current = keepCurrent ? state.pdfFiles.map((file) => file.asset) : [];
-    emitPdfSelection(state.format, mergePdfSelection(current, assets.map(cloneAsset), layout));
+    applyMergedPdfSelection(state.format, current, assets.map(cloneAsset), layout);
   };
 
   const removePdfFile = (index: number) => {
@@ -271,6 +291,9 @@ export function createPlanImportController(deps: PlanImportControllerDeps): Plan
   };
 
   const isSubmittable = (): boolean => {
+    if (state.phase !== 'ready' && state.phase !== 'error') {
+      return false;
+    }
     const layout = pdfLayoutForFormat(state.format);
     if (layout) {
       return (

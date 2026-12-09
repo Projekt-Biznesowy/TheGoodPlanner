@@ -311,13 +311,18 @@ export function createPlanImportHttpClient(options: PlanImportHttpOptions = {}):
       return Promise.resolve({ ok: false, error: 'invalid-input' });
     }
 
-    const formData = createFormData();
-    formData.append('cohortId', cohortId);
-    for (const [name, value] of request.extraFields) {
-      formData.append(name, value);
-    }
-    for (const file of request.files) {
-      appendFile(formData, file, request.mimeType);
+    let formData: PlanImportFormDataLike;
+    try {
+      formData = createFormData();
+      formData.append('cohortId', cohortId);
+      for (const [name, value] of request.extraFields) {
+        formData.append(name, value);
+      }
+      for (const file of request.files) {
+        appendFile(formData, file, request.mimeType);
+      }
+    } catch {
+      return Promise.resolve({ ok: false, error: 'invalid-input' });
     }
 
     const initialTotal = knownTotalSize(request.files);

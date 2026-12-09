@@ -220,6 +220,7 @@ test('inferGroupKind classifies dean, lab, exercise, language, elective, and oth
   assert.equal(inferGroupKind('grupa językowa J1 (mieszana)', 'LECTURE'), 'LANGUAGE');
   assert.equal(inferGroupKind('poziom C1 · GL4 + GL2', 'EXERCISE'), 'LANGUAGE');
   assert.equal(inferGroupKind('grupa obieralna 1', 'LECTURE'), 'ELECTIVE');
+  assert.equal(inferGroupKind('wybór W5', 'LECTURE'), 'ELECTIVE');
   assert.equal(inferGroupKind('gr. 2', 'LECTURE'), 'OTHER');
 });
 

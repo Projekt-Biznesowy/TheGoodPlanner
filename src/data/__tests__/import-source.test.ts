@@ -32,38 +32,72 @@ describe('import source', () => {
   });
 
   test('grid keeps only the last picked file', () => {
-    expect(mergePdfSelection([a], [b, c], 'grid')).toEqual([c]);
+    expect(mergePdfSelection([a], [b, c], 'grid')).toEqual({ ok: true, files: [c] });
   });
 
-  test('cards append new files and skip ones already picked', () => {
-    expect(mergePdfSelection([a], [a, b], 'cards')).toEqual([a, b]);
+  test('cards append new files and skip ones already picked with the same uri', () => {
+    expect(mergePdfSelection([a], [a, b], 'cards')).toEqual({ ok: true, files: [a, b] });
   });
 
-  test('cards compare files without a uri by name and size', () => {
+  test('cards keep two files without an identifying uri or lastModified even with the same name and size', () => {
     const noUri = { name: 'pon.pdf', size: 100 };
-    expect(mergePdfSelection([noUri], [{ ...noUri }], 'cards')).toEqual([noUri]);
+    const secondNoUri = { name: 'pon.pdf', size: 100 };
+    expect(mergePdfSelection([noUri], [secondNoUri], 'cards')).toEqual({
+      ok: true,
+      files: [noUri, secondNoUri],
+    });
   });
 
-  test('cards skip a file picked again even when the picker gave it a new uri', () => {
-    const again = { ...a, uri: 'file:///cache/DocumentPicker/other-copy/pon.pdf' };
-    expect(mergePdfSelection([a], [again], 'cards')).toEqual([a]);
+  test('cards keep two different pdf cards that have the same name and size when uris differ', () => {
+    const first = { name: 'plan.pdf', uri: 'file:///folder-a/plan.pdf', size: 100 };
+    const second = { name: 'plan.pdf', uri: 'file:///folder-b/plan.pdf', size: 100 };
+    expect(mergePdfSelection([first], [second], 'cards')).toEqual({
+      ok: true,
+      files: [first, second],
+    });
   });
 
   test('cards keep two files with the same name but different sizes', () => {
     const bigger = { ...a, uri: 'file:///cache/pon-2.pdf', size: 200 };
-    expect(mergePdfSelection([a], [bigger], 'cards')).toEqual([a, bigger]);
+    expect(mergePdfSelection([a], [bigger], 'cards')).toEqual({ ok: true, files: [a, bigger] });
   });
 
   test('cards treat web files with another modification time as different files', () => {
     const blob = new Blob(['x']);
     const first = { name: 'pon.pdf', size: 100, file: blob, lastModified: 1 };
     const edited = { name: 'pon.pdf', size: 100, file: blob, lastModified: 2 };
-    expect(mergePdfSelection([first], [{ ...first }], 'cards')).toEqual([first]);
-    expect(mergePdfSelection([first], [edited], 'cards')).toEqual([first, edited]);
+    expect(mergePdfSelection([first], [{ ...first }], 'cards')).toEqual({ ok: true, files: [first] });
+    expect(mergePdfSelection([first], [edited], 'cards')).toEqual({ ok: true, files: [first, edited] });
+  });
+
+  test('cards reject an eighth distinct file with an explicit error without truncating to seven', () => {
+    const seven = Array.from({ length: 7 }, (_, i) => ({
+      name: `d${i}.pdf`,
+      uri: `file:///d${i}.pdf`,
+      size: 100,
+    }));
+    const current = seven.slice(0, 5);
+    const added = [...seven.slice(5), { name: 'd7.pdf', uri: 'file:///d7.pdf', size: 100 }, { name: 'd8.pdf', uri: 'file:///d8.pdf', size: 100 }];
+
+    const result = mergePdfSelection(current, added, 'cards');
+
+    expect(result.ok).toBe(false);
+    expect(result).toMatchObject({ ok: false, issue: 'too-many-files', files: current });
+    expect(!result.ok && result.error).toContain('najwyżej 7');
+  });
+
+  test('cards allow picking duplicates when seven distinct files are already selected', () => {
+    const seven = Array.from({ length: 7 }, (_, i) => ({
+      name: `d${i}.pdf`,
+      uri: `file:///d${i}.pdf`,
+      size: 100,
+    }));
+
+    expect(mergePdfSelection(seven, [{ ...seven[0] }], 'cards')).toEqual({ ok: true, files: seven });
   });
 
   test('picking nothing keeps the current selection', () => {
-    expect(mergePdfSelection([a, b], [], 'cards')).toEqual([a, b]);
+    expect(mergePdfSelection([a, b], [], 'cards')).toEqual({ ok: true, files: [a, b] });
   });
 
   test('removes a file by its position', () => {

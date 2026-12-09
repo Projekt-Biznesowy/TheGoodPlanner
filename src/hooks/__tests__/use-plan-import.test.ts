@@ -607,18 +607,22 @@ describe('createPlanImportController with the pdf option', () => {
 
   test('blocks upload with a polish message when more than seven card files are picked', async () => {
     const { controller, pdfCalls } = setupController();
-    const eight = Array.from({ length: 8 }, (_, i) => ({ name: `dzien-${i}.pdf`, uri: `file:///d${i}.pdf`, size: 10 }));
+    const seven = Array.from({ length: 7 }, (_, i) => ({ name: `dzien-${i}.pdf`, uri: `file:///d${i}.pdf`, size: 10 }));
+    const extra = [{ name: 'dzien-7.pdf', uri: 'file:///d7.pdf', size: 10 }];
 
     controller.setFormat('pdf-cards');
-    controller.selectPdfFiles(eight);
+    controller.selectPdfFiles(seven.slice(0, 5));
+    controller.selectPdfFiles([...seven.slice(5), ...extra]);
 
     expect(controller.getSnapshot()).toMatchObject({ phase: 'invalid-file' });
     expect(controller.getSnapshot().pdfError).toContain('najwyżej 7');
+    expect(controller.getSnapshot().pdfFiles).toHaveLength(5);
     await controller.submit();
     expect(pdfCalls).toHaveLength(0);
 
-    controller.removePdfFile(7);
+    controller.selectPdfFiles(seven.slice(5));
     expect(controller.getSnapshot()).toMatchObject({ phase: 'ready', pdfError: null });
+    expect(controller.getSnapshot().pdfFiles).toHaveLength(7);
   });
 
   test('marks a non pdf file in the pdf option as invalid without calling the service', async () => {
