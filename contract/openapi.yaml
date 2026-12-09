@@ -146,7 +146,10 @@ paths:
           `report.warnings`; valid classes are still saved.
         - `201` with `status: ERROR`, `newCount: 0`: the reader ran but no class could be read. The import is recorded
           as failed and the current plan is not changed (same as an XLSX file with 0 valid rows).
-        - `413`, `422`: refused before anything is saved; the current plan is not changed.
+        - `400`, `413`, `422`, `503`: refused before anything is saved; the current plan is not changed.
+          `400 invalid-input` also covers two `file` parts with identical bytes (the same file picked twice).
+          `503 unavailable` means the server already runs its maximum number of PDF readers; retry later.
+        - `500 internal`: the reader itself failed (bug or missing interpreter); details are only logged.
       x-roles: [admin]
       x-permission-action: import-plan
       requestBody:
@@ -231,7 +234,7 @@ paths:
                     planHash: sha256:7b1e04c9a3d2f580
                     report:
                       warnings:
-                        - 'inf-st-fkplaner-pon.pdf · s. 1 · Nie udało się przypisać linii · Sala 0.12'
+                        - 'inf-st-fkplaner-pon.pdf · s. 1 · Linia nie pasuje do żadnego pola zajęć · Sala 0.12'
                       errors:
                         - 'Nie odczytano żadnych zajęć z pliku'
                     completedAt: '2026-12-09T10:20:00.000Z'
@@ -279,6 +282,16 @@ paths:
                   summary: Reader ran over the time limit
                   value:
                     error: pdf-reader-timeout
+        '500':
+          description: The PDF reader failed (a reader bug or a missing interpreter). Nothing is saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: internal
+        '503':
+          $ref: '#/components/responses/Unavailable'
 
   /plans/version:
     get:

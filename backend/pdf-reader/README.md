@@ -41,11 +41,11 @@ python read_pdf.py <file.pdf> [<file.pdf> ...] --layout grid|cards
 ```
 
 - `day`: `mon` … `sun`. `start`, `end`: `HH:MM`.
-- `kind`: `lecture`, `exercise`, `lab`, `project` or `other` (printed kind not recognized).
+- `kind`: `lecture`, `exercise`, `lab`, `project`, `language` or `other` (printed kind not recognized). In the grid, `K01`-style groups are `lab` and a subject starting with "Język" without a kind marker is `language`.
 - `group`, `room`, `lecturer`: string or `null`. `room` is `ONLINE` for online classes.
 - `week`: `A`, `B` or `null` (every week).
 - `page`: 1-based page of the class (of its time line for cards).
-- `warnings[].problem`: `unplaced-line` (a card line that is neither subject, group, room, lecturer nor week), `card-without-day` (a card before any day heading, dropped), `class-without-time` (a grid cell without hours, dropped), `unknown-week-marker` (a "Tydzień" line other than A or B, class kept as every week). `text` is the printed text. The backend formats them as `"<file> · s. <page> · <problem> · <text>"` with Polish problem labels.
+- `warnings[].problem`: `unplaced-line` (a card line that is neither subject, group, room, lecturer nor week), `card-without-day` (a card before any day heading, dropped), `class-without-time` (a grid cell without hours, dropped), `unknown-week-marker` (a "Tydzień" line other than A or B, class kept as every week), `unread-page` (a grid page after the first that has text but no grid, skipped; `text` is its first line). The grid reads every page; page 1 must be a grid. `text` is the printed text. The backend formats them as `"<file> · s. <page> · <problem> · <text>"` with Polish problem labels.
 
 On failure `classes` and `warnings` are empty and `error` is `{ "code", "file", "detail" }`; `detail` is English, for logs only.
 

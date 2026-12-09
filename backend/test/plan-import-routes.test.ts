@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import type { AccountsRepo, PrincipalRecord } from '../src/accounts/accounts-repo.ts';
 import { buildApp } from '../src/app.ts';
 import type { PlanImportRepo } from '../src/imports/import-repo.ts';
-import { MAX_XLSX_UPLOAD_BYTES } from '../src/imports/routes.ts';
+import { MAX_IMPORT_FILE_BYTES } from '../src/imports/routes.ts';
 import { stubAccountDeps } from './support/app-stubs.ts';
 import { createMemorySessionStore } from './support/memory-session-store.ts';
 
@@ -387,7 +387,7 @@ test('POST /imports/xlsx validates input fields, file signatures, cohort lookup,
         field: 'file',
         filename: 'huge.xlsx',
         contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        data: Buffer.alloc(MAX_XLSX_UPLOAD_BYTES + 1024, 0x50),
+        data: Buffer.alloc(MAX_IMPORT_FILE_BYTES + 1024, 0x50),
       },
     ],
   );

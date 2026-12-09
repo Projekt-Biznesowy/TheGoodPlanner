@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mapReaderOutput, type ReaderClass, type ReaderSuccess } from '../src/imports/pdf-reader-map.ts';
+import {
+  checkReaderOutput,
+  mapReaderOutput,
+  NO_CLASSES_READ,
+  type ReaderClass,
+  type ReaderSuccess,
+} from '../src/imports/pdf-reader-map.ts';
 
 function readerClass(overrides: Partial<ReaderClass> = {}): ReaderClass {
   return {
@@ -196,9 +202,79 @@ test('reader warnings are formatted with the original file name, page, Polish la
   ]);
 });
 
-test('zero classes map to an empty result with no errors', () => {
+test('zero classes map to an empty result with a no-classes-read error', () => {
   const result = mapReaderOutput(output([]));
 
   assert.deepEqual(result.entries, []);
-  assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.errors, [NO_CLASSES_READ]);
 });
+
+test('a language class maps to LANGUAGE without a warning', () => {
+  const result = mapReaderOutput(output([readerClass({ subject: 'Język angielski', kind: 'language' })]));
+
+  assert.equal(result.entries[0].classType, 'LANGUAGE');
+  assert.equal(result.entries[0].classTypeRaw, 'lek');
+  assert.deepEqual(result.warnings, []);
+});
+
+test('a K01 lab class makes a LAB group without a warning', () => {
+  const result = mapReaderOutput(output([readerClass({ kind: 'lab', group: 'K01' })]));
+
+  assert.equal(result.entries[0].classType, 'LAB');
+  assert.deepEqual(result.groups, [{ code: 'K01', kind: 'LAB', parentCode: null }]);
+  assert.deepEqual(result.warnings, []);
+});
+
+test('an unread grid page and an unknown problem code are both reported as warnings', () => {
+  const result = mapReaderOutput(
+    output([readerClass()], 'grid', [
+      { file: 'plan.pdf', page: 2, problem: 'unread-page', text: 'Legenda' },
+      { file: 'plan.pdf', page: 3, problem: 'something-new', text: 'x' },
+    ]),
+  );
+
+  assert.deepEqual(result.warnings, [
+    'plan.pdf · s. 2 · Strona bez siatki planu, pominięto · Legenda',
+    'plan.pdf · s. 3 · something-new · x',
+  ]);
+});
+
+test('checkReaderOutput accepts a well-formed success document', () => {
+  const doc = output([readerClass()]);
+
+  assert.deepEqual(checkReaderOutput(doc), { ok: true, output: doc });
+});
+
+for (const [label, overrides] of [
+  ['a date instead of a weekday', { day: '2026-12-01' }],
+  ['a time that is not HH:MM', { start: '9.30' }],
+  ['an end before the start', { start: '12:00', end: '10:00' }],
+  ['an unknown kind', { kind: 'seminar' }],
+  ['an empty subject', { subject: '  ' }],
+  ['a numeric room', { room: 12 }],
+  ['an unknown week', { week: 'C' }],
+] as const) {
+  test(`checkReaderOutput flags a class with ${label} as a class problem`, () => {
+    const doc = output([readerClass(overrides as unknown as Partial<ReaderClass>)]);
+
+    const checked = checkReaderOutput(doc);
+
+    assert.equal(checked.ok, false);
+    assert.ok(!checked.ok);
+    assert.equal(checked.reason, 'class');
+  });
+}
+
+for (const [label, doc] of [
+  ['null', null],
+  ['a document without classes', { layout: 'grid', error: null, warnings: [] }],
+  ['an unknown layout', { layout: 'table', error: null, classes: [], warnings: [] }],
+  ['a malformed warning', { layout: 'grid', error: null, classes: [], warnings: [{ page: 1 }] }],
+] as const) {
+  test(`checkReaderOutput flags ${label} as a shape problem`, () => {
+    const checked = checkReaderOutput(doc);
+
+    assert.ok(!checked.ok);
+    assert.equal(checked.reason, 'shape');
+  });
+}

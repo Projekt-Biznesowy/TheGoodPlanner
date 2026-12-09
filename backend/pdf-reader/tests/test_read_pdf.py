@@ -86,10 +86,16 @@ class ReadPdfTest(unittest.TestCase):
 
     def test_class_without_hours_is_dropped_with_a_warning(self):
         row = {"day": "mon", "start": "", "end": "", "subject": "Fizyka", "kind": "lecture", "group": "", "room": "", "lecturer": "", "page": 1, "text": "Fizyka W 30h"}
-        with mock.patch.object(grid_reader, "read", return_value=[row]):
+        with mock.patch.object(grid_reader, "read", return_value=([row], [])):
             code, doc = run_cli(IMF, "--layout", "grid")
         self.assertEqual((code, doc["classes"]), (0, []))
         self.assertEqual(doc["warnings"], [{"file": "imf-ft-1.pdf", "page": 1, "problem": "class-without-time", "text": "Fizyka W 30h"}])
+
+    def test_grid_page_warning_gets_the_file_name(self):
+        warning = {"page": 2, "problem": "unread-page", "text": "Legenda"}
+        with mock.patch.object(grid_reader, "read", return_value=([], [warning])):
+            _, doc = run_cli(IMF, "--layout", "grid")
+        self.assertEqual(doc["warnings"], [{"file": "imf-ft-1.pdf", **warning}])
 
     def test_zero_classes_is_a_success_with_an_empty_list(self):
         with mock.patch.object(card_reader, "page_lines", return_value=[(1, "Poniedziałek")]):

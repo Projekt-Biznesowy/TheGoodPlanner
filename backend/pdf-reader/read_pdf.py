@@ -54,10 +54,8 @@ def to_class(row, file_name, week):
 def read_file(path, layout):
     file_name = Path(path).name
     check_text_layer(path, file_name)
-    if layout == "grid":
-        rows, warnings = grid_reader.read(path, file_name), []
-    else:
-        rows, warnings = card_reader.read(path, file_name)
+    reader = grid_reader if layout == "grid" else card_reader
+    rows, warnings = reader.read(path, file_name)
     warnings = [{"file": file_name, **w} for w in warnings]
     classes = []
     for row in rows:

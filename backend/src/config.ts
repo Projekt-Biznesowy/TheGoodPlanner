@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { isIPv4, isIPv6 } from 'node:net';
 
@@ -265,4 +266,12 @@ export function loadPdfReaderConfig(env: NodeJS.ProcessEnv = process.env): PdfRe
     throw new Error(`PDF_READER_TIMEOUT_MS must be a whole number of milliseconds (1-${MAX_PDF_READER_TIMEOUT_MS})`);
   }
   return { pythonPath, timeoutMs };
+}
+
+export function pdfReaderStartupWarning(
+  config: PdfReaderConfig,
+  exists: (file: string) => boolean = existsSync,
+): string | null {
+  if (exists(config.pythonPath)) return null;
+  return `PDF reader interpreter not found at ${config.pythonPath}: POST /imports/pdf will answer 500 until PDF_READER_PYTHON or backend/pdf-reader/.venv is fixed`;
 }

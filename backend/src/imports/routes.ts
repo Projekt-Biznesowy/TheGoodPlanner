@@ -1,20 +1,22 @@
 import { Buffer } from 'node:buffer';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { PdfReaderConfig } from '../config.ts';
 import type { ImportPlanSuccess, PlanImportRepo } from './import-repo.ts';
 import type { PdfLayout } from './pdf-reader-map.ts';
-import { runPdfReader, type PdfInputFile } from './pdf-reader-runner.ts';
+import { createReaderSlots, runPdfReader, type PdfInputFile } from './pdf-reader-runner.ts';
 import {
   hasValidSpreadsheetSignature,
   InvalidXlsxError,
   parsePlanXlsx,
 } from './plan-parser.ts';
 
-export const MAX_XLSX_UPLOAD_BYTES = 10 * 1024 * 1024;
+export const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ALLOWED_EXTENSIONS = new Set(['.xlsx', '.xls']);
 const MAX_PDF_FILES = 7;
+export const MAX_CONCURRENT_PDF_READERS = 2;
 const PDF_LAYOUTS: readonly string[] = ['grid', 'cards'] satisfies PdfLayout[];
 const PDF_MAGIC = Buffer.from('%PDF');
 
@@ -30,6 +32,11 @@ function sanitizeFileName(raw: string | undefined): string | null {
     .trim()
     .slice(0, 255);
   return cleaned.length > 0 ? cleaned : null;
+}
+
+function hasDuplicateContent(files: PdfInputFile[]): boolean {
+  const hashes = new Set(files.map((file) => createHash('sha256').update(file.buffer).digest('hex')));
+  return hashes.size !== files.length;
 }
 
 function hasAllowedExtension(fileName: string): boolean {
@@ -67,6 +74,8 @@ export function importRoutes(
   app: FastifyInstance,
   { planImports, pdfReader }: { planImports: PlanImportRepo; pdfReader: PdfReaderConfig },
 ): void {
+  const readerSlots = createReaderSlots(MAX_CONCURRENT_PDF_READERS);
+
   app.post(
     '/imports/xlsx',
     { config: { access: { action: 'import-plan' } } },
@@ -167,7 +176,7 @@ export function importRoutes(
 
       try {
         for await (const part of request.parts({
-          limits: { fileSize: MAX_XLSX_UPLOAD_BYTES, files: MAX_PDF_FILES, fields: 10 },
+          limits: { fileSize: MAX_IMPORT_FILE_BYTES, files: MAX_PDF_FILES, fields: 10 },
         })) {
           if (part.type === 'field') {
             if (typeof part.value === 'string') {
@@ -177,11 +186,14 @@ export function importRoutes(
             continue;
           }
 
+          if (part.fieldname !== 'file') {
+            part.file.resume();
+            continue;
+          }
           const buffer = await part.toBuffer();
           if (part.file.truncated) {
             return reply.code(413).send({ error: 'file-too-large' });
           }
-          if (part.fieldname !== 'file') continue;
           const name = sanitizeFileName(part.filename);
           if (!name) missingName = true;
           files.push({ name: name ?? '', buffer });
@@ -201,7 +213,8 @@ export function importRoutes(
         missingName ||
         files.length < 1 ||
         files.length > MAX_PDF_FILES ||
-        (layout === 'grid' && files.length !== 1)
+        (layout === 'grid' && files.length !== 1) ||
+        hasDuplicateContent(files)
       ) {
         return reply.code(400).send({ error: 'invalid-input' });
       }
@@ -225,7 +238,19 @@ export function importRoutes(
         return reply.code(401).send({ error: 'unauthorized' });
       }
 
-      const outcome = await runPdfReader(files, layout as PdfLayout, pdfReader);
+      const release = readerSlots.tryAcquire();
+      if (!release) {
+        return reply.code(503).send({ error: 'unavailable' });
+      }
+      let outcome;
+      try {
+        outcome = await runPdfReader(files, layout as PdfLayout, {
+          ...pdfReader,
+          onCleanupError: (error) => request.log.warn({ err: error }, 'PDF reader temp folder not removed'),
+        });
+      } finally {
+        release();
+      }
       if (!outcome.ok) {
         if (outcome.error === 'reader-internal-error') {
           request.log.error({ detail: outcome.detail }, 'PDF reader failed');

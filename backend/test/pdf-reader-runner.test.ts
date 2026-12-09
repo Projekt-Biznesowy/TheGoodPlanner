@@ -1,16 +1,15 @@
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { loadPdfReaderConfig } from '../src/config.ts';
-import { runPdfReader } from '../src/imports/pdf-reader-runner.ts';
+import { loadPdfReaderConfig, pdfReaderStartupWarning } from '../src/config.ts';
+import { createReaderSlots, runPdfReader } from '../src/imports/pdf-reader-runner.ts';
+import { readerSkipReason } from './support/pdf-reader.ts';
 
 const FIXTURES = path.resolve(import.meta.dirname, '..', 'pdf-reader', 'tests', 'fixtures');
 const config = loadPdfReaderConfig();
-const skipWithoutPython = existsSync(config.pythonPath)
-  ? false
-  : `PDF reader interpreter not found at ${config.pythonPath}; create backend/pdf-reader/.venv`;
+const skipWithoutPython = readerSkipReason(config.pythonPath);
 
 function fixture(name: string) {
   return { name, buffer: readFileSync(path.join(FIXTURES, name)) };
@@ -113,4 +112,79 @@ test('loadPdfReaderConfig rejects a non numeric or out of range limit', () => {
   for (const value of ['abc', '0', '-5', '1.5', '999999999']) {
     assert.throws(() => loadPdfReaderConfig({ PDF_READER_TIMEOUT_MS: value }), /PDF_READER_TIMEOUT_MS/);
   }
+});
+
+function fakeReader(t: { after: (fn: () => void) => void }, document: unknown, exitCode = 0) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'fake-reader-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const scriptPath = path.join(dir, 'reader.mjs');
+  writeFileSync(scriptPath, `process.stdout.write(${JSON.stringify(JSON.stringify(document))}); process.exitCode = ${exitCode};`);
+  return { pythonPath: process.execPath, scriptPath, timeoutMs: 10_000 };
+}
+
+const PDF = { name: 'plan.pdf', buffer: Buffer.from('%PDF-') };
+const CLASS = {
+  file: 'file-0.pdf',
+  page: 1,
+  day: 'mon',
+  start: '10:30',
+  end: '12:00',
+  subject: 'Algebra',
+  kind: 'lecture',
+  group: null,
+  room: null,
+  lecturer: null,
+  week: null,
+};
+
+test('a reader class with a date instead of a weekday gives pdf-unknown-layout', async (t) => {
+  const options = fakeReader(t, { layout: 'grid', error: null, classes: [{ ...CLASS, day: '2026-12-01' }], warnings: [] });
+
+  const outcome = await runPdfReader([PDF], 'grid', options);
+
+  assert.deepEqual(outcome, { ok: false, error: 'pdf-unknown-layout' });
+});
+
+test('a reader success document of the wrong shape gives reader-internal-error', async (t) => {
+  const options = fakeReader(t, { layout: 'grid', error: null, classes: 'none', warnings: [] });
+
+  const outcome = await runPdfReader([PDF], 'grid', options);
+
+  assert.ok(!outcome.ok);
+  assert.equal(outcome.error, 'reader-internal-error');
+});
+
+test('a well-formed reader document is mapped to entries with the uploaded file name', async (t) => {
+  const options = fakeReader(t, {
+    layout: 'grid',
+    error: null,
+    classes: [CLASS],
+    warnings: [{ file: 'file-0.pdf', page: 2, problem: 'unread-page', text: 'Legenda' }],
+  });
+
+  const outcome = await runPdfReader([PDF], 'grid', options);
+
+  assert.ok(outcome.ok);
+  assert.equal(outcome.parsed.entries.length, 1);
+  assert.deepEqual(outcome.parsed.warnings, ['plan.pdf · s. 2 · Strona bez siatki planu, pominięto · Legenda']);
+});
+
+test('reader slots refuse a start above the limit until one is released', () => {
+  const slots = createReaderSlots(1);
+
+  const release = slots.tryAcquire();
+  assert.ok(release);
+  assert.equal(slots.tryAcquire(), null);
+  release();
+  release();
+  const again = slots.tryAcquire();
+  assert.ok(again);
+  assert.equal(slots.tryAcquire(), null);
+});
+
+test('pdfReaderStartupWarning names a missing interpreter and is silent when it exists', () => {
+  const config = { pythonPath: '/opt/missing/python', timeoutMs: 1000 };
+
+  assert.match(pdfReaderStartupWarning(config, () => false) ?? '', /\/opt\/missing\/python/);
+  assert.equal(pdfReaderStartupWarning(config, () => true), null);
 });

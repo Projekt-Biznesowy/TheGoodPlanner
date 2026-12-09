@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { Pool } from 'pg';
@@ -9,18 +9,18 @@ import { hashPassword } from '../src/accounts/password.ts';
 import { buildApp } from '../src/app.ts';
 import { loadPdfReaderConfig, type PdfReaderConfig } from '../src/config.ts';
 import { createPlanImportRepo } from '../src/imports/import-repo.ts';
-import { MAX_XLSX_UPLOAD_BYTES } from '../src/imports/routes.ts';
+import { mapReaderOutput } from '../src/imports/pdf-reader-map.ts';
+import { MAX_CONCURRENT_PDF_READERS, MAX_IMPORT_FILE_BYTES } from '../src/imports/routes.ts';
 import { createPgSessionStore } from '../src/session/pg-session-store.ts';
 import { buildEmptyPagePdf, buildTextPdf } from './support/pdf-files.ts';
+import { readerSkipReason } from './support/pdf-reader.ts';
 import { stubAccountDeps } from './support/app-stubs.ts';
 import { assignRole } from './support/groups.ts';
 import { createMigratedTestDatabase } from './support/test-db.ts';
 
 const FIXTURES = path.resolve(import.meta.dirname, '..', 'pdf-reader', 'tests', 'fixtures');
 const readerConfig = loadPdfReaderConfig();
-const skipWithoutPython = existsSync(readerConfig.pythonPath)
-  ? false
-  : `PDF reader interpreter not found at ${readerConfig.pythonPath}; create backend/pdf-reader/.venv`;
+const skipWithoutPython = readerSkipReason(readerConfig.pythonPath);
 
 const IMF = readFileSync(path.join(FIXTURES, 'imf-ft-1.pdf'));
 const CARDS = readFileSync(path.join(FIXTURES, 'inf-st-fkplaner.pdf'));
@@ -130,11 +130,45 @@ async function setup(t: Parameters<typeof createMigratedTestDatabase>[0], pdfRea
     return rows.rows.map((row) => row.status);
   }
 
-  return { pool, app, cohortId, adminToken, upload, planState, importRows };
+  async function seedPlan() {
+    const admin = await pool.query<{ id: string }>("SELECT id FROM app_user WHERE email = 'admin@pk.edu.pl'");
+    const parsed = mapReaderOutput({
+      layout: 'grid',
+      error: null,
+      warnings: [],
+      classes: [
+        {
+          file: 'seed.pdf',
+          page: 1,
+          day: 'mon',
+          start: '10:30',
+          end: '12:00',
+          subject: 'Algebra',
+          kind: 'lecture',
+          group: null,
+          room: 'F101',
+          lecturer: 'ABc',
+          week: null,
+        },
+      ],
+    });
+    await createPlanImportRepo(pool).importPlan({
+      cohortId,
+      uploadedBy: admin.rows[0].id,
+      fileName: 'seed.pdf',
+      fileBuffer: Buffer.from('%PDF-seed'),
+      parsed,
+    });
+    const state = await planState();
+    assert.equal(state.series, 1);
+    return state;
+  }
+
+  return { pool, app, cohortId, adminToken, upload, planState, importRows, seedPlan };
 }
 
 test('admin imports the IMF grid pdf into 15 classes with an xlsx-shaped report and a bumped plan version', { skip: skipWithoutPython }, async (t) => {
-  const { cohortId, adminToken, upload, planState } = await setup(t);
+  const { pool, cohortId, adminToken, upload, planState } = await setup(t);
   const before = await planState();
 
   const res = await upload(adminToken, { cohortId, layout: 'grid' }, [{ filename: 'imf-ft-1.pdf', data: IMF }]);
@@ -148,12 +182,24 @@ test('admin imports the IMF grid pdf into 15 classes with an xlsx-shaped report 
   assert.equal(body.fileSha256, createHash('sha256').update(IMF).digest('hex'));
   assert.equal(body.newCount, 15);
   assert.deepEqual(body.report.errors, []);
-  assert.ok(Array.isArray(body.report.warnings));
-  assert.ok(body.report.warnings.every((warning: unknown) => typeof warning === 'string'));
+  assert.deepEqual(body.report.warnings, []);
   assert.equal(body.planVersion, before.version + 1);
   assert.equal(res.headers['x-plan-version'], String(body.planVersion));
   assert.ok(body.planHash.startsWith('sha256:'));
   assert.equal((await planState()).series, 15);
+  const types = await pool.query<{ class_type: string; count: string }>(
+    'SELECT class_type, count(*) FROM class_series WHERE cohort_id = $1 GROUP BY class_type ORDER BY class_type::text',
+    [cohortId],
+  );
+  assert.deepEqual(
+    types.rows.map((row) => [row.class_type, Number(row.count)]),
+    [
+      ['EXERCISE', 2],
+      ['LAB', 5],
+      ['LANGUAGE', 1],
+      ['LECTURE', 7],
+    ],
+  );
 });
 
 test('several card pdfs in one request are saved as one plan with week A and week B mapped', { skip: skipWithoutPython }, async (t) => {
@@ -198,20 +244,20 @@ test('a second pdf import replaces the first plan and bumps the version again', 
 });
 
 test('a pdf without a text layer gives 422 pdf-no-text-layer and leaves the plan unchanged', { skip: skipWithoutPython }, async (t) => {
-  const { cohortId, adminToken, upload, planState, importRows } = await setup(t);
-  const before = await planState();
+  const { cohortId, adminToken, upload, planState, importRows, seedPlan } = await setup(t);
+  const before = await seedPlan();
 
   const res = await upload(adminToken, { cohortId, layout: 'grid' }, [{ filename: 'scan.pdf', data: buildEmptyPagePdf() }]);
 
   assert.equal(res.statusCode, 422);
   assert.deepEqual(res.json(), { error: 'pdf-no-text-layer' });
   assert.deepEqual(await planState(), before);
-  assert.deepEqual(await importRows(), []);
+  assert.deepEqual(await importRows(), ['COMPLETED']);
 });
 
 test('a card print sent as grid gives 422 pdf-unknown-layout and leaves the plan unchanged', { skip: skipWithoutPython }, async (t) => {
-  const { cohortId, adminToken, upload, planState } = await setup(t);
-  const before = await planState();
+  const { cohortId, adminToken, upload, planState, seedPlan } = await setup(t);
+  const before = await seedPlan();
 
   const res = await upload(adminToken, { cohortId, layout: 'grid' }, [{ filename: 'pon.pdf', data: CARDS }]);
 
@@ -261,6 +307,46 @@ test('cards with eight files gives 400 invalid-input', async (t) => {
   assert.deepEqual(res.json(), { error: 'invalid-input' });
 });
 
+test('the same card file sent twice in one request gives 400 invalid-input and leaves the plan unchanged', async (t) => {
+  const { cohortId, adminToken, upload, planState, seedPlan } = await setup(t);
+  const before = await seedPlan();
+
+  const res = await upload(adminToken, { cohortId, layout: 'cards' }, [
+    { filename: 'pon.pdf', data: CARDS },
+    { filename: 'pon (1).pdf', data: CARDS },
+  ]);
+
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(res.json(), { error: 'invalid-input' });
+  assert.deepEqual(await planState(), before);
+});
+
+test('a file part under another field name is ignored', { skip: skipWithoutPython }, async (t) => {
+  const { cohortId, adminToken, upload } = await setup(t);
+
+  const res = await upload(adminToken, { cohortId, layout: 'grid' }, [
+    { filename: 'imf-ft-1.pdf', data: IMF },
+    { filename: 'notes.pdf', data: CARDS, field: 'attachment' },
+  ]);
+
+  assert.equal(res.statusCode, 201);
+  assert.equal(res.json().fileName, 'imf-ft-1.pdf');
+});
+
+test('imports above the reader concurrency limit get 503 unavailable', { skip: skipWithoutPython }, async (t) => {
+  const { cohortId, adminToken, upload } = await setup(t);
+
+  const responses = await Promise.all(
+    Array.from({ length: MAX_CONCURRENT_PDF_READERS + 1 }, () =>
+      upload(adminToken, { cohortId, layout: 'grid' }, [{ filename: 'imf-ft-1.pdf', data: IMF }]),
+    ),
+  );
+
+  const codes = responses.map((res) => res.statusCode).sort();
+  assert.deepEqual(codes, [...Array(MAX_CONCURRENT_PDF_READERS).fill(201), 503]);
+  assert.deepEqual(responses.find((res) => res.statusCode === 503)?.json(), { error: 'unavailable' });
+});
+
 test('a request without files gives 400 invalid-input', async (t) => {
   const { cohortId, adminToken, upload } = await setup(t);
 
@@ -294,6 +380,7 @@ test('a pdf with no readable classes is recorded as a failed import and the plan
   const body = res.json();
   assert.equal(body.status, 'ERROR');
   assert.equal(body.newCount, 0);
+  assert.deepEqual(body.report.errors, ['Nie odczytano żadnych zajęć z pliku']);
   assert.equal(body.planVersion, before.version);
   assert.deepEqual(await planState(), before);
   assert.deepEqual((await importRows()).sort(), ['COMPLETED', 'ERROR']);
@@ -316,9 +403,9 @@ test('lines the reader cannot place become warnings while the valid classes are 
 });
 
 test('a file over 10 MB gives 413 file-too-large and leaves the plan unchanged', async (t) => {
-  const { cohortId, adminToken, upload, planState } = await setup(t);
-  const before = await planState();
-  const big = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(MAX_XLSX_UPLOAD_BYTES + 1024)]);
+  const { cohortId, adminToken, upload, planState, seedPlan } = await setup(t);
+  const before = await seedPlan();
+  const big = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(MAX_IMPORT_FILE_BYTES + 1024)]);
 
   const res = await upload(adminToken, { cohortId, layout: 'grid' }, [{ filename: 'big.pdf', data: big }]);
 
@@ -328,8 +415,8 @@ test('a file over 10 MB gives 413 file-too-large and leaves the plan unchanged',
 });
 
 test('a file that does not start with %PDF gives 422 invalid-pdf and leaves the plan unchanged', async (t) => {
-  const { cohortId, adminToken, upload, planState } = await setup(t);
-  const before = await planState();
+  const { cohortId, adminToken, upload, planState, seedPlan } = await setup(t);
+  const before = await seedPlan();
 
   const res = await upload(adminToken, { cohortId, layout: 'grid' }, [
     { filename: 'fake.pdf', data: Buffer.from('PK\x03\x04 not a pdf') },
@@ -350,8 +437,8 @@ test('a pdf with a wrong file extension gives 422 invalid-pdf', async (t) => {
 });
 
 test('one invalid file among several gives 422 invalid-pdf for the whole request', async (t) => {
-  const { cohortId, adminToken, upload, planState } = await setup(t);
-  const before = await planState();
+  const { cohortId, adminToken, upload, planState, seedPlan } = await setup(t);
+  const before = await seedPlan();
 
   const res = await upload(adminToken, { cohortId, layout: 'cards' }, [
     { filename: 'pon.pdf', data: CARDS },
@@ -364,8 +451,8 @@ test('one invalid file among several gives 422 invalid-pdf for the whole request
 });
 
 test('a reader that runs over the time limit gives 422 pdf-reader-timeout and leaves the plan unchanged', { skip: skipWithoutPython }, async (t) => {
-  const { cohortId, adminToken, upload, planState } = await setup(t, { ...readerConfig, timeoutMs: 1 });
-  const before = await planState();
+  const { cohortId, adminToken, upload, planState, seedPlan } = await setup(t, { ...readerConfig, timeoutMs: 1 });
+  const before = await seedPlan();
 
   const res = await upload(adminToken, { cohortId, layout: 'grid' }, [{ filename: 'imf-ft-1.pdf', data: IMF }]);
 
@@ -376,8 +463,8 @@ test('a reader that runs over the time limit gives 422 pdf-reader-timeout and le
 
 test('a missing reader interpreter gives 500 without leaking the detail', async (t) => {
   const missing = path.join(FIXTURES, 'no-such-python');
-  const { cohortId, adminToken, upload, planState } = await setup(t, { pythonPath: missing, timeoutMs: 5000 });
-  const before = await planState();
+  const { cohortId, adminToken, upload, planState, seedPlan } = await setup(t, { pythonPath: missing, timeoutMs: 5000 });
+  const before = await seedPlan();
 
   const res = await upload(adminToken, { cohortId, layout: 'grid' }, [{ filename: 'imf-ft-1.pdf', data: IMF }]);
 

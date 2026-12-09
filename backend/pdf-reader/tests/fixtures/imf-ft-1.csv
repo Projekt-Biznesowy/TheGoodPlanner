@@ -2,15 +2,15 @@ day,start,end,subject,kind,group,room,lecturer
 mon,10:30,12:45,Procesy chemiczne w inzynierii materiałowej,lecture,,F202,ADa
 mon,13:00,14:30,Ekonomia,lecture,,F110,VSh
 mon,14:45,15:30,Wstęp do pr.,lecture,,F112,ASz
-mon,15:45,18:00,Wstęp do pr.,other,K01,F112,ASz
+mon,15:45,18:00,Wstęp do pr.,lab,K01,F112,ASz
 tue,09:45,11:15,Podstawy fizyki,lecture,,F101,MPo
 tue,11:30,13:00,Podstawy fizyki,exercise,,F101,MPo
 tue,13:15,14:45,Opracowanie danych doświadczalnych,lecture,,F205,KWo
-tue,15:00,17:30,Wstęp do programowania,other,K02,F108,ASz
+tue,15:00,17:30,Wstęp do programowania,lab,K02,F108,ASz
 wed,08:00,09:30,Analiza matematyczna,lecture,,F204,ABi
 wed,09:45,12:00,Analiza matematyczna,exercise,,F204,ABi
-wed,13:15,14:45,Język angielski,other,,F206,ZMa
+wed,13:15,14:45,Język angielski,language,,F206,ZMa
 fri,08:45,10:15,Technologia informacyjna,lecture,,F110,PKa
-fri,10:30,12:00,Technologia informacyjna,other,K01,F205,PKa
-fri,10:30,12:00,Technologia informacyjna,other,K02,F205,PKa
+fri,10:30,12:00,Technologia informacyjna,lab,K01,F205,PKa
+fri,10:30,12:00,Technologia informacyjna,lab,K02,F205,PKa
 fri,12:15,14:30,Laboratorium fizyczne,lab,,F115,"NNo, BBu"

@@ -1,8 +1,8 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { mapReaderOutput, type PdfLayout, type ReaderSuccess } from './pdf-reader-map.ts';
+import { checkReaderOutput, mapReaderOutput, type PdfLayout } from './pdf-reader-map.ts';
 import type { ParsePlanResult } from './plan-parser.ts';
 
 export type PdfReaderFileError =
@@ -26,6 +26,7 @@ export interface PdfReaderOptions {
   timeoutMs: number;
   maxStdoutBytes?: number;
   scriptPath?: string;
+  onCleanupError?: (error: unknown) => void;
 }
 
 const DEFAULT_SCRIPT_PATH = path.resolve(import.meta.dirname, '..', '..', 'pdf-reader', 'read_pdf.py');
@@ -37,6 +38,7 @@ const FILE_ERRORS: readonly string[] = [
   'pdf-unknown-layout',
 ] satisfies PdfReaderFileError[];
 const INHERITED_ENV = ['PATH', 'SystemRoot', 'SYSTEMROOT', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL'];
+const KILL_WAIT_MS = 5_000;
 
 interface RawRun {
   kind: 'exit' | 'timeout' | 'overflow' | 'spawn-error';
@@ -53,20 +55,33 @@ function childEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-function killTree(pid: number | undefined): void {
-  if (pid === undefined) return;
+function waitForClose(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, KILL_WAIT_MS);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    child.once('close', done);
+    child.once('error', done);
+  });
+}
+
+async function killTree(child: ChildProcess): Promise<void> {
+  if (child.pid === undefined) return;
+  const closed = waitForClose(child);
   if (process.platform === 'win32') {
-    spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on(
-      'error',
-      () => {},
-    );
-    return;
+    const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    await waitForClose(killer);
+  } else {
+    try {
+      process.kill(child.pid, 'SIGKILL');
+    } catch {
+      // already gone
+    }
   }
-  try {
-    process.kill(pid, 'SIGKILL');
-  } catch {
-    // already gone
-  }
+  await closed;
 }
 
 function runProcess(command: string, args: string[], timeoutMs: number, maxStdoutBytes: number): Promise<RawRun> {
@@ -87,17 +102,19 @@ function runProcess(command: string, args: string[], timeoutMs: number, maxStdou
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      if (kind !== 'exit') {
-        killTree(child.pid);
-        child.stdout.destroy();
-        child.stderr.destroy();
-      }
-      resolve({
+      const result: RawRun = {
         kind,
         code,
         stdout: Buffer.concat(stdout).toString('utf8'),
         stderr: Buffer.concat(stderr).toString('utf8'),
-      });
+      };
+      if (kind === 'exit' || kind === 'spawn-error') {
+        resolve(result);
+        return;
+      }
+      child.stdout.destroy();
+      child.stderr.destroy();
+      void killTree(child).then(() => resolve(result));
     };
 
     const timer = setTimeout(() => finish('timeout'), timeoutMs);
@@ -121,6 +138,26 @@ function runProcess(command: string, args: string[], timeoutMs: number, maxStdou
   });
 }
 
+export interface ReaderSlots {
+  tryAcquire(): (() => void) | null;
+}
+
+export function createReaderSlots(max: number): ReaderSlots {
+  let active = 0;
+  return {
+    tryAcquire() {
+      if (active >= max) return null;
+      active += 1;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        active -= 1;
+      };
+    },
+  };
+}
+
 function internal(detail: string): PdfReaderOutcome {
   return { ok: false, error: 'reader-internal-error', detail };
 }
@@ -130,7 +167,7 @@ function interpret(run: RawRun, displayNames: Map<string, string>): PdfReaderOut
   if (run.kind === 'spawn-error') return internal('cannot start the PDF reader interpreter');
   if (run.kind === 'overflow') return internal('PDF reader output exceeded the size limit');
 
-  let output: { error: { code?: unknown } | null; classes?: unknown; warnings?: unknown; layout?: unknown };
+  let output: { error?: { code?: unknown } | null };
   try {
     output = JSON.parse(run.stdout);
   } catch {
@@ -142,8 +179,11 @@ function interpret(run: RawRun, displayNames: Map<string, string>): PdfReaderOut
       return { ok: false, error: output.error.code as PdfReaderFileError };
     }
   }
-  if (run.code === 0 && output.error === null && Array.isArray(output.classes) && Array.isArray(output.warnings)) {
-    return { ok: true, parsed: mapReaderOutput(output as unknown as ReaderSuccess, displayNames) };
+  if (run.code === 0) {
+    const checked = checkReaderOutput(output);
+    if (checked.ok) return { ok: true, parsed: mapReaderOutput(checked.output, displayNames) };
+    if (checked.reason === 'class') return { ok: false, error: 'pdf-unknown-layout' };
+    return internal(`PDF reader exit 0: ${checked.detail}`);
   }
   return internal(`PDF reader exit ${run.code}: ${run.stderr.slice(-500)}`);
 }
@@ -173,6 +213,8 @@ export async function runPdfReader(
   } catch (error) {
     return internal(error instanceof Error ? error.message : 'PDF reader runner failed');
   } finally {
-    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch((error: unknown) =>
+      options.onCleanupError?.(error),
+    );
   }
 }

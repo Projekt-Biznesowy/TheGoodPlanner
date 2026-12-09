@@ -5,7 +5,7 @@ import pdfplumber
 from reader_error import UNKNOWN_LAYOUT, ReaderError
 
 FIELDS = ["day", "start", "end", "subject", "kind", "group", "room", "lecturer", "week"]
-GLYPHS = {"": ":", "": "–", "": "—"}
+GLYPHS = {"\ue092": ":", "\ue089": "\u2013", "\ue08b": "\u2014"}
 DAYS = {
     "poniedziałek": "mon",
     "wtorek": "tue",

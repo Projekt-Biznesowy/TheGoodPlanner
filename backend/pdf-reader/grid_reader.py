@@ -16,6 +16,8 @@ LECT = re.compile(r"\b[A-Z]\d,\s*[A-Z]{2,4}\b|\b[A-Z]{2,3}[a-z]{1,2}\b(?:,\s*[A-
 KIND_WORD = re.compile(r"\b(W|Ćw|Ć|Cw|L)\s+\d+h?\b|\bWYKŁAD\b")
 KIND_IDS = {"W": "lecture", "WYKŁAD": "lecture", "Ć": "exercise", "Ćw": "exercise", "Cw": "exercise", "L": "lab"}
 GROUP_KINDS = {"w": "lecture", "c": "exercise", "l": "lab", "p": "project"}
+COMPUTER_LAB_KIND = "lab"
+LANGUAGE = re.compile(r"^Język\b")
 NOISE = re.compile(r"\b\d+h\b|\b\d+\s+grupy\b|\bgrupy\b")
 
 
@@ -72,7 +74,7 @@ def parse_cell(text):
     g = GROUP.search(text)
     if g:
         row["group"] = g[0]
-        row["kind"] = GROUP_KINDS.get(g[1] or "", "")
+        row["kind"] = GROUP_KINDS.get(g[1], "") if g[1] else COMPUTER_LAB_KIND
         text = text.replace(g[0], " ")
     r = ROOM.search(text)
     if r:
@@ -88,6 +90,8 @@ def parse_cell(text):
         text = text.replace(lec[0], " ", 1)
     row["lecturer"] = re.sub(r",\s*", ", ", row["lecturer"])
     row["subject"] = re.sub(r"\s+", " ", NOISE.sub(" ", text)).strip(" /,")
+    if not row["kind"] and LANGUAGE.match(row["subject"]):
+        row["kind"] = "language"
     row["kind"] = row["kind"] or ("other" if row["subject"] else "")
     return row
 
@@ -148,6 +152,20 @@ def read_page(page, file_name, cfg=IMF):
     return sorted(rows, key=lambda r: (r["day"], r["start"], r["group"]))
 
 
+def first_line(page):
+    return ((page.extract_text() or "").strip().splitlines() or [""])[0][:80]
+
+
 def read(path, file_name):
+    rows, warnings = [], []
     with pdfplumber.open(path) as pdf:
-        return read_page(pdf.pages[0], file_name)
+        for index, page in enumerate(pdf.pages):
+            if index > 0 and not page.chars:
+                continue
+            try:
+                rows += read_page(page, file_name)
+            except ReaderError:
+                if index == 0:
+                    raise
+                warnings.append({"page": page.page_number, "problem": "unread-page", "text": first_line(page)})
+    return rows, warnings
