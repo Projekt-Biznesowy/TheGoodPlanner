@@ -64,9 +64,12 @@ function backendEnvValue(key) {
   return process.env[key] ?? readEnvFileValue(path.join(backendDir, '.env'), key);
 }
 
+function rootEnvValue(key) {
+  return process.env[key] ?? readEnvFileValue(path.join(root, '.env'), key);
+}
+
 function hasRootEnvKey(key) {
-  const value = process.env[key] ?? readEnvFileValue(path.join(root, '.env'), key);
-  return value.trim() !== '';
+  return rootEnvValue(key).trim() !== '';
 }
 
 function checkPrerequisites() {
@@ -197,7 +200,7 @@ step('Preparing the PDF reader venv');
 ensureReaderVenv(python);
 
 const apiUrl =
-  process.env.EXPO_PUBLIC_API_URL?.trim() || `http://localhost:${backendEnvValue('PORT').trim() || '3000'}`;
+  rootEnvValue('EXPO_PUBLIC_API_URL').trim() || `http://localhost:${backendEnvValue('PORT').trim() || '3000'}`;
 if (!hasRootEnvKey('EXPO_PUBLIC_DEFAULT_COHORT_ID')) {
   console.warn(
     'dev:all: EXPO_PUBLIC_DEFAULT_COHORT_ID is not set (shell or root .env); the import screen will not know the target cohort. See SETUP.md.',

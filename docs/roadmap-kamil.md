@@ -10,9 +10,9 @@ Needs once: Node 24, Docker Desktop (running), Python 3.13 (`py -3.13 --version`
 npm run dev:all
 ```
 
-Then open http://localhost:8081, sign in as the admin, go to the import screen and pick a PDF (the PDF option on that screen arrives with SCRUM-100; the endpoint with SCRUM-99.5).
+Then open http://localhost:8081, sign in as the admin, go to the import screen and pick a PDF (the PDF option on that screen arrives with SCRUM-100; `POST /imports/pdf` exists since SCRUM-99).
 
-What the command does, in order: checks the prerequisites and stops with one line each when one is missing, starts PostgreSQL and Mailpit (`docker compose up -d --wait`), applies migrations, creates `backend/pdf-reader/.venv` if it is missing or `requirements.txt` changed, then starts the backend (`[api]`) and the Expo web app (`[web]`) side by side, with `EXPO_PUBLIC_API_URL` pointing at the local backend unless you set it. Ctrl+C stops both; if one dies the other is stopped. The script is `scripts/dev-all.mjs`.
+What the command does, in order: checks the prerequisites and stops with one line each when one is missing, starts PostgreSQL and Mailpit (`docker compose up -d --wait`), applies migrations, creates `backend/pdf-reader/.venv` if it is missing or `requirements.txt` changed, then starts the backend (`[api]`) and the Expo web app (`[web]`) side by side, with `EXPO_PUBLIC_API_URL` pointing at the local backend unless you set it in the shell or in the root `.env`. Ctrl+C stops both; if one dies the other is stopped. The script is `scripts/dev-all.mjs`.
 
 How the reader works: `spikes/SCRUM-79-pdf-demo/pdfplumber.md`; its own CLI and tests: `backend/pdf-reader/README.md`.
 
@@ -26,13 +26,12 @@ How the reader works: `spikes/SCRUM-79-pdf-demo/pdfplumber.md`; its own CLI and 
 
 ### 1. SCRUM-99 PDF import on the backend (section: plan-import)
 
-Branch `feat/SCRUM-99-pdf-import-backend`. The first conversation adds the steps to `docs/sections/plan-import/plan-import_todo.md`. Planned order:
+Branch `feat/SCRUM-99-pdf-import-backend`. Steps and their state are in `docs/sections/plan-import/plan-import_todo.md`. Done in this order: contract first, then the items below.
 
 1. Reader package: move `read_cards.py` and the grid extractor out of `spikes/` into `backend/pdf-reader/` as one CLI that takes PDF paths and a layout and prints JSON to stdout; Python tests move with it.
 2. One command: root `npm run dev:all` and the Python setup in `backend/README.md` (the "Run it" section above becomes true).
 3. Runner in Node: spawn the reader with a time limit, map its JSON to `ParsePlanResult` (`backend/src/imports/plan-parser.ts`), unit tests with the sample PDFs.
 4. `POST /imports/pdf`: admin only, up to 7 files, 10 MB, `%PDF` magic bytes, layout field (`grid` or `cards`), saved through `import-repo.ts`; 422 for a scan or an unknown layout; integration tests for every acceptance criterion.
-5. Contract: `POST /imports/pdf` in `contract/openapi.yaml`, note to the team.
 
 Done when: the seven acceptance criteria of SCRUM-99 have tests and the backend definition of done is green.
 
@@ -57,5 +56,5 @@ Done when: the four acceptance criteria of SCRUM-86 have tests (cancel, 403 on a
 ## Risks
 
 - The FK Planer reader was written and scored on one sample (8/8 is an upper bound) and depends on the browser print settings.
-- Python next to Node is a second runtime on every machine and in CI; CI needs a Python job for the reader tests.
+- Python next to Node is a second runtime on every machine and in CI (CI installs it and runs the reader tests and `pip-audit`).
 - FK Planer also has an Excel export and a JSON snapshot, which are better sources than a printed PDF for Informatyka (SCRUM-81 findings).

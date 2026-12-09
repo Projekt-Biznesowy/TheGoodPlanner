@@ -81,7 +81,7 @@ Jednorazowo potrzebujesz:
    ```
    UUID rocznika (po `npm --prefix backend run db:seed` lub `db:seed-plan`) odczytasz poleceniem `docker compose -f backend/docker-compose.yml exec db psql -U planner -d planner -c "select id, academic_year, semester from cohort"`. Bez tej zmiennej ekran importu pokaże "nie skonfigurowano".
 
-Komenda po kolei: sprawdza wymagania (Docker, `backend/.env`, Python 3.13, `backend/node_modules`), uruchamia PostgreSQL i Mailpit (`docker compose up -d --wait`), stosuje migracje, tworzy `backend/pdf-reader/.venv` z `requirements.txt` (tylko gdy brak środowiska albo zmienił się plik wymagań), po czym uruchamia backend (`[api]`) i Expo web (`[web]`) obok siebie z `EXPO_PUBLIC_API_URL=http://localhost:3000` (port z `PORT` w `backend/.env`; własna wartość `EXPO_PUBLIC_API_URL` ma pierwszeństwo). Aplikacja: http://localhost:8081. Ctrl+C zatrzymuje oba procesy; gdy jeden zakończy się sam, drugi też jest zatrzymywany.
+Komenda po kolei: sprawdza wymagania (Docker, `backend/.env`, Python 3.13, `backend/node_modules`), uruchamia PostgreSQL i Mailpit (`docker compose up -d --wait`), stosuje migracje, tworzy `backend/pdf-reader/.venv` z `requirements.txt` (tylko gdy brak środowiska albo zmienił się plik wymagań), po czym uruchamia backend (`[api]`) i Expo web (`[web]`) obok siebie z `EXPO_PUBLIC_API_URL=http://localhost:3000` (port z `PORT` w `backend/.env`; własna wartość `EXPO_PUBLIC_API_URL` z powłoki albo z głównego `.env` ma pierwszeństwo). Aplikacja: http://localhost:8081. Ctrl+C zatrzymuje oba procesy; gdy jeden zakończy się sam, drugi też jest zatrzymywany.
 
 Jeśli `db:migrate` zgłosi, że tabela już istnieje, lokalna baza pochodzi ze starszego schematu: `npm --prefix backend run db:reset` (kasuje dane lokalne).
 

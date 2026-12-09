@@ -73,9 +73,13 @@ backend/
                 mail/ (Mailer, SMTP transport, code e-mail text), session/ (session store)
   migrations/   numbered .sql migrations applied by node-pg-migrate
   scripts/      db:migrate, db:reset, db:seed, seed:admin runners
+  pdf-reader/   Python 3.13 pdfplumber CLI (read_pdf.py, grid and card readers) run by POST /imports/pdf;
+                pinned requirements.txt, unittest tests with PDF fixtures, local .venv (gitignored)
   test/         unit and PostgreSQL integration tests (node:test)
   docker-compose.yml  local PostgreSQL 17 (127.0.0.1:54330) and Mailpit dev inbox (SMTP 127.0.0.1:54331, web 127.0.0.1:54332)
   README.md     setup, env vars, and backend workflow
+scripts/
+  dev-all.mjs   npm run dev:all: database, migrations, reader venv, backend and Expo web together
 contract/
   openapi.yaml  OpenAPI 3.1 API contract with example payloads (SCRUM-83)
 .github/
