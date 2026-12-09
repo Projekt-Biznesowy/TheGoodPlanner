@@ -197,7 +197,10 @@ export function createPlanImportController(deps: PlanImportControllerDeps): Plan
     const keepSelection =
       previousLayout !== null &&
       nextLayout !== null &&
-      (state.phase === 'pick' || state.phase === 'ready' || state.phase === 'invalid-file');
+      (state.phase === 'pick' ||
+        state.phase === 'ready' ||
+        state.phase === 'invalid-file' ||
+        (state.phase === 'error' && state.error === 'pdf-unknown-layout'));
     const carried = keepSelection ? state.pdfFiles.map((file) => file.asset) : [];
     cancelActiveUpload();
     pickSeq += 1;
@@ -335,7 +338,11 @@ export function createPlanImportController(deps: PlanImportControllerDeps): Plan
     activeAbortController = null;
 
     if (result.ok) {
-      emit({ ...selection, phase: 'report', report: adaptBackendImportReport(result.data) });
+      emit({
+        ...selection,
+        phase: 'report',
+        report: adaptBackendImportReport(result.data, { simulated: Boolean(result.simulated) }),
+      });
       return;
     }
 
@@ -385,6 +392,39 @@ export function createPlanImportController(deps: PlanImportControllerDeps): Plan
   };
 }
 
+export interface PickedDocumentAssetLike {
+  name: string;
+  uri: string;
+  mimeType?: string;
+  size?: number;
+  lastModified?: number;
+  file?: Blob | File;
+}
+
+/** Normalizes a picked asset, revoking web `blob:` URIs when a `File` object is available. */
+export function normalizePickedPlanAsset(asset: PickedDocumentAssetLike): PlanImportFileAsset {
+  if (asset.file && typeof asset.uri === 'string' && asset.uri.startsWith('blob:')) {
+    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(asset.uri);
+    }
+    return {
+      name: asset.name,
+      mimeType: asset.mimeType,
+      size: asset.size,
+      lastModified: asset.lastModified,
+      file: asset.file,
+    };
+  }
+  return {
+    name: asset.name,
+    uri: asset.uri,
+    mimeType: asset.mimeType,
+    size: asset.size,
+    lastModified: asset.lastModified,
+    file: asset.file,
+  };
+}
+
 /** Opens the system document picker and normalizes the chosen asset for upload. */
 export async function pickPlanDocumentAsset(): Promise<PlanImportFileAsset | null> {
   const result = await DocumentPicker.getDocumentAsync({
@@ -394,15 +434,7 @@ export async function pickPlanDocumentAsset(): Promise<PlanImportFileAsset | nul
   if (result.canceled || result.assets.length === 0) {
     return null;
   }
-  const asset = result.assets[0];
-  return {
-    name: asset.name,
-    uri: asset.uri,
-    mimeType: asset.mimeType,
-    size: asset.size,
-    lastModified: asset.lastModified,
-    file: asset.file,
-  };
+  return normalizePickedPlanAsset(result.assets[0]);
 }
 
 /** Opens the system document picker for PDF plan files; FK Planer cards allow several files at once. */
@@ -414,14 +446,7 @@ export async function pickPdfDocumentAssets(layout: PdfImportLayout): Promise<Pl
   if (result.canceled || !result.assets) {
     return [];
   }
-  return result.assets.map((asset) => ({
-    name: asset.name,
-    uri: asset.uri,
-    mimeType: asset.mimeType,
-    size: asset.size,
-    lastModified: asset.lastModified,
-    file: asset.file,
-  }));
+  return result.assets.map(normalizePickedPlanAsset);
 }
 
 /** React hook binding the admin plan import screen to `planImportService` and `useSession()`. */

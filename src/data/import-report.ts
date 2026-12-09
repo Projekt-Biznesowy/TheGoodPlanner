@@ -519,6 +519,7 @@ export interface BackendImportReport {
   completedAt: string;
   outcome: BackendImportOutcome;
   planReplaced: boolean;
+  simulated: boolean;
   summary: BackendImportSummary;
   tiles: [ImportSummaryTile, ImportSummaryTile, ImportSummaryTile];
   statusCard: BackendImportStatusCard;
@@ -669,8 +670,12 @@ function formatClassEntryCountPl(count: number): string {
   return `${count} wpisów zajęć`;
 }
 
-/** Adapts `POST /imports/xlsx` response into summary tiles, status card, and row lists. */
-export function adaptBackendImportReport(response: XlsxImportResponse): BackendImportReport {
+/** Adapts `POST /imports/xlsx` or `POST /imports/pdf` response into summary tiles, status card, and row lists. */
+export function adaptBackendImportReport(
+  response: XlsxImportResponse,
+  options?: { simulated?: boolean },
+): BackendImportReport {
+  const simulated = Boolean(options?.simulated);
   const validCount = Math.max(0, response.newCount);
   const errors = parseBackendReportItems(response.report.errors, 'error');
   const warnings = parseBackendReportItems(response.report.warnings, 'warning');
@@ -680,7 +685,41 @@ export function adaptBackendImportReport(response: XlsxImportResponse): BackendI
     warningCount: warnings.length,
   };
   const tiles = formatBackendSummaryTiles(summary);
-  const planVersionLabel = `v${response.planVersion}`;
+  const planVersionLabel = simulated ? 'TRYB DEMO' : `v${response.planVersion}`;
+
+  if (simulated) {
+    const outcome: BackendImportOutcome =
+      response.status === 'COMPLETED'
+        ? errors.length === 0
+          ? 'completed'
+          : 'completed-with-errors'
+        : 'error';
+    return {
+      importId: response.importId,
+      cohortId: response.cohortId,
+      fileName: response.fileName,
+      fileSize: response.fileSize,
+      planVersion: response.planVersion,
+      planVersionLabel,
+      planHash: response.planHash,
+      completedAt: response.completedAt,
+      outcome,
+      planReplaced: false,
+      simulated: true,
+      summary,
+      tiles,
+      statusCard: {
+        tone: 'warning',
+        title: 'Symulacja importu — plan nie został zapisany',
+        description: `Brak skonfigurowanego serwera (EXPO_PUBLIC_API_URL) — wynik ma charakter demonstracyjny (${formatClassEntryCountPl(validCount)}). Plan semestru nie został zapisany na serwerze.`,
+        versionLabel: 'TRYB DEMO',
+      },
+      errors,
+      warnings,
+      fixAndReuploadNote: errors.length > 0 ? IMPORT_REPORT_COPY.partialFixAndReuploadNote : null,
+      primaryAction: outcome === 'completed' ? 'done' : 'reupload-corrected',
+    };
+  }
 
   if (response.status === 'COMPLETED' && errors.length === 0) {
     return {
@@ -694,6 +733,7 @@ export function adaptBackendImportReport(response: XlsxImportResponse): BackendI
       completedAt: response.completedAt,
       outcome: 'completed',
       planReplaced: true,
+      simulated: false,
       summary,
       tiles,
       statusCard: {
@@ -724,6 +764,7 @@ export function adaptBackendImportReport(response: XlsxImportResponse): BackendI
       completedAt: response.completedAt,
       outcome: 'completed-with-errors',
       planReplaced: true,
+      simulated: false,
       summary,
       tiles,
       statusCard: {
@@ -750,6 +791,7 @@ export function adaptBackendImportReport(response: XlsxImportResponse): BackendI
     completedAt: response.completedAt,
     outcome: 'error',
     planReplaced: false,
+    simulated: false,
     summary,
     tiles,
     statusCard: {

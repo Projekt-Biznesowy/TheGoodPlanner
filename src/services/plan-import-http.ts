@@ -219,7 +219,9 @@ function mapHttpError(status: number, endpoint: ImportEndpoint, rawText: string)
     case 422:
       return mapUnprocessable(endpoint, rawText);
     case 503:
-      return 'unavailable';
+      return endpoint === 'pdf' && readErrorCode(rawText) === 'unavailable'
+        ? 'unavailable'
+        : 'server-error';
     default:
       return 'server-error';
   }
@@ -451,6 +453,9 @@ export function createPlanImportHttpClient(options: PlanImportHttpOptions = {}):
           totalBytes: initialTotal,
           percent: initialTotal ? 0 : null,
         });
+        if (settled) {
+          return;
+        }
         xhr.send(formData);
       } catch {
         settle({ ok: false, error: 'network-error' });

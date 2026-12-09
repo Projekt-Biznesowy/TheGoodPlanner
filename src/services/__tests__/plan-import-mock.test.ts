@@ -24,6 +24,7 @@ describe('planImportMockService PDF upload', () => {
 
     expect(result).toEqual({
       ok: true,
+      simulated: true,
       data: expect.objectContaining({
         cohortId: COHORT_ID,
         status: 'COMPLETED',

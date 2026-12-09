@@ -74,6 +74,7 @@ export function createPlanImportMockService(options: PlanImportMockOptions = {})
       planVersion += 1;
       return {
         ok: true,
+        simulated: true,
         data: {
           importId: `mock-pdf-import-${importCount}`,
           cohortId: resolveConfiguredCohortId(input.cohortId) ?? MOCK_COHORT_ID,

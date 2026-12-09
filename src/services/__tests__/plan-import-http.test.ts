@@ -531,7 +531,7 @@ describe('planImportHttpClient progress and responses', () => {
     [413, 'file-too-large'],
     [422, 'invalid-xlsx'],
     [500, 'server-error'],
-    [503, 'unavailable'],
+    [503, 'server-error'],
     [200, 'server-error'],
   ] as const)('maps HTTP status %i to %s', async (status, expectedError) => {
     const { client, xhrs } = setupHarness();
@@ -602,12 +602,43 @@ describe('planImportHttpClient progress and responses', () => {
     expect(onProgress).toHaveBeenCalledTimes(1);
   });
 
+  test('does not call xhr.send when aborted synchronously during initial onProgress', async () => {
+    const xhrs: FakeXhr[] = [];
+    const client = createPlanImportHttpClient({
+      apiUrl: 'https://api.example.com',
+      defaultCohortId: VALID_COHORT_ID,
+      createXhr: () => {
+        const xhr = new FakeXhr();
+        xhrs.push(xhr);
+        return xhr;
+      },
+      createFormData: () => new FakeFormData(),
+    });
+    const controller = new AbortController();
+
+    const result = await client.importPlanXlsx({
+      file: { name: 'plan.xlsx', uri: 'file:///plan.xlsx', size: 1000 },
+      token: VALID_TOKEN,
+      signal: controller.signal,
+      onProgress: () => {
+        controller.abort();
+      },
+    });
+
+    expect(result).toEqual({ ok: false, error: 'aborted' });
+    expect(xhrs).toHaveLength(1);
+    expect(xhrs[0].aborted).toBe(true);
+    expect(xhrs[0].sentBody).toBeNull();
+  });
+
   test('exports planImportService entry point with importPlanXlsx and importPlanPdf methods', () => {
     expect(typeof planImportService.importPlanXlsx).toBe('function');
     expect(typeof planImportService.importPlanPdf).toBe('function');
   });
 
   test('selects the mock only when the API URL is unset or blank', () => {
+    delete process.env.EXPO_PUBLIC_API_URL;
+    expect(isMockPlanImport()).toBe(true);
     expect(isMockPlanImport(undefined)).toBe(true);
     expect(isMockPlanImport('   ')).toBe(true);
     expect(isMockPlanImport('https://api.example.com')).toBe(false);
@@ -782,6 +813,33 @@ describe('planImportHttpClient PDF upload', () => {
       xhrs[index].emitResponse(status, { error });
       expect(await promise).toEqual({ ok: false, error, status });
     }
+  });
+
+  test('maps 503 to unavailable only for pdf with error unavailable, and keeps server-error otherwise', async () => {
+    const { client, xhrs } = setupHarness();
+
+    const pdfUnavailable = client.importPlanPdf({
+      files: [{ name: 'imf.pdf', uri: 'file:///imf.pdf' }],
+      layout: 'grid',
+      token: VALID_TOKEN,
+    });
+    xhrs[0].emitResponse(503, { error: 'unavailable' });
+    expect(await pdfUnavailable).toEqual({ ok: false, error: 'unavailable', status: 503 });
+
+    const pdfOther503 = client.importPlanPdf({
+      files: [{ name: 'imf.pdf', uri: 'file:///imf.pdf' }],
+      layout: 'grid',
+      token: VALID_TOKEN,
+    });
+    xhrs[1].emitResponse(503, { error: 'proxy-busy' });
+    expect(await pdfOther503).toEqual({ ok: false, error: 'server-error', status: 503 });
+
+    const xlsxUnavailable = client.importPlanXlsx({
+      file: { name: 'plan.xlsx', uri: 'file:///plan.xlsx' },
+      token: VALID_TOKEN,
+    });
+    xhrs[2].emitResponse(503, { error: 'unavailable' });
+    expect(await xlsxUnavailable).toEqual({ ok: false, error: 'server-error', status: 503 });
   });
 
   test('cancels an in-flight pdf upload through the abort signal', async () => {

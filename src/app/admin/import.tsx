@@ -75,6 +75,7 @@ export default function PlanImportScreen() {
   const formatOption = getPlanImportFormatOption(format);
   const pdfLayout = pdfLayoutForFormat(format);
   const selectionEditable = phase === 'pick' || phase === 'ready' || phase === 'invalid-file';
+  const canSwitchFormat = selectionEditable || (phase === 'error' && error === 'pdf-unknown-layout');
   const canAddMore =
     pdfLayout !== null &&
     selectionEditable &&
@@ -89,7 +90,7 @@ export default function PlanImportScreen() {
     if (phase === 'invalid-file' || phase === 'error' || report?.outcome === 'error') {
       return { backgroundColor: theme.dangerSoft, color: theme.danger };
     }
-    if (report?.outcome === 'completed-with-errors') {
+    if (report?.outcome === 'completed-with-errors' || report?.simulated) {
       return { backgroundColor: theme.warningSoft, color: theme.warning };
     }
     return { backgroundColor: theme.successSoft, color: theme.success };
@@ -126,7 +127,7 @@ export default function PlanImportScreen() {
           />
         ) : null}
 
-        {selectionEditable ? (
+        {canSwitchFormat ? (
           <View style={styles.gap10}>
             <SegmentedControl
               label="Format pliku"
@@ -471,7 +472,7 @@ const styles = StyleSheet.create({
     ...font(800),
   },
   fileTexts: { flex: 1, minWidth: 0, gap: Spacing.half },
-  fileList: { borderRadius: Radius.xl, borderWidth: 1, padding: 14, gap: Spacing.md },
+  fileList: { borderRadius: Radius.xl, borderWidth: 1, padding: Spacing.lg, gap: Spacing.md },
   fileListHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   fileRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   fileName: { fontSize: 15, ...font(700) },

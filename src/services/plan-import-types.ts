@@ -53,7 +53,7 @@ export type PlanImportError =
   | 'aborted';
 
 export type PlanImportResult =
-  | { ok: true; data: XlsxImportResponse }
+  | { ok: true; data: XlsxImportResponse; simulated?: boolean }
   | { ok: false; error: PlanImportError; status?: number };
 
 export interface ImportPlanXlsxInput {

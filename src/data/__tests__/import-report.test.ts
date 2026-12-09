@@ -507,6 +507,27 @@ describe('adaptBackendImportReport and formatBackendSummaryTiles', () => {
     });
   });
 
+  test('marks simulated mock reports as demo-only without confirming a server plan replacement', () => {
+    const report = adaptBackendImportReport(
+      makeBackendResponse({ fileName: 'imf-ft-1.pdf', newCount: 15, planVersion: 2 }),
+      { simulated: true },
+    );
+
+    expect(report.simulated).toBe(true);
+    expect(report.planReplaced).toBe(false);
+    expect(report.planVersionLabel).toBe('TRYB DEMO');
+    expect(report.summary).toEqual({ validCount: 15, errorCount: 0, warningCount: 0 });
+    expect(report.tiles[0]).toEqual({ value: '15', label: 'poprawnych', tone: 'default' });
+    expect(report.statusCard).toEqual({
+      tone: 'warning',
+      title: 'Symulacja importu — plan nie został zapisany',
+      description:
+        'Brak skonfigurowanego serwera (EXPO_PUBLIC_API_URL) — wynik ma charakter demonstracyjny (15 wpisów zajęć). Plan semestru nie został zapisany na serwerze.',
+      versionLabel: 'TRYB DEMO',
+    });
+    expect(report.primaryAction).toBe('done');
+  });
+
   test('maps unexpected IN_PROGRESS status safely to non-replacing error outcome', () => {
     const report = adaptBackendImportReport(
       makeBackendResponse({
