@@ -1,3 +1,5 @@
+import type { PdfImportLayout, PlanImportFileAsset } from '@/data/import-file';
+
 export type XlsxImportStatus = 'IN_PROGRESS' | 'COMPLETED' | 'ERROR';
 
 export interface XlsxImportReport {
@@ -21,30 +23,7 @@ export interface XlsxImportResponse {
   completedAt: string;
 }
 
-export type PdfImportLayout = 'grid' | 'cards';
-
-export const PDF_IMPORT_MAX_FILES = 7;
-
-export type PdfImportError =
-  | Exclude<PlanImportError, 'invalid-xlsx'>
-  | 'invalid-pdf'
-  | 'pdf-no-text-layer'
-  | 'pdf-unknown-layout'
-  | 'pdf-reader-timeout'
-  | 'unavailable';
-
-export type PdfImportResult =
-  | { ok: true; data: XlsxImportResponse }
-  | { ok: false; error: PdfImportError; status?: number };
-
-export interface PlanImportFileAsset {
-  name: string;
-  uri?: string;
-  mimeType?: string;
-  size?: number;
-  /** Present on web via expo-document-picker (`asset.file`). */
-  file?: Blob | File;
-}
+export type { PdfImportLayout, PlanImportFileAsset };
 
 export type PlanImportProgressPhase = 'uploading' | 'processing';
 
@@ -64,12 +43,17 @@ export type PlanImportError =
   | 'not-found'
   | 'file-too-large'
   | 'invalid-xlsx'
+  | 'invalid-pdf'
+  | 'pdf-no-text-layer'
+  | 'pdf-unknown-layout'
+  | 'pdf-reader-timeout'
+  | 'unavailable'
   | 'server-error'
   | 'network-error'
   | 'aborted';
 
 export type PlanImportResult =
-  | { ok: true; data: XlsxImportResponse }
+  | { ok: true; data: XlsxImportResponse; simulated?: boolean }
   | { ok: false; error: PlanImportError; status?: number };
 
 export interface ImportPlanXlsxInput {
@@ -79,6 +63,7 @@ export interface ImportPlanXlsxInput {
   onProgress?: (progress: PlanImportProgress) => void;
   signal?: AbortSignal;
 }
+
 
 export interface ImportPlanPdfInput {
   files: PlanImportFileAsset[];
@@ -91,4 +76,5 @@ export interface ImportPlanPdfInput {
 
 export interface PlanImportService {
   importPlanXlsx(input: ImportPlanXlsxInput): Promise<PlanImportResult>;
+  importPlanPdf(input: ImportPlanPdfInput): Promise<PlanImportResult>;
 }
