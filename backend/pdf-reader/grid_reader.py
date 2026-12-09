@@ -127,11 +127,24 @@ def read_page(page, file_name, cfg=IMF):
     left = min(w["x0"] for w in time_words)
     labels = [w for w in time_words if w["x0"] < left + 5]
     x_min = max(w["x1"] for w in labels)
+    right = max(w["x0"] for w in time_words)
+    max_head_x1 = max(w["x1"] for w, _ in heads)
+    right_labels = (
+        [
+            w
+            for w in time_words
+            if w["x0"] > right - 5 and any(abs(w["top"] - lab["top"]) <= 2 for lab in labels)
+        ]
+        if right > x_min and right > max_head_x1
+        else []
+    )
+    if len(right_labels) < 2:
+        right_labels = []
     hor, ver = rules(page)
     label_pos = [((w["top"] + w["bottom"]) / 2, hhmm(w["text"])) for w in labels]
     lab_box = {y: rule_box((w["x0"] + w["x1"]) / 2, y, hor, ver, page) for (y, _), w in zip(label_pos, labels)}
     head_ids = {id(w) for w, d in heads}
-    label_ids = {id(w) for w in labels}
+    label_ids = {id(w) for w in labels + right_labels}
     cells = {}
     for w in words:
         if w["x0"] < x_min or w["top"] < first_head or id(w) in head_ids or id(w) in label_ids:
