@@ -1,3 +1,5 @@
+import type { PdfImportLayout, PlanImportFileAsset } from '@/data/import-file';
+
 export type XlsxImportStatus = 'IN_PROGRESS' | 'COMPLETED' | 'ERROR';
 
 export interface XlsxImportReport {
@@ -21,14 +23,7 @@ export interface XlsxImportResponse {
   completedAt: string;
 }
 
-export interface PlanImportFileAsset {
-  name: string;
-  uri?: string;
-  mimeType?: string;
-  size?: number;
-  /** Present on web via expo-document-picker (`asset.file`). */
-  file?: Blob | File;
-}
+export type { PdfImportLayout, PlanImportFileAsset };
 
 export type PlanImportProgressPhase = 'uploading' | 'processing';
 
@@ -69,7 +64,6 @@ export interface ImportPlanXlsxInput {
   signal?: AbortSignal;
 }
 
-export type PdfImportLayout = 'grid' | 'cards';
 
 export interface ImportPlanPdfInput {
   files: PlanImportFileAsset[];

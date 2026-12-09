@@ -477,6 +477,8 @@ export interface BackendImportReportItem {
   problem: string;
   column: string | null;
   raw: string;
+  file?: string;
+  page?: number;
 }
 
 export type ImportSummaryTileTone = 'default' | 'success' | 'warning' | 'danger';
@@ -546,6 +548,7 @@ export interface PlanImportErrorCopy {
 }
 
 const BACKEND_ROW_REPORT_PATTERN = /^w\.\s*(\d+)\s*·\s*([^·]+?)(?:\s*·\s*(.+))?$/i;
+const BACKEND_PDF_REPORT_PATTERN = /^(.+?\.pdf)\s*·\s*s\.\s*(\d+)\s*·\s*([^·]+?)(?:\s*·\s*(.+))?$/i;
 
 /** Parses a single backend error or warning line, falling back to raw text when unstructured. */
 export function parseBackendReportMessage(
@@ -581,6 +584,24 @@ export function parseBackendReportMessage(
     }
   }
 
+  const pdfMatch = trimmed.match(BACKEND_PDF_REPORT_PATTERN);
+  if (pdfMatch) {
+    const page = Number(pdfMatch[2]);
+    const problem = pdfMatch[3].trim();
+    if (Number.isSafeInteger(page) && page > 0 && problem) {
+      return {
+        id: `${severity}-${index}-p${page}`,
+        severity,
+        row: null,
+        problem,
+        column: pdfMatch[4]?.trim() || null,
+        raw: rawMessage,
+        file: pdfMatch[1].trim(),
+        page,
+      };
+    }
+  }
+
   return {
     id: `${severity}-${index}`,
     severity,
@@ -599,8 +620,13 @@ export function parseBackendReportItems(
 }
 
 export function formatBackendReportItem(
-  item: Pick<BackendImportReportItem, 'row' | 'problem' | 'column'>,
+  item: Pick<BackendImportReportItem, 'row' | 'problem' | 'column'> &
+    Partial<Pick<BackendImportReportItem, 'file' | 'page'>>,
 ): string {
+  if (item.file && item.page !== undefined) {
+    const place = `${item.file} · s. ${item.page}`;
+    return item.column ? `${place} · ${item.problem} · ${item.column}` : `${place} · ${item.problem}`;
+  }
   if (item.row !== null && item.column) {
     return `w. ${item.row} · ${item.problem} · ${item.column}`;
   }
@@ -814,7 +840,7 @@ export const PLAN_IMPORT_ERROR_COPY: Record<PlanImportError, PlanImportErrorCopy
     code: 'invalid-input',
     title: 'Nieprawidłowe dane importu',
     description: 'Serwer odrzucił żądanie, ponieważ plik lub dane formularza są niekompletne.',
-    hint: 'Wybierz plik XLSX lub XLS ponownie i spróbuj jeszcze raz.',
+    hint: 'Wybierz plik planu ponownie i spróbuj jeszcze raz.',
     retryable: false,
     requiresSignIn: false,
     outcomeUncertain: false,
@@ -848,7 +874,7 @@ export const PLAN_IMPORT_ERROR_COPY: Record<PlanImportError, PlanImportErrorCopy
     code: 'file-too-large',
     title: 'Plik jest za duży',
     description: 'Serwer odrzucił plik, ponieważ przekracza limit rozmiaru 10 MB.',
-    hint: 'Zmniejsz rozmiar arkusza i wybierz inny plik. Obecny plan działa bez zmian.',
+    hint: 'Zmniejsz rozmiar pliku i wybierz inny plik. Obecny plan działa bez zmian.',
     retryable: false,
     requiresSignIn: false,
     outcomeUncertain: false,

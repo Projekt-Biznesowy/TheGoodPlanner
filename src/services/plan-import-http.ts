@@ -1,3 +1,4 @@
+import { MAX_PDF_FILES_PER_LAYOUT } from '@/data/import-file';
 import type {
   ImportPlanPdfInput,
   ImportPlanXlsxInput,
@@ -12,6 +13,7 @@ import type {
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEFAULT_TIMEOUT_MS = 60_000;
+const DEFAULT_PDF_TIMEOUT_MS = 180_000;
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const XLS_MIME = 'application/vnd.ms-excel';
 const IMPORT_STATUSES = new Set<XlsxImportStatus>(['IN_PROGRESS', 'COMPLETED', 'ERROR']);
@@ -178,7 +180,6 @@ function parseXlsxImportResponse(rawText: string): XlsxImportResponse | null {
 type ImportEndpoint = 'xlsx' | 'pdf';
 
 const PDF_MIME = 'application/pdf';
-const MAX_PDF_FILES = 7;
 const PDF_UNPROCESSABLE_ERRORS = new Set<PlanImportError>([
   'invalid-pdf',
   'pdf-no-text-layer',
@@ -255,13 +256,10 @@ function knownTotalSize(files: PlanImportFileAsset[]): number | null {
 }
 
 function isValidPdfFileCount(layout: string, count: number): boolean {
-  if (layout === 'grid') {
-    return count === 1;
+  if (layout !== 'grid' && layout !== 'cards') {
+    return false;
   }
-  if (layout === 'cards') {
-    return count >= 1 && count <= MAX_PDF_FILES;
-  }
-  return false;
+  return count >= 1 && count <= MAX_PDF_FILES_PER_LAYOUT[layout];
 }
 
 interface UploadRequest {
@@ -276,7 +274,8 @@ interface UploadRequest {
 }
 
 export function createPlanImportHttpClient(options: PlanImportHttpOptions = {}): PlanImportService {
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const timeoutFor = (endpoint: ImportEndpoint): number =>
+    options.timeoutMs ?? (endpoint === 'pdf' ? DEFAULT_PDF_TIMEOUT_MS : DEFAULT_TIMEOUT_MS);
   const createXhr =
     options.createXhr ?? (() => new XMLHttpRequest() as unknown as PlanImportXhrLike);
   const createFormData =
@@ -441,7 +440,7 @@ export function createPlanImportHttpClient(options: PlanImportHttpOptions = {}):
 
       try {
         xhr.open('POST', `${baseUrl}/imports/${request.endpoint}`, true);
-        xhr.timeout = timeoutMs;
+        xhr.timeout = timeoutFor(request.endpoint);
         xhr.setRequestHeader('Authorization', `Bearer ${token}`);
         xhr.setRequestHeader('Accept', 'application/json');
         request.onProgress?.({

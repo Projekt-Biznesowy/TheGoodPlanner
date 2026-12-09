@@ -655,6 +655,20 @@ describe('planImportHttpClient PDF upload', () => {
     expect(await promise).toEqual({ ok: true, data: response });
   });
 
+  test('gives the pdf upload a longer timeout than the xlsx upload', async () => {
+    const { client, xhrs } = setupHarness();
+
+    void client.importPlanXlsx({ file: { name: 'plan.xlsx', uri: 'file:///plan.xlsx' }, token: VALID_TOKEN });
+    void client.importPlanPdf({
+      files: [{ name: 'imf.pdf', uri: 'file:///imf.pdf', size: 10 }],
+      layout: 'grid',
+      token: VALID_TOKEN,
+    });
+
+    expect(xhrs[0].timeout).toBe(60_000);
+    expect(xhrs[1].timeout).toBe(180_000);
+  });
+
   test('reports the summed size of all pdf files as upload progress', async () => {
     const { client, xhrs } = setupHarness();
     const onProgress = jest.fn<(progress: PlanImportProgress) => void>();

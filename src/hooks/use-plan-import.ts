@@ -96,6 +96,7 @@ function cloneAsset(asset: PlanImportFileAsset): PlanImportFileAsset {
     uri: asset.uri,
     mimeType: asset.mimeType,
     size: asset.size,
+    lastModified: asset.lastModified,
     file: asset.file,
   };
 }
@@ -191,8 +192,19 @@ export function createPlanImportController(deps: PlanImportControllerDeps): Plan
     if (disposed || format === state.format) {
       return;
     }
+    const previousLayout = pdfLayoutForFormat(state.format);
+    const nextLayout = pdfLayoutForFormat(format);
+    const keepSelection =
+      previousLayout !== null &&
+      nextLayout !== null &&
+      (state.phase === 'pick' || state.phase === 'ready' || state.phase === 'invalid-file');
+    const carried = keepSelection ? state.pdfFiles.map((file) => file.asset) : [];
     cancelActiveUpload();
     pickSeq += 1;
+    if (carried.length > 0 && nextLayout) {
+      emitPdfSelection(format, mergePdfSelection([], carried, nextLayout));
+      return;
+    }
     emit({ ...INITIAL_PLAN_IMPORT_SNAPSHOT, format });
   };
 
@@ -388,6 +400,7 @@ export async function pickPlanDocumentAsset(): Promise<PlanImportFileAsset | nul
     uri: asset.uri,
     mimeType: asset.mimeType,
     size: asset.size,
+    lastModified: asset.lastModified,
     file: asset.file,
   };
 }
@@ -406,6 +419,7 @@ export async function pickPdfDocumentAssets(layout: PdfImportLayout): Promise<Pl
     uri: asset.uri,
     mimeType: asset.mimeType,
     size: asset.size,
+    lastModified: asset.lastModified,
     file: asset.file,
   }));
 }

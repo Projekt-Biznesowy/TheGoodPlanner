@@ -246,6 +246,14 @@ function makeBackendResponse(overrides?: Partial<XlsxImportResponse>): XlsxImpor
   };
 }
 
+describe('format-neutral error hints', () => {
+  test('invalid-input and file-too-large hints do not mention spreadsheets', () => {
+    for (const code of ['invalid-input', 'file-too-large'] as const) {
+      expect(getPlanImportErrorCopy(code).hint ?? '').not.toMatch(/XLSX|XLS|arkusz/i);
+    }
+  });
+});
+
 describe('parseBackendReportMessage, parseBackendReportItems, and formatBackendReportItem', () => {
   test('parses standard 3-part backend error string and formats identically', () => {
     const raw = 'w. 214 · Brak sali · Kolumna „Sala” jest pusta';
@@ -337,6 +345,31 @@ describe('parseBackendReportMessage, parseBackendReportItems, and formatBackendR
       column: null,
       raw: '',
     });
+  });
+
+  test('parses a pdf warning into file, page, problem and column and formats it back', () => {
+    const raw = 'inf-st-fkplaner-pon.pdf · s. 2 · Nie udało się przypisać linii · Sala 0.12';
+    const item = parseBackendReportMessage(raw, 'warning', 3);
+
+    expect(item).toEqual({
+      id: 'warning-3-p2',
+      severity: 'warning',
+      row: null,
+      problem: 'Nie udało się przypisać linii',
+      column: 'Sala 0.12',
+      raw,
+      file: 'inf-st-fkplaner-pon.pdf',
+      page: 2,
+    });
+    expect(formatBackendReportItem(item)).toBe(raw);
+  });
+
+  test('formats a pdf warning without a column', () => {
+    const item = parseBackendReportMessage('imf.pdf · s. 1 · Nieznany rodzaj zajęć', 'warning', 0);
+
+    expect(item.page).toBe(1);
+    expect(item.column).toBeNull();
+    expect(formatBackendReportItem(item)).toBe('imf.pdf · s. 1 · Nieznany rodzaj zajęć');
   });
 
   test('assigns unique ids when multiple errors or warnings share the same row', () => {

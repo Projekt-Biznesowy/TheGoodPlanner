@@ -705,6 +705,28 @@ describe('createPlanImportController with the pdf option', () => {
     expect(controller.getSnapshot()).toMatchObject({ phase: 'report', format: 'xlsx' });
   });
 
+  test('switching from the grid to cards keeps the picked pdf', () => {
+    const { controller } = setupController();
+
+    controller.setFormat('pdf-grid');
+    controller.selectPdfFiles([cardFiles[0]]);
+    controller.setFormat('pdf-cards');
+
+    expect(controller.getSnapshot()).toMatchObject({ phase: 'ready', format: 'pdf-cards' });
+    expect(controller.getSnapshot().pdfFiles.map((file) => file.name)).toEqual(['poniedzialek.pdf']);
+  });
+
+  test('switching from cards to the grid keeps only the last picked pdf', () => {
+    const { controller } = setupController();
+
+    controller.setFormat('pdf-cards');
+    controller.selectPdfFiles([cardFiles[0], cardFiles[1]]);
+    controller.setFormat('pdf-grid');
+
+    expect(controller.getSnapshot()).toMatchObject({ phase: 'ready', format: 'pdf-grid' });
+    expect(controller.getSnapshot().pdfFiles.map((file) => file.name)).toEqual(['wtorek.pdf']);
+  });
+
   test('reset returns to picking while keeping the chosen pdf format', () => {
     const { controller } = setupController();
 

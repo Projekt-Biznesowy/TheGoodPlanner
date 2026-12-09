@@ -44,6 +44,24 @@ describe('import source', () => {
     expect(mergePdfSelection([noUri], [{ ...noUri }], 'cards')).toEqual([noUri]);
   });
 
+  test('cards skip a file picked again even when the picker gave it a new uri', () => {
+    const again = { ...a, uri: 'file:///cache/DocumentPicker/other-copy/pon.pdf' };
+    expect(mergePdfSelection([a], [again], 'cards')).toEqual([a]);
+  });
+
+  test('cards keep two files with the same name but different sizes', () => {
+    const bigger = { ...a, uri: 'file:///cache/pon-2.pdf', size: 200 };
+    expect(mergePdfSelection([a], [bigger], 'cards')).toEqual([a, bigger]);
+  });
+
+  test('cards treat web files with another modification time as different files', () => {
+    const blob = new Blob(['x']);
+    const first = { name: 'pon.pdf', size: 100, file: blob, lastModified: 1 };
+    const edited = { name: 'pon.pdf', size: 100, file: blob, lastModified: 2 };
+    expect(mergePdfSelection([first], [{ ...first }], 'cards')).toEqual([first]);
+    expect(mergePdfSelection([first], [edited], 'cards')).toEqual([first, edited]);
+  });
+
   test('picking nothing keeps the current selection', () => {
     expect(mergePdfSelection([a, b], [], 'cards')).toEqual([a, b]);
   });

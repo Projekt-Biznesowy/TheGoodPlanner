@@ -1,8 +1,17 @@
 import * as XLSX from 'xlsx';
 
-import type { PdfImportLayout } from '@/services/plan-import-types';
-
 export const MAX_PLAN_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+export type PdfImportLayout = 'grid' | 'cards';
+
+export interface PlanImportFileAsset {
+  name: string;
+  uri?: string;
+  mimeType?: string;
+  size?: number;
+  lastModified?: number;
+  file?: Blob | File;
+}
 
 export type SupportedPlanFormat = 'xlsx' | 'xls';
 

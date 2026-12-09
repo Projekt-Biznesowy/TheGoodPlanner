@@ -1,14 +1,13 @@
+import { MAX_PDF_FILES_PER_LAYOUT } from '@/data/import-file';
 import { resolveConfiguredCohortId } from '@/services/plan-import-http';
 import type {
   ImportPlanPdfInput,
-  PdfImportLayout,
   PlanImportResult,
   PlanImportService,
 } from '@/services/plan-import-types';
 
 const MOCK_COHORT_ID = '11111111-1111-4111-8111-111111111101';
 const MOCK_FILE_SHA256 = '0'.repeat(64);
-const MAX_PDF_FILES: Record<PdfImportLayout, number> = { grid: 1, cards: 7 };
 const CLASSES_PER_GRID_PLAN = 15;
 const CLASSES_PER_CARDS_DAY = 6;
 
@@ -51,7 +50,7 @@ export function createPlanImportMockService(options: PlanImportMockOptions = {})
         return { ok: false, error: 'aborted' };
       }
       const { files, layout } = input;
-      if (files.length < 1 || files.length > MAX_PDF_FILES[layout]) {
+      if (files.length < 1 || files.length > MAX_PDF_FILES_PER_LAYOUT[layout]) {
         return { ok: false, error: 'invalid-input' };
       }
       if (!input.token.trim()) {

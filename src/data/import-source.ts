@@ -1,5 +1,9 @@
-import { MAX_PDF_FILES_PER_LAYOUT, validatePdfFiles } from '@/data/import-file';
-import type { PdfImportLayout, PlanImportFileAsset } from '@/services/plan-import-types';
+import {
+  MAX_PDF_FILES_PER_LAYOUT,
+  type PdfImportLayout,
+  type PlanImportFileAsset,
+  validatePdfFiles,
+} from '@/data/import-file';
 
 export type PlanImportFormat = 'xlsx' | 'pdf-grid' | 'pdf-cards';
 
@@ -51,10 +55,13 @@ export function pdfLayoutForFormat(format: PlanImportFormat): PdfImportLayout | 
 }
 
 function sameAsset(a: PlanImportFileAsset, b: PlanImportFileAsset): boolean {
-  if (a.uri && b.uri) {
-    return a.uri === b.uri;
+  if (a.name !== b.name || a.size !== b.size) {
+    return false;
   }
-  return a.name === b.name && a.size === b.size;
+  if (a.file && b.file && a.lastModified !== undefined && b.lastModified !== undefined) {
+    return a.lastModified === b.lastModified;
+  }
+  return true;
 }
 
 export function mergePdfSelection(
