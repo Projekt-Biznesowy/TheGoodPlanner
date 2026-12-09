@@ -924,6 +924,15 @@ export const PLAN_IMPORT_ERROR_COPY: Record<PlanImportError, PlanImportErrorCopy
     requiresSignIn: false,
     outcomeUncertain: false,
   },
+  unavailable: {
+    code: 'unavailable',
+    title: 'Serwer jest zajęty',
+    description: 'Serwer właśnie czyta inne pliki PDF. Spróbuj ponownie za chwilę.',
+    hint: 'Nic nie zostało zapisane, a obecny plan działa bez zmian.',
+    retryable: true,
+    requiresSignIn: false,
+    outcomeUncertain: false,
+  },
   'server-error': {
     code: 'server-error',
     title: 'Błąd serwera podczas importu',

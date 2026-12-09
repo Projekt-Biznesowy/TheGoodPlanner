@@ -218,6 +218,8 @@ function mapHttpError(status: number, endpoint: ImportEndpoint, rawText: string)
       return 'file-too-large';
     case 422:
       return mapUnprocessable(endpoint, rawText);
+    case 503:
+      return 'unavailable';
     default:
       return 'server-error';
   }

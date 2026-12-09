@@ -531,7 +531,7 @@ describe('planImportHttpClient progress and responses', () => {
     [413, 'file-too-large'],
     [422, 'invalid-xlsx'],
     [500, 'server-error'],
-    [503, 'server-error'],
+    [503, 'unavailable'],
     [200, 'server-error'],
   ] as const)('maps HTTP status %i to %s', async (status, expectedError) => {
     const { client, xhrs } = setupHarness();

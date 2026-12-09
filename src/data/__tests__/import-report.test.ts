@@ -629,6 +629,7 @@ describe('PLAN_IMPORT_ERROR_COPY and getPlanImportErrorCopy', () => {
     'pdf-no-text-layer',
     'pdf-unknown-layout',
     'pdf-reader-timeout',
+    'unavailable',
     'server-error',
     'network-error',
     'aborted',
@@ -650,6 +651,13 @@ describe('PLAN_IMPORT_ERROR_COPY and getPlanImportErrorCopy', () => {
     }
   });
 
+  test('tells the admin the server is busy reading other pdf files and that nothing was saved', () => {
+    const copy = getPlanImportErrorCopy('unavailable');
+    expect(copy.description).toBe('Serwer właśnie czyta inne pliki PDF. Spróbuj ponownie za chwilę.');
+    expect(copy.retryable).toBe(true);
+    expect(copy.outcomeUncertain).toBe(false);
+  });
+
   test('provides non-empty Polish copy for every PlanImportError code', () => {
     expect(Object.keys(PLAN_IMPORT_ERROR_COPY).sort()).toEqual([...allErrorCodes].sort());
 
@@ -668,6 +676,7 @@ describe('PLAN_IMPORT_ERROR_COPY and getPlanImportErrorCopy', () => {
       'not-found',
       'aborted',
       'pdf-reader-timeout',
+      'unavailable',
     ];
     const nonRetryableCodes: PlanImportError[] = [
       'api-not-configured',
