@@ -4,7 +4,7 @@ Open Jira work assigned to Kamil, in the order it should be done. Read 2026-12-0
 
 ## Run it
 
-Needs once: Node 24, Docker Desktop (running), Python 3.13 (`py -3.13 --version` on Windows), `backend/.env` copied from `backend/.env.example` (with `CODE_HMAC_KEY` and `CORS_ORIGINS=http://localhost:8081`), and a root `.env` with `EXPO_PUBLIC_DEFAULT_COHORT_ID=<cohort uuid>` for the import screen (how to find it: `SETUP.md`).
+Needs once: Node 24, Docker Desktop (running), Python 3.13 (`py -3.13 --version` on Windows), `backend/.env` copied from `backend/.env.example` (with `CODE_HMAC_KEY` and `CORS_ORIGINS=http://localhost:8081`), and a root `.env` with `EXPO_PUBLIC_DEFAULT_COHORT_ID=<cohort uuid>` for the import screen (how to find it: `SETUP.md`), and an admin account: `npm --prefix backend run db:seed` with `SEED_DEMO_PASSWORD` set (demo accounts, dev only) or `npm --prefix backend run seed:admin` with `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
 
 ```
 npm run dev:all

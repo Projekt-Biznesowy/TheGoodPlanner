@@ -14,9 +14,13 @@ On Linux and macOS the interpreter is `.venv/bin/python`.
 
 ## Usage
 
+From the repository root:
+
 ```
-python read_pdf.py <file.pdf> [<file.pdf> ...] --layout grid|cards
+backend/pdf-reader/.venv/Scripts/python backend/pdf-reader/read_pdf.py <file.pdf> [<file.pdf> ...] --layout grid|cards
 ```
+
+On Linux and macOS: `backend/pdf-reader/.venv/bin/python backend/pdf-reader/read_pdf.py ...`.
 
 - `grid`: the IMF weekly grid plan, exactly one file.
 - `cards`: the FK Planer card print, one or more day files; classes are concatenated in argument order and each file takes its day from its own heading.
