@@ -1,0 +1,25 @@
+{
+  "contextFileName": [
+    "AGENTS.md"
+  ],
+  "fileFiltering": {
+    "respectGitIgnore": true
+  },
+  "excludeTools": [
+    "run_shell_command(git push)"
+  ],
+  "blockedFilePatterns": [
+    ".env",
+    "**/.env",
+    ".env.local",
+    "**/.env.local",
+    ".env.development",
+    "**/.env.development",
+    ".env.production",
+    "**/.env.production",
+    "*.pem",
+    "*.key",
+    "!.env.example",
+    "!**/.env.example"
+  ]
+}
