@@ -78,11 +78,11 @@ The matrix rests on 9 assumptions. No team answer exists yet, so every one is "d
 
 | # | Assumption | Answer | Status |
 |---|---|---|---|
-| 1 | Admin approving group changes or editing groups | Admin cannot; only the starosta (the ROADMAP gives it only to the starosta) | default, not confirmed |
+| 1 | Admin approving group changes or editing groups | Admin cannot; only the starosta (`docs/product/prd.md` gives it only to the starosta) | default, not confirmed |
 | 2 | Width of a starosta's scope | A group or a year (cohort); a cohort scope covers every group whose `cohortId` matches | default, not confirmed |
 | 3 | Lecturer choosing groups | A lecturer does not; the plan comes from the linked lecturer record | default, not confirmed |
 | 4 | Starosta requesting a group change for themselves | The request is allowed; the starosta cannot approve their own (`request.userId != caller.userId`) | default, not confirmed |
-| 5 | Admin editing a Teams link or submitting a change notice for a lecturer | Admin cannot; the ROADMAP names only lecturers | default, not confirmed |
+| 5 | Admin editing a Teams link or submitting a change notice for a lecturer | Admin cannot; `docs/product/prd.md` names only lecturers | default, not confirmed |
 | 6 | Starosta editing or withdrawing a room proposal | Starosta cannot; only proposing is in the matrix | default, not confirmed |
 | 7 | Who reads the import error report and re-imports | Only the admin; re-import is part of `import-plan` | default, not confirmed |
 | 8 | An "assign admin" action | None; the first admin is seeded and further admins come from `role_assignment` outside the API | default, not confirmed |

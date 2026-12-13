@@ -47,7 +47,7 @@ Use this skill before opening or approving a pull request that touches `backend/
    - Check code, configs, and `backend/.env.example` for hardcoded secrets/keys/tokens (placeholders only).
    - Check `.gitignore` and `backend/.gitignore` cover `.env`, `.env.local`, `.env.development`, `.env.production`, keys, and certificates (`.env.example` allowed).
    - Check AI instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`) keep `.env`/secrets protected and require explicit user approval before `git push`.
-   - Check `.claude/settings.json` and `.gemini/settings.json` (and `.cursorignore` if present) do not accidentally block safe placeholder files like `.env.example`.
+   - Check `.claude/settings.json`, `.gemini/settings.json`, and `.geminiignore` (and `.cursorignore` if present) protect secrets without accidentally blocking safe placeholder files like `.env.example`.
 
 5. **Security BINGO 25-point quick reference (`A1–E5`):**
 

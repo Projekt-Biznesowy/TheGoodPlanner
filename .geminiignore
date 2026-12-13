@@ -1,0 +1,16 @@
+.env
+**/.env
+.env.local
+**/.env.local
+.env.development
+**/.env.development
+.env.production
+**/.env.production
+.env*.local
+**/.env*.local
+*.pem
+**/*.pem
+*.key
+**/*.key
+!.env.example
+!**/.env.example

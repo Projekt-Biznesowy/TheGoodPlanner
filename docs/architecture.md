@@ -24,7 +24,7 @@ Overview of the system architecture across sections. Each section's `docs/sectio
 │  changes/ (planned) · notifications + outbox worker (planned)       │
 └──────────────────────────────────┬──────────────────────────────────┘
                                    │ parameterized SQL (pg)
-                        PostgreSQL 17 (24 tables, 18 enums)
+                        PostgreSQL 17 (migrations in backend/migrations/)
 ```
 
 - Frontend (`src/`) and backend (`backend/`) are separate npm packages and never import from each other. They share the API contract in [`contract/openapi.yaml`](../contract/openapi.yaml).

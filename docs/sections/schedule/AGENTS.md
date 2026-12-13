@@ -21,7 +21,7 @@ Backend: the schedule module (groups, main plan, export), once the backend direc
 
 ## Session workflow
 
-- **Bootstrap:** after the epic exists, create steps in this order: plan contract and service with a mock → device storage of the plan → plan screen reading from storage first → sync on signal → groups (choice, request, starosta approval) → export → Teams link. Backend steps for P4–P7 go under their own ticket headings.
+- **Bootstrap:** after the epic exists, create steps in this order: plan contract and service with a mock → device storage of the plan → plan screen reading from storage first → sync on signal → groups (choice, request, starosta approval) → export → Teams link. Backend steps for `GRP-01`, `PLN-01`–`PLN-02`, and `EKS-01` go under their own ticket headings.
 - **Offline steps:** each one ends with a manual check in airplane mode: the app starts, shows the stored plan, and shows a stale notice when the hash does not match.
 - **Group steps:** the student's own choice is allowed once; every later change is a request. Test both paths and the starosta's approval.
 

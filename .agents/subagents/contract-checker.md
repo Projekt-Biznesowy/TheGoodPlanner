@@ -14,7 +14,7 @@ You are an architecture and contract consistency reviewer for **TheGoodPlanner**
    - Verify core domain rules: lecturer changes take precedence over room proposals; effective role hierarchy (`admin` > `starosta` > domain role); `starosta` ↔ dean group `1:1`; personalization never alters the official cohort plan or its `plan_version`/`plan_hash`.
 2. **API contract and database schema consistency:**
    - Check alignment with [`contract/openapi.yaml`](../../contract/openapi.yaml) (error format `{ "error": "<code>" }`, headers `ETag`, `X-Plan-Version`, `X-Plan-Hash`).
-   - Check alignment with [`docs/database/AGENTS.md`](../../docs/database/AGENTS.md) (24 tables, 18 enums, ERD in `docs/database/schema-erd.dbml`).
+   - Check alignment with `backend/migrations/*.sql` and [`docs/database/AGENTS.md`](../../docs/database/AGENTS.md) (baseline `SCRUM-47` dictionary + `0009_semester_calendar.sql`, 26 tables, 19 enums).
 3. **Layer boundaries (`AGENTS.md`):**
    - Frontend (`src/`) and backend (`backend/`) must never import from each other.
    - The Expo app must use a **single API client layer** (`src/services/<domain>-types.ts`, `*.ts`, `*-mock.ts`, `*-http.ts` via `src/services/http-client.ts`) — screens, components, and `src/state/` never call `fetch` or mocks directly.

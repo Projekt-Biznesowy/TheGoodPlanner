@@ -23,7 +23,7 @@ Other sections may add a component here only when it is reused by two or more sc
 ## Session workflow
 
 - **Bootstrap:** list the open items from the 18.11 table and `docs/product/srs.md` UI/state requirements that no other section covers, check each against the code, and turn the missing ones into steps grouped by Jira ticket. If there is no open ticket, propose one per group to the user first.
-- **Step order:** tokens before components, components before the screens that use them; state components (F4) before the offline work of the schedule section, which needs the offline banner.
+- **Step order:** tokens before components, components before the screens that use them; state components (`OFF-01` states) before the offline work of the schedule section, which needs the offline banner.
 - **Per step:** build the component, export it from `src/components/ui/index.ts`, test its pure helpers, and check it on a phone and in the browser in both color schemes.
 
 ## Section checks

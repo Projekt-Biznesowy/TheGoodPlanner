@@ -30,9 +30,9 @@ This document specifies verifiable target behavior for **TheGoodPlanner**. Every
 | `IMP-01` | Admin uploads a `.xlsx` or `.xls` plan (≤ 10 MB) for a cohort and receives a row-level report (valid count, error count, warnings, new `plan_version`). Invalid or empty-result imports fail without modifying the existing plan. Non-admin roles receive `403`. | Implemented |
 | `IMP-02` | Admin uploads a text-layer `.pdf` in `grid` layout (1 file) or `cards` layout (1–7 day files), ≤ 10 MB per file. Scans without a text layer, unknown layouts, or reader timeouts are rejected (`422`) without modifying the existing plan. | Implemented |
 | `IMP-03` | Re-importing a cohort plan replaces class series/occurrences while preserving existing `student_group` records and `group_membership` assignments. | Implemented |
-| `GRP-01` | Students save their group choice once; repeat saves are rejected (`409`). All selected groups must belong to the same cohort. | Implemented |
+| `GRP-01` | Students save their group choice once; repeat saves are rejected (`409`). All selected groups must belong to the same cohort. | Partial *(backend `GET /groups` and `PUT /users/me/groups` implemented; frontend `src/app/group-choice.tsx` / `src/services/plan-groups.ts` still pending integration)* |
 | `PLN-01` | User schedule is built from the cohort base plan, the user's groups, and semester calendar rules (week A/B, holidays), ready to apply lecturer change notices. | Partial *(served by `backend/src/plans/`; lecturer change-notice submission not yet implemented)* |
-| `PLN-02` | Personalization (hidden, added, and custom classes) never alters the official cohort plan or its `plan_version`/`plan_hash`. | Implemented |
+| `PLN-02` | Personalization (hidden, added, and custom classes) never alters the official cohort plan or its `plan_version`/`plan_hash`. | Partial *(device-side personalization and backend `GET /plans/my` read-side for `ADDED_CLASS`/`HIDDEN_CLASS` implemented; backend write endpoints and `CUSTOM_CLASS` not yet implemented)* |
 | `ZMN-01` | Lecturers can cancel a class, change room/time, or add a class for a single occurrence or a series. Changing another lecturer's class returns `403`. Each accepted change increments `plan_version`/`plan_hash` and retains override history. | Planned |
 | `ZMN-02` | *Starosta* proposes a room change for their dean group; proposals require lecturer approval and never overwrite an active lecturer change. | Planned |
 | `POW-01` | Change notifications are delivered to members of affected groups. | Planned |
@@ -65,7 +65,9 @@ Every action not explicitly granted is denied. Accessing a foreign or nonexisten
 | Import semester plan | No | No | No | Yes |
 | One-time group choice | Own account, once | Own account, once | No | No |
 | Approve/reject group change | No | Own scope, not own request | No | No |
+| Edit group assignments | No | Own scope, not target self | No | No |
 | Submit class change notice | No | No | Own classes only | No |
+| Edit Teams link on class | No | No | Own classes only | No |
 | Assign/revoke *starosta* role | No | No | No | Yes |
 
 ## 6. External interfaces
@@ -80,8 +82,8 @@ Every action not explicitly granted is denied. Accessing a foreign or nonexisten
 - Each cohort owns one official plan version (`plan_version`) and hash (`plan_hash`).
 - Class series belong to a cohort; occurrences represent concrete dated instances per the semester calendar.
 - User e-mails are unique case-insensitively.
-- Deleting a user account removes server-side account data and clears the local offline plan cache on the device.
-- Full physical schema (24 tables, 18 enums): [`docs/database/AGENTS.md`](../database/AGENTS.md).
+- Deleting a user account removes server-side account data *(planned backend endpoint)* and clears the local offline plan cache on the device *(implemented)*.
+- Conceptual schema (24 tables, 18 enums from `SCRUM-47`): [`docs/database/AGENTS.md`](../database/AGENTS.md); always verify physical tables/columns (including `semester_calendar` and `semester_day_off` in `0009_semester_calendar.sql`) against `backend/migrations/*.sql`.
 
 ## 8. Non-functional requirements
 
@@ -91,7 +93,7 @@ Every action not explicitly granted is denied. Accessing a foreign or nonexisten
 | `NF-02` | Latency | Within **10 s** of saving a change, the updated plan is fetchable and the notification is handed to the push provider. | Demo measurement |
 | `NF-03` | Reliability | Failed imports leave the current plan unchanged; failed push deliveries are retried while the in-app inbox record persists. | Integration test |
 | `NF-04` | Security | Default-deny server authorization; passwords `10–256` chars hashed per OWASP (`argon2id`); zero passwords/tokens/codes in logs. | Permission tests, log check |
-| `NF-05` | Privacy | Store only name, surname, and PK e-mail (no phone numbers); personal customizations are visible only to their owner. | Schema inspection |
+| `NF-05` | Privacy | Collect minimal PII (PK e-mail on `app_user`, imported lecturer names on `lecturer`; no phone numbers); personal customizations are visible only to their owner. | Schema inspection |
 | `NF-06` | Accessibility | At least **WCAG 2.1 AA** contrast in light and dark modes; color is never the sole indicator of meaning. | Screen inspection |
 | `NF-07` | Usability | Most frequent actions (open today's plan, submit a change notice) take at most **3 taps** from the start screen. | User test |
 

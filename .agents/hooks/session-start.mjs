@@ -1,8 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const rootDir = process.cwd();
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = process.env.CLAUDE_PROJECT_DIR
+  ? path.resolve(process.env.CLAUDE_PROJECT_DIR)
+  : path.resolve(scriptDir, '../..');
 const sectionsDir = path.resolve(rootDir, 'docs', 'sections');
 
 function getCurrentBranch() {
@@ -77,8 +81,8 @@ function matchesBranch(branch, item) {
   }
   const ticketMatch = branch.match(/SCRUM-\d+/i);
   if (ticketMatch) {
-    const ticket = ticketMatch[0].toLowerCase();
-    return item.currentState.toLowerCase().includes(ticket);
+    const ticketPattern = new RegExp(`\\b${ticketMatch[0]}(?!\\d)`, 'i');
+    return ticketPattern.test(item.currentState);
   }
   return false;
 }

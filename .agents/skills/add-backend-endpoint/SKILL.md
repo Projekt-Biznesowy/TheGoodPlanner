@@ -10,7 +10,7 @@ Use this skill when implementing a new endpoint in `backend/src/` (e.g. change n
 
 ## 2. Required context before starting
 1. Read [`AGENTS.md`](../../../AGENTS.md) and the relevant section's `AGENTS.md`, `architecture.md`, and `<section>_todo.md`.
-2. Read [`docs/database/AGENTS.md`](../../../docs/database/AGENTS.md) (24 tables, 18 enums, ERD in `docs/database/schema-erd.dbml`).
+2. Read [`docs/database/AGENTS.md`](../../../docs/database/AGENTS.md) and verify physical columns/enums against `backend/migrations/*.sql` (currently 26 tables, 19 enums including `0009_semester_calendar.sql`).
 3. Check [`contract/openapi.yaml`](../../../contract/openapi.yaml) and [`docs/sections/accounts/permissions.md`](../../../docs/sections/accounts/permissions.md).
 
 ## 3. Step-by-step procedure
@@ -18,7 +18,7 @@ Use this skill when implementing a new endpoint in `backend/src/` (e.g. change n
    - Define the path, HTTP method, response codes (`200`/`201`, `400`, `401`, `403`, `404`, `409`), headers (`ETag`, `X-Plan-Version`, `X-Plan-Hash`), and error format `{ "error": "<code>" }`.
 2. **Add a SQL migration (if needed):**
    - Create the next numbered file `backend/migrations/NNNN_<description>.sql` (never edit already-applied migrations).
-   - Stay consistent with table and enum definitions in `docs/database/AGENTS.md`.
+   - Stay consistent with `backend/migrations/*.sql` and [`docs/database/AGENTS.md`](../../../docs/database/AGENTS.md).
 3. **Implement pure domain logic and repository (`backend/src/<module>/`):**
    - Put business rules and validations in pure modules so they can be unit tested cleanly.
    - Use parameterized `pg` queries only (`$1, $2, ...`) — never string concatenation.

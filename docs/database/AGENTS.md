@@ -1,6 +1,7 @@
 # MVP Database Model (`SCRUM-47`)
 
 > **Target DB:** PostgreSQL 17 (`uuid` primary keys via `gen_random_uuid()`, `timestamptz` timestamps, native `CREATE TYPE ... AS ENUM`).
+> **Note on physical migrations:** This dictionary and [`schema-details.md`](./schema-details.md) capture the `SCRUM-47` baseline (24 tables, 18 enums). Implemented SQL migrations in `backend/migrations/` (`0001`–`0010`) also add `semester_calendar` and `semester_day_off` (`0009_semester_calendar.sql`, 26 tables / 19 enums total) and refine some columns (e.g. `app_user.base_role`, `role_assignment.active`/`revoked_by`/`revoked_at`, `session` without `absolute_expires_at`, `group_membership` composite keys, `email_verification.purpose` text). Always check `backend/migrations/*.sql` before writing queries.
 > **ERD Source:** [schema-erd.dbml](./schema-erd.dbml) · **Vector:** [schema-erd.svg](./schema-erd.svg)
 
 ## Context & References

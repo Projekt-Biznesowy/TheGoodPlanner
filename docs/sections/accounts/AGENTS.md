@@ -27,7 +27,7 @@ Backend: the accounts module, once the backend directory exists.
 - **Bootstrap:** read the SCRUM-41 findings first. If the spike has no recommendation, the first steps are the spike itself; SCRUM-42 steps wait for it.
 - **Spike steps (SCRUM-41):** research and a minimal POC (two roles, login, one protected endpoint), no UI and no production code. The deliverable is a findings draft for the ticket: login method, role source, starosta and admin assignment, token type, storage and offline session length, and a draft permission matrix (role × MVP action). Hand the draft to the user; do not edit the ticket.
 - **Backend steps (SCRUM-42):** one acceptance criterion per step where possible: registration and verified login → generic error and attempt limiting → role check returning 403 → salted password hashes (bcrypt or argon2) → admin seed script. Each step comes with its API test.
-- **Frontend steps:** change `auth-types.ts` only together with the contract (contract-integration section). Switching `auth.ts` from the mock to HTTP is one step of C6, done when SCRUM-42 is merged.
+- **Frontend steps:** change `auth-types.ts` only together with the contract (contract-integration section). Switching `auth.ts` from the mock to HTTP is one integration step, done when SCRUM-42 is merged.
 
 ## Section checks
 

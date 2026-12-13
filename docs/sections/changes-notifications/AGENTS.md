@@ -23,7 +23,7 @@ Backend: the changes and notifications modules and the push worker, once the bac
 
 - **Bootstrap:** after the epic exists, order steps by dependency: change notice contract → backend notice that changes the effective plan → outbox entry in the same transaction → push worker → app registers for push and syncs on the signal → inbox → room proposals → local reminders.
 - **Push steps:** read the current Expo Notifications docs first (root "Expo has changed"). Push needs a development build, not Expo Go; say so before the step starts. Never paste push credentials into the repo.
-- **Reminder steps (C5):** reminders are scheduled locally from the stored plan and are rescheduled whenever the stored plan is replaced. Check in airplane mode.
+- **Reminder steps (`POW-02`):** reminders are scheduled locally from the stored plan and are rescheduled whenever the stored plan is replaced. Check in airplane mode.
 
 ## Section checks
 

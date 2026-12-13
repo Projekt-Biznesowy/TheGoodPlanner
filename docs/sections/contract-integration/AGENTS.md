@@ -25,7 +25,7 @@ Rules for the contract-integration section: the Phase 0 contract, the mock API, 
 
 - **Bootstrap:** align contract steps per domain (auth, plan import, groups, plan, change notices, notifications, export), keeping CI running the root definition of done on pull requests, then one integration step per feature.
 - **Contract steps:** each domain step writes endpoints, payloads with examples and errors, and updates the frontend contract types in the same change. Domain owners review their part; the agent drafts the team announcement for the user.
-- **Integration steps (C6):** switch a feature only when both sides are merged. One step = one domain entry point switched + a manual end-to-end check of that feature + a fallback note if the backend is down.
+- **Integration steps:** switch a feature only when both sides are merged. One step = one domain entry point switched + a manual end-to-end check of that feature + a fallback note if the backend is down.
 - **Release steps:** the end-to-end check from `docs/product/prd.md` on a real PK plan: admin imports, student picks a group, lecturer submits a change, student's plan updates and a push arrives, plan still works offline.
 
 ## Section checks

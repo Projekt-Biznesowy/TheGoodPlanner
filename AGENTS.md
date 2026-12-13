@@ -254,11 +254,11 @@ Agents never commit, push, merge or open a pull request on their own. They propo
 
 | Section | Jira | Requirements / scope | Folder |
 |---|---|---|---|
-| App shell and UI system | SCRUM-34 (done: SCRUM-37, SCRUM-38) | F1–F4, J1 | `docs/sections/app-shell/` |
-| Accounts and roles | SCRUM-36 (SCRUM-41, SCRUM-42, SCRUM-52, SCRUM-53, SCRUM-55; done: SCRUM-43, SCRUM-44, SCRUM-54) | K1, K2, C2, J2, J5 (starosta assignment) | `docs/sections/accounts/` |
-| Plan import | SCRUM-35 (SCRUM-39, SCRUM-40 OCR spike) | P1–P3, J5 (import) | `docs/sections/plan-import/` |
-| Schedule: groups, main plan, offline | SCRUM-89 (done: SCRUM-91) | P4–P7, F5, C3, C4, J4 (groups) | `docs/sections/schedule/` |
-| Changes and notifications | no epic yet | K3–K6, C5, J3, J4 (room proposals), J6 | `docs/sections/changes-notifications/` |
-| Contract and integration | SCRUM-45 (done: SCRUM-48; decided: SCRUM-46) | Phase 0, C1, C6, integration and release | `docs/sections/contract-integration/` |
+| App shell and UI system | SCRUM-34 (done: SCRUM-37, SCRUM-38) | `NF-06`, shared UI primitives, 4 screen states | `docs/sections/app-shell/` |
+| Accounts and roles | SCRUM-36 (SCRUM-41, SCRUM-42, SCRUM-52, SCRUM-53, SCRUM-55; done: SCRUM-43, SCRUM-44, SCRUM-54) | `KON-01`–`KON-04`, `R2`, `R3` (accounts, auth, starosta assignment) | `docs/sections/accounts/` |
+| Plan import | SCRUM-35 (SCRUM-39, SCRUM-40 OCR spike) | `IMP-01`–`IMP-03` (XLSX/PDF import & report) | `docs/sections/plan-import/` |
+| Schedule: groups, main plan, offline | SCRUM-89 (done: SCRUM-91) | `GRP-01`, `PLN-01`–`PLN-02`, `OFF-01`, `EKS-01` (groups, plan, offline, `.ics`) | `docs/sections/schedule/` |
+| Changes and notifications | no epic yet | `ZMN-01`–`ZMN-02`, `POW-01`–`POW-02`, `R1`, `R4` (changes, proposals, push, reminders) | `docs/sections/changes-notifications/` |
+| Contract and integration | SCRUM-45 (done: SCRUM-48; decided: SCRUM-46) | `contract/openapi.yaml`, API client layer, CI, feature integration | `docs/sections/contract-integration/` |
 
 A section without an epic starts by proposing one to the user; the bootstrap conversation runs after the epic exists.
