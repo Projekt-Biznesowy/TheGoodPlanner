@@ -1,4 +1,7 @@
-# Roadmap: Kamil Klimas
+# Roadmap: Kamil Klimas *(Historical snapshot — 2026-12-08)*
+
+> [!NOTE]
+> **Historical note (archived 2026-12-13):** `SCRUM-99` (PDF import backend), `SCRUM-100` (PDF import screen), and the `AGENTS.md` / `PRD v1.1` PDF scope update listed below are now **completed and merged on `main`**. Current project status lives in [`docs/project-status.md`](./project-status.md) and active section `*_todo.md` files. Only `SCRUM-86` (lecturer change notices backend) remains planned.
 
 Open Jira work assigned to Kamil, in the order it should be done. Read 2026-12-08. Jira decides scope; the step plans live in each section's todo file. This file only orders the work and says how to run it.
 

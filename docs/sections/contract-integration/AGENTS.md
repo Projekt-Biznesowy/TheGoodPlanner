@@ -1,48 +1,38 @@
 # Contract and integration: AGENTS.md
 
-Rules for the contract-integration section: the Phase 0 contract, the mock API, the API client layer and switching each feature to the real backend. The root `AGENTS.md` applies in full. Design detail is in `architecture.md` next to this file; the step plan is in `contract-integration_todo.md`.
+Rules for the contract-integration section: the shared OpenAPI 3.1 contract, shared HTTP client, CI workflows, and switching each frontend domain from mocks to Fastify. Root [`AGENTS.md`](../../../AGENTS.md) applies in full. Design detail is in [`architecture.md`](./architecture.md); the active plan is in [`contract-integration_todo.md`](./contract-integration_todo.md).
 
 ## Scope
 
-- Jira: no epic yet. The bootstrap conversation proposes one to the user and waits for it to exist.
-- ROADMAP: Phase 0 (data model, permission matrix, API contract with example payloads and error format, sample XLSX fixtures, repo and CI skeleton, mock API), C1 API client layer, C6 integration one feature at a time (login → plan → groups → change notices → push → export), and the final integration and release checks.
-- Owner of integration: Kacper Korpacki (ROADMAP). Every change to the contract is announced to the team.
+- **Jira:** epics `SCRUM-45` (Phase 0 groundwork, contract, backend skeleton) and `SCRUM-82` (plan from backend & offline sync); done: `SCRUM-46`–`SCRUM-51`, `SCRUM-56`, `SCRUM-83`, `SCRUM-84`.
+- **Requirements (`docs/product/prd.md`, `docs/product/srs.md`):** shared OpenAPI 3.1 contract (`contract/openapi.yaml` for Plan API; `backend/README.md` for auth/starosta), single frontend API client layer (`src/services/http-client.ts`), GitHub Actions CI (`.github/workflows/ci.yml`), and incremental domain integration (auth, plan, and admin import done; next: groups, starosta, change notices, room proposals, push/notifications).
+- **Integration owner:** Kacper Korpacki. Every contract change is announced to the team.
 
 ## Read before starting
 
-- ROADMAP "Rules for working in parallel" and Phase 0.
-- Confluence: "Model danych (ERD)" (to be reconciled with the MVP), "atrybuty jakosciowe" (plan hash header, session), the permission matrix draft from SCRUM-41.
-- Code: `src/services/auth-types.ts` and `src/services/auth.ts` as the pattern every domain follows.
+- [`docs/product/prd.md`](../../product/prd.md), [`docs/product/srs.md`](../../product/srs.md), [`contract/openapi.yaml`](../../../contract/openapi.yaml), and [`backend/README.md`](../../../backend/README.md).
+- Code: `src/services/http-client.ts`, `src/services/auth*.ts`, `src/services/plan*.ts`, `src/services/plan-import*.ts`, `.github/workflows/ci.yml`.
 
 ## Owned paths
 
-- The contract files (location chosen by the first step and added to the root repository map; it must be readable by both frontend and backend without either importing the other).
-- The mock API.
-- `src/services/` entry points (`<domain>.ts`) when switching from mock to HTTP; the shared HTTP client.
-- The CI workflow, once it exists.
+- `contract/openapi.yaml`
+- `src/services/http-client.ts` and `<domain>.ts` entry points when switching mock ↔ HTTP
+- `.github/workflows/ci.yml` and shared backend bootstrap (`backend/src/app.ts`, `config.ts`, `env.ts`, `db.ts`, `server.ts`)
 
-## Session workflow
+## Workflow & section checks
 
-- **Bootstrap:** after the epic exists, create Phase 0 steps first: contract location and format → error format → one step per domain (auth, plan import, groups, plan, change notices, notifications, export) → mock API serving the contract → CI running the root definition of done on pull requests. Then one C6 step per feature in the ROADMAP order.
-- **Contract steps:** each domain step writes endpoints, payloads with examples and errors, and updates the frontend contract types in the same change. Domain owners review their part; the agent drafts the team announcement for the user.
-- **Integration steps (C6):** switch a feature only when both sides are merged. One step = one domain entry point switched + a manual end-to-end check of that feature + a fallback note if the backend is down.
-- **Release steps:** the end-to-end check from the ROADMAP on a real PK plan: admin imports, student picks a group, lecturer submits a change, student's plan updates and a push arrives, plan still works offline.
-
-## Section checks
-
-- Root definition of done.
-- The mock API answers every MVP endpoint in the contract (Phase 0 done-criterion).
-- CI changes: the workflow runs green on a test pull request before it is required.
+- **Contract changes:** update `contract/openapi.yaml` (with example payloads and error codes) and corresponding `src/services/<domain>-types.ts` together, and draft a short team announcement for the user.
+- **Integration steps:** switch a domain only after its backend endpoints are merged. One step = wire `<domain>-http.ts` via `http-client.ts` + one-line switch in `<domain>.ts` + unit tests + manual end-to-end check + backend-down fallback verification.
+- **Checks:** root frontend and backend DoD; CI workflow changes require user approval before editing and must pass green on a PR.
 
 ## Rules
 
-- The contract is the only shared artifact between frontend and backend; no shared runtime code.
-- A payload shape changes only through a contract change, never in a screen or an endpoint first.
-- The error format is one shape for every endpoint, and the app maps it to Polish messages in one place.
-- Switching an entry point from mock to HTTP is a one-line change in `src/services/<domain>.ts`; if it needs more, the contract or the client layer is wrong, so stop and fix that first.
-- CI and repository configuration changes need the user's approval before they are made.
+- `contract/openapi.yaml` (and `backend/README.md` for auth/starosta) is the shared contract; frontend (`src/`) and backend (`backend/`) never import runtime code from each other.
+- Payload shapes change only via the contract, never ad-hoc in a screen or endpoint first.
+- All application errors use `{ "error": "<code>" }` and map to Polish UI copy in one place (unmatched-route 404s in `backend/src/app.ts` use Fastify's default 404 format).
+- Switching a domain from mock to HTTP is a one-line switch in `src/services/<domain>.ts`; if screens require changes, fix the contract or client layer first.
 
 ## Handoffs
 
-- Every section: consumes the contract for its domain and reports needed changes here.
-- Accounts: login is the first feature switched.
+- **Every section:** consumes the contract for its domain and reports required payload changes here.
+- **Next integrations:** groups (`plan-groups.ts` → `GET /groups`, `PUT /users/me/groups`), starosta (`role-assignments.ts` → `/admin/starostas`), and change notices (`change-notices.ts` → `/change-notices`).

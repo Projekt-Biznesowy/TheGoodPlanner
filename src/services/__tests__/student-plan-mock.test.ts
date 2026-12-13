@@ -120,18 +120,15 @@ describe('.ics export of a plan-file account', () => {
     const { occurrences } = result.data;
     const semester = WINTER_SEMESTER_2026;
 
-    // As the export sheet does: every week of the semester from the repository, no separate series.
     const week = semesterMondays(semester).flatMap((monday) => mapOccurrencesToWeekDays(occurrences, monday));
     const exported = planOccurrences({ week, base: [], calendar: semester });
 
-    // The mock also lists meetings on days off; the screens and the export leave those days out.
     const key = (date: string, id: string) => `${date} ${id}`;
     const meetings = occurrences.filter((item) => item.status !== 'CANCELLED' && dayOffLabel(semester, item.date) === null);
     expect(exported.map((item) => key(item.date, item.classId)).sort()).toEqual(
       meetings.map((item) => key(item.date, item.id)).sort(),
     );
 
-    // The template has classes that do not meet every week, so the check above covers them.
     const templateItems = expectedWeek.flatMap((day) => day.classes);
     expect(templateItems.some((item) => item.recurrence === 'weekA' || item.recurrence === 'weekB' || item.dates)).toBe(true);
     const teachingWeeks = semesterMondays(semester).length;

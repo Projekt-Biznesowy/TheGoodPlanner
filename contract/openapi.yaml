@@ -9,7 +9,7 @@ info:
 
     Conventions:
     - Authentication: `Authorization: Bearer <session-token>` (server-side session in PostgreSQL `session` table).
-    - Error payload: every 4xx/5xx error returns `{ "error": "<kebab-case-code>" }` (matching `backend/src/accounts/routes.ts`).
+    - Error payload: every matched endpoint's 4xx/5xx error returns `{ "error": "<kebab-case-code>" }` (matching `backend/src/accounts/routes.ts`; unmatched routes use Fastify's default 404 format).
     - Plan sync headers: plan-returning endpoints include `X-Plan-Version` and `X-Plan-Hash` so the mobile app can compare
       with its device-stored copy and replace it atomically when the version changes.
     - Contract change policy (post 2026-12-07): any change to an endpoint, schema, or error code must be announced to the team

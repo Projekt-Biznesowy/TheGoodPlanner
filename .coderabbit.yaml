@@ -30,6 +30,9 @@ reviews:
     - "!**/package-lock.json"
     - "!assets/**"
     - "!expo-env.d.ts"
+    - "!docs/database/schema-erd.svg"
+    - "!docs/sections/*/history.md"
+    - "!spikes/**"
 
   path_instructions:
     - path: "**/*"

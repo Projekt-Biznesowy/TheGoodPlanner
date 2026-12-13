@@ -1,46 +1,41 @@
 # Changes and notifications: AGENTS.md
 
-Rules for the changes-notifications section: change notices, room change proposals, push, the inbox and local reminders. The root `AGENTS.md` applies in full. Design detail is in `architecture.md` next to this file; the step plan is in `changes-notifications_todo.md`.
+Rules for the changes-notifications section: lecturer change notices, room change proposals, push notifications, inbox, and offline local reminders. Root [`AGENTS.md`](../../../AGENTS.md) applies in full. Design detail is in [`architecture.md`](./architecture.md); the active plan is in [`changes-notifications_todo.md`](./changes-notifications_todo.md).
 
 ## Scope
 
-- Jira: no epic yet. The bootstrap conversation proposes one to the user and waits for it to exist.
-- ROADMAP: K3 change notices (submit, apply through the plan, signal affected users), K4 room change proposals (starosta proposes, lecturer decides, accepted becomes a notice), K5 push delivery, K6 notification inbox with read status, C5 local reminders of upcoming classes, J3 lecturer screens, J4 starosta room proposal, J6 inbox and settings.
-- Out of scope: messaging between users (meeting 28.10: communication stays in Teams and e-mail), e-mail notifications, read confirmations, make-up class requests.
+- **Jira:** frontend mock screens completed under epic `SCRUM-58` (`SCRUM-64`, `SCRUM-65`, `SCRUM-67`–`SCRUM-71`, `SCRUM-73`, `SCRUM-74`). Backend work (`SCRUM-86` change notices, `SCRUM-94` lecturer form integration, room proposals, push/outbox, local reminders) is planned next; confirm parent epic in Jira before bootstrapping new backend tickets.
+- **Requirements (`docs/product/srs.md`):** `ZMN-01` (change notices applied to the cohort plan), `ZMN-02` (starosta room change proposals decided by lecturer), `POW-01` (push delivery and notification inbox), `POW-02` (offline local reminders), `R1`, `R4`.
+- **Out of scope:** general student-to-student messaging, e-mail notifications, read confirmations ("Got it"), make-up class requests. *(Open scope note in `docs/product/prd.md`: group messages `SCRUM-69`/`SCRUM-74` exist as mock screens and `group_message` table pending final team MVP sign-off.)*
 
 ## Read before starting
 
-- Confluence: "atrybuty jakosciowe" sections 1.2 (push signal then fetch; the iOS Apple Developer Program caveat is untested) and 3.2 (outbox and worker with retries), "Architektura i diagram ogólny" section 3.3 (recipients, invalidated notifications), "Model danych (ERD)" tables `zmiana`, `powiadomienie`, `subskrypcja_push`, `komunikat`.
-- Figma: lecturer "Zgłoś zmianę", "Propozycje sal", "Komunikat do grupy", notifications screens, starosta proposal.
-- Code: `src/data/change-form.ts`, `src/data/schedule-changes.ts`, `src/app/lecturer/`, `src/app/student/notifications.tsx`, `src/components/ui/status-badge.tsx`.
+- Active Jira ticket and acceptance criteria.
+- Physical DB schema: [`docs/database/schema-details.md`](../../database/schema-details.md) and `backend/migrations/0008_changes_notifications.sql` (`change_notice`, `room_proposal`, `notification`, `push_token`, `outbox_event`, `group_message`).
+- API contract: [`contract/openapi.yaml`](../../../contract/openapi.yaml) (`POST /change-notices`, `POST /change-notices/{noticeId}/withdraw`).
+- Code: `src/data/change-form.ts`, `src/data/room-proposals.ts`, `src/data/notifications.ts`, `src/state/notifications.tsx`, `src/state/room-proposals.tsx`, `src/app/lecturer/`, `src/app/student/notifications.tsx`, `src/app/starosta/room.tsx`.
 
 ## Owned paths
 
-Frontend: `src/data/change-form.ts`, `src/app/lecturer/`, `src/app/student/notifications.tsx`, the notification and change services it adds in `src/services/`.
-Backend: the changes and notifications modules and the push worker, once the backend directory exists.
+- **Frontend:** `src/data/change-form.ts`, `src/data/room-proposals.ts`, `src/data/starosta-room-form.ts`, `src/data/notifications.ts`, `src/data/group-message-form.ts`, `src/services/change-notices*.ts`, `src/services/room-proposals*.ts`, `src/services/notifications*.ts`, `src/services/group-messages*.ts`, `src/state/notifications.tsx`, `src/state/room-proposals.tsx`, `src/app/lecturer/`, `src/app/student/notifications.tsx`, `src/app/starosta/room.tsx`, `src/app/starosta/message.tsx`.
+- **Backend (planned):** `backend/src/changes/`, `backend/src/notifications/`, and Expo Push outbox worker.
 
-## Session workflow
+## Workflow & section checks
 
-- **Bootstrap:** after the epic exists, order steps by dependency: change notice contract → backend notice that changes the effective plan → outbox entry in the same transaction → push worker → app registers for push and syncs on the signal → inbox → room proposals → local reminders.
-- **Push steps:** read the current Expo Notifications docs first (root "Expo has changed"). Push needs a development build, not Expo Go; say so before the step starts. Never paste push credentials into the repo.
-- **Reminder steps (C5):** reminders are scheduled locally from the stored plan and are rescheduled whenever the stored plan is replaced. Check in airplane mode.
-
-## Section checks
-
-- Root definition of done.
-- Backend: a test that a change notice and its outbox entries are written in one transaction (both or neither), and a test of retry and dead-token removal.
-- Manual: a change on one device reaches a second signed-in device as a push and an updated plan.
+- **Order of backend work:** `POST /change-notices` (depends on `SCRUM-85` lecturer plan) + atomic `plan_version`/`plan_hash` bump + `notification`/`outbox_event` rows in one transaction → push worker (retries + dead-token cleanup) → app push registration & sync-on-signal → inbox → room proposals → local reminders.
+- **Push & reminders:** verify current Expo Notifications docs for the installed Expo SDK major version before implementing. Push requires a development build (not Expo Go); never commit push credentials. Local reminders (`POW-02`) are scheduled from device plan cache (`src/services/plan-cache*`) and rescheduled whenever `planVersion`/`planHash` changes; verify in airplane mode.
+- **Checks:** root frontend/backend DoD; backend integration tests verifying single-transaction atomicity (`change_notice` + `plan_version` + `outbox_event`), `403` on foreign classes, and push retry/dead-token removal.
 
 ## Rules
 
-- A notice is the input, the plan update is the result (ROADMAP). The plan is never edited directly by a notice screen.
-- Only a lecturer submits notices for their own classes; a starosta only proposes room changes. The server checks it (permission matrix from the accounts section).
-- Change notifications are online only; reminders of upcoming classes work offline.
-- A push carries a signal and the plan hash, never the plan or personal data.
-- When a notice is overridden or withdrawn, earlier notifications are marked invalidated and recipients get a new one (Confluence architecture 3.3).
+- A change notice is the input; the effective plan update is the result. Notice screens never edit the base plan directly.
+- Only a lecturer submits notices for their own classes (`submit-change-notice`); a starosta only proposes room changes (`propose-room-change`). Enforced server-side via [`permissions.md`](../accounts/permissions.md).
+- Change notifications are online only; upcoming-class reminders work offline.
+- Push payloads carry only a sync signal and plan version/hash — never full plan content or PII.
+- Overriding or withdrawing an active notice retains override history (`OVERRIDDEN`/`WITHDRAWN` via `change_notice_status_transition_trg`) and invalidates superseded notifications (`R1`).
 
 ## Handoffs
 
-- Schedule: notices change the effective plan; the push triggers its sync; reminders read its store.
-- Accounts: the permission matrix and the lecturer-to-classes link.
-- App-shell: status badges, form primitives, the inbox list states.
+- **Schedule:** notices update effective plan occurrences and bump `plan_version`/`plan_hash`; push triggers plan sync; reminders read `plan-cache*` / `usePlanRepository()`.
+- **Accounts:** permission matrix and `lecturer.user_id` ownership link.
+- **App-shell:** `StatusBadge`, form primitives, and 4 screen states (`LoadingState`, `EmptyState`, `ErrorState`, `OfflineBanner`).

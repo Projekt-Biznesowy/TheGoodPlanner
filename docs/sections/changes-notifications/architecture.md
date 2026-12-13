@@ -2,12 +2,12 @@
 
 ## Purpose
 
-When a lecturer changes a class, every affected user's plan updates and they are told at once; upcoming classes are announced even offline (ROADMAP K3–K6, C5).
+When a lecturer changes a class, every affected user's plan updates and they are notified immediately; upcoming classes are reminded even offline (`ZMN-01`, `ZMN-02`, `POW-01`, `POW-02`).
 
 ## Current state (PoC on mock data)
 
 - Lecturer change notice form `Zgłoś zmianę` (`src/app/lecturer/change.tsx`, SCRUM-38, SCRUM-67) on the mock:
-  - Contract: `src/services/change-notices-types.ts`, single entry point `src/services/change-notices.ts`, configurable mock `src/services/change-notices-mock.ts` (`createChangeNoticesMock` supports `delayMs`, `shouldFail`, `failNext`, `error` and succeeds by default for demos). Payload fields and error codes (`'unavailable' | 'not-allowed' | 'invalid-input'`) are provisional until aligned with the Phase 0 API contract (SCRUM-47).
+  - Contract: `src/services/change-notices-types.ts`, single entry point `src/services/change-notices.ts`, configurable mock `src/services/change-notices-mock.ts` (`createChangeNoticesMock` supports `delayMs`, `shouldFail`, `failNext`, `error` and succeeds by default for demos). Payload fields and error codes (`'unavailable' | 'not-allowed' | 'invalid-input'`) are provisional until wired to `POST /change-notices` in [`contract/openapi.yaml`](../../../contract/openapi.yaml) (`SCRUM-83` / `SCRUM-86` / `SCRUM-94`).
   - Logic: `src/data/change-form.ts` holds the four change kinds (`ChangeKind` = `room`, `time`, `cancellation`, `extra`), two scopes (`occurrence`, `series`), `toNotice` (updates the in-memory student plan only on `{ ok: true }`), `toSubmitInput`, Polish offline/error copy (`CHANGE_FORM_COPY`, `sendErrorMessage`), and `resolveChangeFormState` (offline takes precedence over send error and saving).
   - Offline and send-error states: `useNetworkStatus()` shows `OfflineBanner` (`"Jesteś offline"`) and disables the footer `Button` with `"Wyślesz po połączeniu z internetem"` while preserving form content; a failed submit keeps all form fields filled, skips `applyChange`, scrolls to the top, and shows `ErrorState` (`variant="banner"`, `"Nie udało się zapisać zmiany"`, `"Spróbuj ponownie"`, `retrying={saving}`) whose retry action resends without retyping.
 - Notification inbox (SCRUM-64, SCRUM-70) on the mock:
@@ -19,7 +19,7 @@ When a lecturer changes a class, every affected user's plan updates and they are
 - Room change proposals (SCRUM-66, SCRUM-68, SCRUM-73):
   - Contract: `src/services/room-proposals-types.ts`, entry point `src/services/room-proposals.ts`, shared in-memory mock `src/services/room-proposals-mock.ts` (`list`, `listForLecturer`, `listForStarosta`, `create`, `accept`, `reject`, `decide`) so lecturer decisions are visible to the starosta and starosta proposals appear for the lecturer.
   - Logic: `src/data/room-proposals.ts` provides status labels/tones (`proposalStatusMeta`), room transition formatting (`formatRoomTransition`), `splitProposalsByStatus`, and converters `proposalToSubmitChangeInput` / `proposalToChangeNotice`; `src/data/starosta-room-form.ts` scopes selectable classes strictly to the starosta's own dean group and resolves offline/error states.
-  - State & screens: `RoomProposalsProvider` (`src/state/room-proposals.tsx`) wires `accept(id)` through `changeNoticesService.submit(...)` and `ScheduleProvider.applyChange(...)` (with client-side retry idempotency in the mock; the real backend `accept` endpoint must atomically mark the proposal accepted, create the `change_notice`, and insert outbox rows in one PostgreSQL transaction), while `reject(id)` leaves the plan untouched. `src/app/lecturer/(tabs)/proposals.tsx` renders pending and decided proposal cards plus `LoadingState` / `ErrorState` / `EmptyState` / `OfflineBanner` and drives the `Propozycje` tab badge; `src/app/starosta/room.tsx` provides the starosta submission form and `"Wcześniejsze propozycje"` history with loading/error states.
+  - State & screens: `RoomProposalsProvider` (`src/state/room-proposals.tsx`) wires `accept(id)` through `changeNoticesService.submit(...)` and `usePlanRepository().applyChange(...)` (with client-side retry idempotency in the mock; the real backend `accept` endpoint must atomically mark the proposal accepted, create the `change_notice`, bump `cohort.plan_version`/`plan_hash`, and insert outbox rows in one PostgreSQL transaction), while `reject(id)` leaves the plan untouched. `src/app/lecturer/(tabs)/proposals.tsx` renders pending and decided proposal cards plus `LoadingState` / `ErrorState` / `EmptyState` / `OfflineBanner` and drives the `Propozycje` tab badge; `src/app/starosta/room.tsx` provides the starosta submission form and `"Wcześniejsze propozycje"` history with loading/error states.
 - Group messages (SCRUM-69, SCRUM-74):
   - Contract: `src/services/group-messages-types.ts`, entry point `src/services/group-messages.ts`, mock `src/services/group-messages-mock.ts` (`listRecipients`, `send`, configurable failure simulation) delivering `KOMUNIKAT` (`kind: 'message'`) notifications to matching students' mock inboxes in `notifications-mock.ts`.
   - Logic & shared UI: `src/data/group-message-form.ts` computes deduplicated recipient counts (`countSelectedPeople`), empty/offline/error states (`resolveGroupMessageFormState`), and sender identity labels; `src/components/group-message-form.tsx` is shared by `src/app/lecturer/(tabs)/message.tsx` (lecturer class groups + link to `"Zgłoś zmianę"`) and `src/app/starosta/message.tsx` (starosta's own dean group and subgroups).
@@ -29,7 +29,7 @@ When a lecturer changes a class, every affected user's plan updates and they are
 
 ```
 lecturer submits notice ──► API (permission: own class) ──► one transaction:
-                                                              zmiana + recomputed plan version + outbox rows
+                                                              change_notice + cohort plan_version/plan_hash bump + notification + outbox_event rows
 outbox ──► worker ──► Expo Push in batches ──► success: "sent" · failure: retry with backoff, then "failed"
                                               dead device token: delete it
 device: push (signal + hash) ──► schedule sync ──► inbox entry; local reminders rescheduled
@@ -41,20 +41,22 @@ starosta proposes room ──► lecturer accepts ──► becomes a notice (sa
 - **Channels in the MVP:** in-app inbox always, push to registered devices. E-mail is out of MVP.
 - **Invalidation:** an overridden or withdrawn change invalidates its notifications and sends new ones.
 
-## Data (Confluence ERD)
+## Data (`backend/migrations/0008_changes_notifications.sql` & [`docs/database/schema-details.md`](../../database/schema-details.md))
 
-- `zmiana`: type (`ODWOLANIE`, `ZMIANA_SALI`, `ZMIANA_TERMINU`, `ZAJECIA_DODATKOWE`), scope (`TERMIN`, `SERIA`), author and author role, new room or date, comment, status (`AKTYWNA`, `NADPISANA`, `WYCOFANA`).
-- `powiadomienie`: one recipient, read time. Confirmations and reminder counts in the ERD are out of MVP.
-- `subskrypcja_push`: the ERD stores Web Push keys; with Expo Notifications it becomes the Expo push token per device. Adjust in the Phase 0 contract.
-- Room proposals are modelled in `room_proposal` (`docs/database/schema-erd.dbml`, SCRUM-47).
+- `change_notice`: `kind` (`CANCELLATION`, `ROOM_CHANGE`, `TIME_CHANGE`, `EXTRA_CLASS`), `scope` (`OCCURRENCE`, `SERIES`), `author_id`, optional `proposal_id`, new room/date/time, `comment`, `status` (`ACTIVE`, `OVERRIDDEN`, `WITHDRAWN`, guarded by `change_notice_status_transition_trg`).
+- `room_proposal`: starosta's proposed room for one occurrence or series, `status` (`PENDING`, `ACCEPTED`, `REJECTED`), decided by the lecturer.
+- `notification`: single-recipient inbox row (`user_id`, `type`, optional FK to `change_notice`/`room_proposal`/`group_message`, `read_at`). Read confirmations are out of MVP.
+- `push_token`: Expo Push device token (`ExponentPushToken[...]`) per user.
+- `outbox_event`: transactional push queue (`PENDING`, `SENT`, `FAILED`, retry `attempts` and `next_attempt_at`).
+- `group_message`: optional announcement table (pending MVP scope sign-off).
 
-## Local reminders (C5)
+## Local reminders (`POW-02`)
 
-- Scheduled on the device from the stored plan, so they need no network.
-- Rescheduled as a whole whenever the stored plan is replaced, to avoid reminders for cancelled classes.
-- Lead time is a user setting (J6).
+- Scheduled on the device from the cached plan (`src/services/plan-cache*` / `usePlanRepository()`), so they need no network.
+- Rescheduled as a whole whenever `planVersion` or `planHash` changes, to avoid reminders for cancelled classes.
+- Lead time comes from user preferences (`PreferencesProvider`, `src/state/preferences.tsx`).
 
 ## Open questions
 
-- iOS push requires the Apple Developer Program (untested); decide whether the demo uses Android only.
-- Group messages (`komunikat`, POW-06 on Confluence) are not in the ROADMAP; confirm whether they are in the MVP before backend work starts.
+- iOS push requires the Apple Developer Program (untested); decide whether the demo uses Android + in-app inbox fallback.
+- Group messages (`group_message`, `SCRUM-69`/`SCRUM-74`): confirm final MVP inclusion before building backend endpoints.

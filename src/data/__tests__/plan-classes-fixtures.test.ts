@@ -24,7 +24,6 @@ function readFromFiles(): Record<string, PlanFileClass[]> {
   return result;
 }
 
-/** Source of `mock-plan-classes.ts`, one class per line. */
 function mockSource(classes: Record<string, PlanFileClass[]>): string {
   const cohorts = Object.entries(classes).map(
     ([id, rows]) => `  ${JSON.stringify(id)}: [\n${rows.map((row) => `    ${JSON.stringify(row)},`).join('\n')}\n  ],`,

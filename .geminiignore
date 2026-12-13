@@ -1,0 +1,16 @@
+.env
+**/.env
+.env.*
+**/.env.*
+*.pem
+**/*.pem
+*.key
+**/*.key
+*.p12
+**/*.p12
+*.jks
+**/*.jks
+*.p8
+**/*.p8
+!.env.example
+!**/.env.example
