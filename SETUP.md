@@ -2,7 +2,7 @@
 
 Mobilna aplikacja planu zajęć dla Politechniki Krakowskiej zbudowana w [Expo](https://expo.dev) (React Native + Expo Router), z backendem w Node.js 24, Fastify v5 i PostgreSQL 17.
 
-Szczegółowy zakres MVP i podział zadań znajdują się w [ROADMAP.md](./ROADMAP.md), opis backendu i zmiennych środowiskowych w [backend/README.md](./backend/README.md), a zasady techniczne w [AGENTS.md](./AGENTS.md).
+Szczegółowy zakres MVP i wymagania znajdują się w [docs/product/prd.md](./docs/product/prd.md) oraz [docs/product/srs.md](./docs/product/srs.md), opis backendu i zmiennych środowiskowych w [backend/README.md](./backend/README.md), a zasady techniczne w [AGENTS.md](./AGENTS.md).
 
 ## Wymagania
 

@@ -1,59 +1,74 @@
-# Architecture
+# System Architecture — TheGoodPlanner
 
-System overview across sections. Each section's `docs/sections/<section>/architecture.md` goes into detail. Scope comes from `ROADMAP.md`; team decisions come from Confluence (space `PB`): "atrybuty jakosciowe" (quality attributes), "Model danych (ERD)", "Plany zajęć na PK", the meeting notes.
+Overview of the system architecture across sections. Each section's `docs/sections/<section>/architecture.md` covers implementation details and local decisions. Product scope and requirements live in [`docs/product/prd.md`](./product/prd.md) and [`docs/product/srs.md`](./product/srs.md), active tickets live in [Jira (`SCRUM`)](https://projektbiznesowy.atlassian.net/jira/software/projects/SCRUM/boards/1), and team decisions are recorded in [Confluence (`PB`)](https://projektbiznesowy.atlassian.net/wiki/spaces/PB/folder/12353537) and [`docs/decisions.md`](./decisions.md).
 
-## Components
+---
 
+## 1. Component diagram
+
+```text
+┌──────────────────────── Expo app (src/) ────────────────────────────┐
+│  routes (src/app/: student, starosta, lecturer, admin, onboarding)  │
+│    → state and pure domain logic (src/state/, src/data/, src/hooks/)│
+│    → single API client layer (src/services/*-types.ts, *.ts         │
+│                               → mock | http via http-client.ts)     │
+│  device storage: session (expo-secure-store / localStorage),        │
+│                  plan snapshot (expo-file-system / localStorage),   │
+│                  local reminders (planned)                          │
+└──────────────────────────────────┬──────────────────────────────────┘
+                                   │ REST API (OpenAPI 3.1, HTTPS) + Expo Push (planned)
+┌──────────────────────── Backend (backend/, Node 24 + Fastify v5) ───┐
+│  auth/guard (default deny, ownership) · accounts/ · session/ · mail/│
+│  groups/ · plans/ (GET /plans/version, GET /plans/my, expander)     │
+│  imports/ (XLSX/XLS + Python pdfplumber subprocess for PDF)         │
+│  changes/ (planned) · notifications + outbox worker (planned)       │
+└──────────────────────────────────┬──────────────────────────────────┘
+                                   │ parameterized SQL (pg)
+                        PostgreSQL 17 (24 tables, 18 enums)
 ```
-┌──────────────────────── Expo app (src/) ────────────────────────┐
-│ routes (src/app/)  →  state (src/state/)  →  services (src/services/)
-│                                              │  contract types   │
-│ components, theme                            │  entry point ──┬── mock (today)
-│                                              │                └── HTTP client (later)
-│ device storage: session (secure store), plan copy, reminders    │
-└───────────────────────────────┬─────────────────────────────────┘
-                                │ REST + push signal
-┌───────────────────── Backend (planned, own top-level dir) ──────┐
-│ API: authentication, permission check (one module, default deny)│
-│ modules: accounts · plan import · schedule · changes · notify   │
-│ outbox + push worker (Expo Push)                                │
-└───────────────────────────────┬─────────────────────────────────┘
-                                │
-                         PostgreSQL (ERD on Confluence)
-```
 
-- The backend stack is not decided. PostgreSQL is the target database (Confluence ERD). The Confluence "Architektura i diagram ogólny" page recommends Next.js + Supabase, but it predates the decision to use Expo for the client (meeting 28.10), so treat its technology table as open.
-- Each backend module maps to one section and one owner (ROADMAP), and modules talk only through the shared data model and API.
+- Frontend (`src/`) and backend (`backend/`) are separate npm packages and never import from each other. They share the API contract in [`contract/openapi.yaml`](../contract/openapi.yaml).
+- Each backend module maps to a domain section in `docs/sections/<section>/` and communicates through the shared PostgreSQL schema documented in [`docs/database/AGENTS.md`](./database/AGENTS.md).
 
-## Cross-section flows
+---
+
+## 2. Cross-section flows
 
 | Flow | Path | Sections |
 |---|---|---|
-| Sign in | app login screen → `authService` → API → session token in secure store → role routes | accounts, contract-integration |
-| Semester import | admin uploads XLSX → stored file → parser → classes, groups, rooms, lecturers → per-row error report | plan-import |
-| Group choice | student picks groups once → later change is a request the starosta approves | schedule, accounts |
-| Main plan | user's groups + applied change notices → plan endpoint → device copy | schedule |
-| Change notice | lecturer submits → plan recomputed → outbox → push "plan changed" → app fetches the plan | changes-notifications, schedule |
-| Room proposal | starosta proposes → lecturer accepts → becomes a change notice | changes-notifications |
-| Offline | app starts from the device copy; reminders scheduled locally | schedule, changes-notifications |
+| **Sign-up and sign-in** | App auth screens → `src/services/auth.ts` → `POST /auth/*` → 6-digit SMTP code (Mailpit in dev) → session token in `expo-secure-store` (`localStorage` on web) | `accounts`, `contract-integration` |
+| **Plan import (XLSX/XLS and PDF)** | Admin screen → `POST /imports/xlsx` or `POST /imports/pdf` (10 MB per file, magic-byte validation) → INF/MAT XLSX/XLS parser or `pdfplumber` subprocess → transactional persistence preserving `student_group` and `group_membership` | `plan-import` |
+| **Group choice** | One-time group choice screen → `GET /groups` + `PUT /users/me/groups` (transaction with `FOR UPDATE`) → later changes require a starosta-approved request | `schedule`, `accounts` |
+| **Main plan and offline cache** | `PlanRepositoryProvider` renders the local snapshot first → refreshes via `backend/src/plans/` (`GET /plans/version`, `GET /plans/my` with `If-None-Match` / `ETag` / `X-Plan-Version` / `X-Plan-Hash` and `304 Not Modified`) → applies personalization overlay | `schedule`, `contract-integration` |
+| **Calendar export (`.ics`)** | Client-side `.ics` generator (`Europe/Warsaw`, week A/B, holidays, cancellations) reading from `usePlanRepository()` | `schedule` |
+| **Change notice (planned)** | Lecturer submits change → ownership check → recompute occurrences, bump `plan_version`/`plan_hash`, and write `notification` + `outbox_event` in one transaction → push signal | `changes-notifications`, `schedule` |
+| **Room change proposal (planned)** | Starosta proposes for their dean group → lecturer accepts (becomes a change notice) or rejects | `changes-notifications` |
+| **Offline reminders (planned)** | Local notifications scheduled on the device from the cached plan | `changes-notifications`, `schedule` |
 
-## Decisions taken (Confluence, quality attributes)
+---
 
-- **Local first.** The app shows the device copy first and fetches in the background. The server sends a plan hash in a response header and in the change push; `local_hash ≠ server_hash` with a failed fetch shows "plan may be out of date".
-- **Change signal by push** (Expo Notifications), then a fetch of the plan. Untested: iOS push needs the Apple Developer Program.
-- **Full recompute** of a plan on every update, and full download when the plan version differs. Simpler and always consistent; slower only at a scale the MVP does not reach.
-- **Own accounts** (e-mail + password) with a 6-digit code sent to a PK e-mail; the role comes from the domain (`@student.pk.edu.pl` and `@doktorant.pk.edu.pl` → `student`, `@pk.edu.pl` → `lecturer`). Decided in spike SCRUM-41.
-- **Server-side session** (a token the server keeps on a list of valid tokens), so a session can be revoked at once.
-- **Authorization by role and resource ownership** in one server module, default deny.
-- **Notifications through an outbox** written in the same transaction as the change, sent by a worker with retries and backoff; dead device tokens are deleted.
+## 3. Key architectural decisions
 
-## Data model
+1. **Separate frontend and backend packages:** `src/` (Expo / React Native / Expo Router) and `backend/` (Node 24 + Fastify v5 + PostgreSQL 17) are independent npm packages connected via [`contract/openapi.yaml`](../contract/openapi.yaml). See [`backend/README.md`](../backend/README.md) for local setup.
+2. **Local-first with version/hash sync:** On startup the app displays the cached per-user plan snapshot and syncs in the background using `ETag`, `X-Plan-Version`, and `X-Plan-Hash` (`304 Not Modified` avoids re-downloading unchanged plans). When offline or on server errors, the cached plan remains visible with a stale banner.
+3. **Plans read module (`backend/src/plans/`):** `GET /plans/version` and `GET /plans/my` (`routes.ts`, `plan-repo.ts`, `plan-expander.ts`) guard access with `read-own-plan`, expand series into semester occurrences with week A/B and holiday rules, support `weekStart` or `from`/`to` ranges, return `409 groups-not-chosen` before group selection, and emit `ETag`/`X-Plan-Version`/`X-Plan-Hash` headers (`304` on matching `If-None-Match`).
+4. **Own accounts and server-side sessions:** E-mail + password accounts (`argon2id`) verified with 6-digit HMAC-SHA-256 codes over SMTP; role derived from the PK domain (`student.pk.edu.pl`, `doktorant.pk.edu.pl` → `student`; `pk.edu.pl` → `lecturer`). Opaque 32-byte tokens are stored as SHA-256 hashes in PostgreSQL (`session`), so revocation and role changes take effect immediately on the next request.
+5. **Centralized authorization (`default deny`):** Every backend route explicitly declares `'public'`, a role list, or `{ action, resource }`. Effective role and resource ownership are checked against PostgreSQL on every request. See [`permissions.md`](./sections/accounts/permissions.md) and [`security.md`](./sections/accounts/security.md).
+6. **PDF reader in an isolated subprocess:** Parsing text-layer PDFs (`grid` layout for IMF, `cards` layout for 1–7 FK Planer day files) runs in a Python 3.13 `pdfplumber` CLI (`backend/pdf-reader/`) invoked with a hard timeout so malformed files cannot block the Fastify event loop. Scans without a text layer and timeouts return `422` without modifying the existing plan.
+7. **Transactional outbox for change notifications (planned):** `notification` and `outbox_event` rows are written in the same transaction as the plan change; a separate worker sends Expo Push with retries/backoff and removes dead tokens.
 
-The Confluence ERD (PostgreSQL) is the starting point. MVP uses its university structure (faculty, field, year, group with subgroups), users and role assignments, classes (series) and occurrences, changes, notifications and push subscriptions. Its make-up class, Google, building and map tables are out of MVP. Its table names are Polish and will be renamed before the first migration if the backend code is English; that rename is part of the Phase 0 contract.
+---
 
-## Where knowledge goes
+## 4. Data model
 
-- Scope and acceptance criteria: Jira.
-- Team decisions and their reasons: Confluence.
-- How a section's code is built and why: its `architecture.md`.
-- Step plan and handoffs: its `<section>_todo.md`.
+The PostgreSQL 17 schema (24 tables, 18 enums, managed by numbered `.sql` migrations in `backend/migrations/`) is documented in [`docs/database/AGENTS.md`](./database/AGENTS.md) with ERD sources in [`schema-erd.dbml`](./database/schema-erd.dbml) and [`schema-erd.svg`](./database/schema-erd.svg).
+
+---
+
+## 5. Where knowledge goes
+
+- **Scope and acceptance criteria:** [Jira (`SCRUM`)](https://projektbiznesowy.atlassian.net/jira/software/projects/SCRUM/boards/1), [`docs/product/prd.md`](./product/prd.md), and [`docs/product/srs.md`](./product/srs.md).
+- **Team decisions and rationale:** [Confluence (`PB`)](https://projektbiznesowy.atlassian.net/wiki/spaces/PB/folder/12353537).
+- **API contract:** [`contract/openapi.yaml`](../contract/openapi.yaml).
+- **Database schema and ERD:** [`docs/database/AGENTS.md`](./database/AGENTS.md).
+- **Section design and step plans:** `docs/sections/<section>/architecture.md` and `docs/sections/<section>/<section>_todo.md`.
