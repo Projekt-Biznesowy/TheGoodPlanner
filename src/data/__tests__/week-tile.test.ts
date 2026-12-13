@@ -2,7 +2,6 @@ import { describe, expect, test } from '@jest/globals';
 
 import { laneBox, tileContent, tileWidth } from '@/data/week-tile';
 
-/** A week column on a 375 px screen: (351 - 32 hours - 5 × 4 gap) / 5. */
 const COLUMN_375 = 59.8;
 const SINGLE = { lane: 0, lanes: 1 };
 

@@ -7,7 +7,6 @@ import {
   StructuredPlan,
 } from '@/data/plan-parser';
 
-/** Helper: build an XLSX buffer from a 2D array and optional sheet name. */
 function makeXlsxBuffer(data: unknown[][], sheetName = 'Plan'): Uint8Array {
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet(data);
@@ -15,32 +14,22 @@ function makeXlsxBuffer(data: unknown[][], sheetName = 'Plan'): Uint8Array {
   return new Uint8Array(XLSX.write(wb, { bookType: 'xlsx', type: 'array' }));
 }
 
-// ─── INF-format fixture ───────────────────────────────────────────────────────
-
 function makeInfRows(): unknown[][] {
-  // Row 0 – wydzial header
   const r0: (string | undefined)[] = ['WYDZIAŁ INFORMATYKI I MATEMATYKI — ZIMA 2026/2027'];
-  // Row 1 – tryb
   const r1: (string | undefined)[] = ['STUDIA STACJONARNE — I STOPIEŃ'];
-  // Row 2-3 – notes (ignored)
   const r2: (string | undefined)[] = ['Plan roboczy'];
   const r3: (string | undefined)[] = ['W — wykład'];
-  // Row 4 – semester bands (col 2 = I st. sem. 1)
   const r4: (string | undefined)[] = new Array(10).fill(undefined);
   r4[2] = 'I st. sem. 1';
-  // Row 5 – group headers
   const r5: (string | undefined)[] = new Array(10).fill(undefined);
   r5[2] = 'GL1';
   r5[3] = 'GL2';
-  // Row 6 – day header
   const r6: (string | undefined)[] = ['PONIEDZIAŁEK'];
-  // Row 7 – class data
   const r7: (string | undefined)[] = new Array(10).fill(undefined);
   r7[0] = 'PONIEDZIAŁEK';
   r7[1] = '08:30';
   r7[2] = 'Systemy operacyjne — W\nKowalski Jan\nGL1\n08:30–10:00 · s. A-1\nco tydz.';
   r7[3] = 'Bazy danych — L\nNowak Anna\nGL2\n08:30–10:00 · s. L2\nA';
-  // Row 8 – WTOREK
   const r8: (string | undefined)[] = ['WTOREK'];
   const r9: (string | undefined)[] = new Array(10).fill(undefined);
   r9[0] = 'WTOREK';
@@ -117,8 +106,6 @@ describe('parsePlanToStructuredJson – INF format', () => {
   });
 });
 
-// ─── MAT-format fixture ───────────────────────────────────────────────────────
-
 function makeMatRows(): unknown[][] {
   const pad = (s: string, len: number) => s + ' '.repeat(Math.max(0, len - s.length));
   const r0: (string | undefined)[] = [' WYDZIAŁ INFORMATYKI I MATEMATYKI'];
@@ -192,8 +179,6 @@ describe('parsePlanToStructuredJson – MAT format', () => {
     expect((z as unknown as Record<string, unknown>).grupaKolumny).toBeUndefined();
   });
 });
-
-// ─── Targeted pattern extraction unit tests ───────────────────────────────────
 
 describe('parseMatCell – pattern extraction', () => {
   test('extracts subject and kind from "Analiza mat. III - ćw."', () => {
