@@ -5,7 +5,7 @@ Rules for the changes-notifications section: change notices, room change proposa
 ## Scope
 
 - Jira: no epic yet. The bootstrap conversation proposes one to the user and waits for it to exist.
-- ROADMAP: K3 change notices (submit, apply through the plan, signal affected users), K4 room change proposals (starosta proposes, lecturer decides, accepted becomes a notice), K5 push delivery, K6 notification inbox with read status, C5 local reminders of upcoming classes, J3 lecturer screens, J4 starosta room proposal, J6 inbox and settings.
+- Requirements (`docs/product/srs.md`): `ZMN-01` (change notices applied to the cohort plan), `ZMN-02` (room change proposals: starosta proposes, lecturer decides, accepted becomes a notice), `POW-01` (push delivery and notification inbox), `POW-02` (offline local reminders), `R1`, `R4`.
 - Out of scope: messaging between users (meeting 28.10: communication stays in Teams and e-mail), e-mail notifications, read confirmations, make-up class requests.
 
 ## Read before starting
@@ -33,7 +33,7 @@ Backend: the changes and notifications modules and the push worker, once the bac
 
 ## Rules
 
-- A notice is the input, the plan update is the result (ROADMAP). The plan is never edited directly by a notice screen.
+- A notice is the input, the plan update is the result (`docs/product/prd.md`, `docs/product/srs.md`). The plan is never edited directly by a notice screen.
 - Only a lecturer submits notices for their own classes; a starosta only proposes room changes. The server checks it (permission matrix from the accounts section).
 - Change notifications are online only; reminders of upcoming classes work offline.
 - A push carries a signal and the plan hash, never the plan or personal data.

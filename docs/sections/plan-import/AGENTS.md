@@ -8,8 +8,8 @@ Rules for the plan-import section. The root `AGENTS.md` applies in full. Design 
   - SCRUM-39 story (in progress): plan file pickup, by upload and by a test download from a faculty page; at least 3 real PK plans committed as fixtures.
   - SCRUM-40 spike: OCR, reading a timetable from a PDF or an image. Timebox 3 days, hard stop 2026-11-24. Default if unanswered: XLSX only in the MVP, PDF/OCR after the MVP.
   - Later sprints: P1 XLSX parser with per-row errors, P2 semester import, P3 automatic group assignment.
-- ROADMAP: P1–P3, and J5 (the admin import screen with its error report).
-- Out of scope (epic): parsing the file into the plan in sprint 1, import by regular users, formats other than PK XLSX unless SCRUM-40 recommends them.
+- Requirements (`docs/product/srs.md`): `IMP-01` (`.xlsx`/`.xls` import), `IMP-02` (text-layer `.pdf` import: IMF grid and FK Planer day cards), `IMP-03` (safe re-import preserving groups/memberships), and admin import screen with per-row error report.
+- Out of scope (epic): import by regular users and image-only/scanned plan files without a text layer (PNG/scans).
 
 ## Read before starting
 

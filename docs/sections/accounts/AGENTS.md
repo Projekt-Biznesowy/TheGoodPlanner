@@ -8,7 +8,7 @@ Rules for the accounts section. The root `AGENTS.md` applies in full. Design det
   - SCRUM-41 spike: login method, account verification, roles (timebox 2 days, hard stop 2026-11-20; default if unanswered: own accounts with PK e-mail verification, roles in the database, JWT).
   - SCRUM-42 story: sign in with a role-based account on the backend.
   - Done: SCRUM-43 (login and onboarding screens on the mock), SCRUM-44 (role routing and session on the mock).
-- ROADMAP: K1 accounts and login, K2 admin assigns and revokes the starosta role, C2 login flow and session in the app, J2 onboarding, J5 starosta assignment screen.
+- Requirements (`docs/product/srs.md`): `KON-01`–`KON-04`, `R2`, `R3` (accounts, login, starosta assignment/revocation, onboarding, and session handling).
 - Out of scope (epic): Google or Microsoft login unless SCRUM-41 recommends it, e-mail notifications, the "osoba komunikatywna" role, profile editing and account deletion.
 
 ## Read before starting

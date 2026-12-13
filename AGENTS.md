@@ -6,52 +6,38 @@ Every rule that can break the project is stated here. The section files in `docs
 
 TheGoodPlanner is a mobile-first class schedule app for Politechnika Krakowska (PK), built with Expo (React Native, Expo Router) for Android, iOS and web.
 
-- MVP roles: student, lecturer, starosta (a student with group-moderation rights, assigned by the admin), admin. Role ids in code are `student`, `lecturer`, `starosta`, `admin` (`src/services/auth-types.ts`); `starosta` stays untranslated because it is the team's domain term in Jira, Confluence and the ROADMAP. Do not rename role ids without changing the contract.
-- MVP flow: the admin imports a PK XLSX plan once per semester → students pick their groups once → each user gets a plan built from their groups → a lecturer submits a change notice → the system applies it to the plan and notifies affected users.
+- MVP roles: student, lecturer, starosta (a student with group-moderation rights, assigned by the admin), admin. Role ids in code are `student`, `lecturer`, `starosta`, `admin` (`src/services/auth-types.ts`); `starosta` stays untranslated because it is the team's domain term in Jira, Confluence, and [`docs/product/prd.md`](./docs/product/prd.md). Do not rename role ids without changing the contract.
+- MVP flow: the admin imports a PK semester plan (`.xlsx`/`.xls` or text-layer `.pdf`: IMF grid or FK Planer day cards) once per semester → students pick their groups once → each user gets a plan built from their groups → a lecturer submits a change notice → the system applies it to the plan and notifies affected users.
 - Offline-first: the user's plan and upcoming-class reminders work from device storage. Change notifications are online only.
-- Out of MVP: campus maps, locations, commute routes, make-up class requests, Google Calendar sync, plan formats other than PK XLSX (unless the OCR spike, SCRUM-40, recommends otherwise and the team accepts it).
+- Out of MVP: campus maps, locations, commute routes, make-up class requests, Google Calendar sync, and image-only/scanned plan files without a text layer (PNG/scans).
 
 ## Sources of truth and their priority
 
-The team plans in Jira and records decisions in Confluence. Read them before the repository docs.
+The team plans in Jira and records decisions in Confluence. Read them before the repository docs when available.
 
 | Priority | Source | What it decides |
 |---|---|---|
 | 1 | Jira ticket in project `SCRUM` (https://projektbiznesowy.atlassian.net/jira/software/projects/SCRUM/boards/1) | scope, acceptance criteria, timebox, dependencies of the current work |
 | 2 | Its parent epic in Jira | what is in and out of scope for the whole area |
-| 3 | Confluence space `PB`, folder Docs (https://projektbiznesowy.atlassian.net/wiki/spaces/PB/folder/12353537) and meeting notes | team decisions: quality attributes, data model (ERD), PK timetable sources, prototype |
-| 4 | `ROADMAP.md` | MVP scope and ownership |
+| 3 | Confluence space `PB`, folder Docs (https://projektbiznesowy.atlassian.net/wiki/spaces/PB/folder/12353537) and [`docs/decisions.md`](./docs/decisions.md) | team decisions: quality attributes, data model (ERD), PK timetable sources, prototype, accepted ADRs |
+| 4 | [`docs/product/prd.md`](./docs/product/prd.md) and [`docs/product/srs.md`](./docs/product/srs.md) | MVP product scope, verifiable target requirements, glossary |
 | 5 | `docs/architecture.md` and `docs/sections/<section>/architecture.md` | how the code is structured to satisfy the above |
 | 6 | `docs/sections/<section>/<section>_todo.md` | the step plan and handoff notes for one section |
 
-- When two sources conflict, the newer decision wins: the ROADMAP (MVP scope) supersedes the October Confluence pages on architecture, technologies and requirements, which still contain maps, make-up classes and a Next.js stack. Report every conflict you find to the user; never resolve it silently.
+- **Caveat on Jira ticket details:** While Jira tickets and Confluence decisions carry high priority for **intent and scope**, detailed ticket descriptions do not always accurately reflect the current state of the codebase. Always verify technical details, existing modules, and API/DB contracts against the actual repository (`src/`, `backend/`, `contract/openapi.yaml`, `docs/database/AGENTS.md`) and report any mismatch to the user instead of blindly overwriting existing code or assuming a feature is missing.
+- When two sources conflict, the newer decision wins: `docs/product/prd.md` (v1.1) and `docs/product/srs.md` supersede the October Confluence pages on architecture, technologies and requirements, which still contain maps, make-up classes and a Next.js stack. Report every conflict you find to the user; never resolve it silently.
 - Read Jira and Confluence through the Atlassian MCP tools when they are connected. Without them, ask the user to paste the ticket. Never guess acceptance criteria.
 - Do not change Jira (status, fields, comments) or Confluence pages unless the user asks in this conversation. When work produces text that belongs there (spike findings, a decision), draft it and hand it to the user.
 
 ## Exists vs planned
 
-Exists (auth and plan switch between the mock and the Fastify backend via `EXPO_PUBLIC_API_URL`, and admin XLSX import calls the backend; all other domains still run on mock data):
+Exists (auth and plan switch between mock and Fastify backend via `EXPO_PUBLIC_API_URL`; admin XLSX/PDF import calls the backend; remaining domains still run on mock data):
+- **Frontend:** role-based routing, onboarding/auth/group-choice screens, persistent offline session (`expo-secure-store` / `localStorage`), shared `http-client.ts`, `theme.ts` + UI primitives, offline plan repository & cache (`SCRUM-87`), `.ics` export (`SCRUM-61`), admin XLSX/PDF import (`SCRUM-93`, `SCRUM-100`), PoC role screens on mocks, and Jest tests.
+- **Backend:** Fastify v5 + PostgreSQL 17 + CI (`SCRUM-48`), accounts/sessions/e-mail verification/reset (`SCRUM-42`, `SCRUM-49`, `SCRUM-52`), default-deny authorization (`SCRUM-53`), starosta assignment (`SCRUM-55`), XLSX/XLS import (`SCRUM-90`), PDF import via `pdfplumber` (`SCRUM-99`), groups (`SCRUM-91`), and plans (`backend/src/plans/`: `GET /plans/version`, `GET /plans/my`).
 
-- Expo app with role-based routing: `src/app/` has a folder per role, `student/`, `lecturer/`, `starosta/` and `admin/`, plus `sign-up.tsx`, `verify-email.tsx` and `group-choice.tsx`, guarded by `<Stack.Protected>` with the access matrix in `src/state/home-route.ts` (SCRUM-44, SCRUM-54).
-- Login, domain-derived sign-up, 6-digit e-mail verification, 6-digit password reset confirmation and one-time group choice screens (SCRUM-43, SCRUM-54, SCRUM-56), with in-memory pending-verification password handling (`src/state/pending-verification.ts`) and typed error states.
-- Persistent session in secure storage (`expo-secure-store`, `localStorage` on web) that restores offline, revalidates via `"who am I"` (`getCurrentUser`) when back online (preserving the restored session on `network-error`/`server-error`), and signs out safely on 401 (`unauthorized`) while keeping the stored plan (SCRUM-44, SCRUM-54, SCRUM-56).
-- Shared HTTP client `src/services/http-client.ts` (reads `EXPO_PUBLIC_API_URL`, attaches bearer tokens, enforces HTTPS for credentials in production with `redirect: 'error'`, sends `Content-Type: application/json` only with a JSON body, handles `204`/`304`, `Retry-After`, `ETag`/`X-Plan-Version`/`X-Plan-Hash`, timeouts, and `onUnauthorized`, returning typed `HttpResult<T>` without throwing) and HTTP auth client `src/services/auth-http.ts` (SCRUM-56, SCRUM-87).
-- Auth client contract `src/services/auth-types.ts` (including `AuthTransportError` and `SignOutResult`), the only entry point `src/services/auth.ts` (switching in one line between `src/services/auth-mock.ts` when `EXPO_PUBLIC_API_URL` is unset/blank and `src/services/auth-http.ts` when configured, with mock-only demo gate `isDemoSignInAvailable`). Note: `saveGroupChoice` continues to persist locally until C6 groups integration.
-- Shared theme `src/constants/theme.ts` and UI primitives `src/components/ui/` taken from the Figma prototype (SCRUM-37).
-- PoC screens on mock data: group change requests, starosta panel, plan browser, lecturer change notice form, and admin panel (SCRUM-38, SCRUM-60–SCRUM-63, SCRUM-72).
-- Plan repository, API client and offline device cache (`SCRUM-87`): `PlanRepositoryProvider` (`src/state/plan-repository.tsx`, pure lifecycle `src/state/plan-repository-lifecycle.ts`), OpenAPI-aligned contract `src/services/plan-types.ts`, mapper and personalization overlay `src/data/plan-mapper.ts`, single entrypoint `src/services/plan.ts` switching in one line between `src/services/plan-mock.ts` and `src/services/plan-http.ts` via `EXPO_PUBLIC_API_URL` (using shared `src/services/http-client.ts` with `304 Not Modified` and `X-Plan-Version` support), and versioned per-user offline cache (`src/services/plan-cache.ts` on `expo-file-system` `File`/`Directory`/`Paths.document` for native and `src/services/plan-cache.web.ts` on `localStorage` for web, separate from `SCRUM-39`'s `src/services/plan-storage.ts`). Student and lecturer plan screens, pull-to-refresh, `OfflineBanner` (`lastSyncedAt` + `version-mismatch` stale state), `.ics` export, and permanent account deletion cache cleanup all read from `usePlanRepository()`; without `EXPO_PUBLIC_API_URL`, the app still runs on the mock.
-- Jest unit tests (`jest-expo`) next to the code in `__tests__/` folders.
-- Backend skeleton in `backend/` (Node 24, TypeScript, Fastify v5, PostgreSQL 17 in Docker Compose, `node-pg-migrate` `.sql` migrations, `GET /health`, `node:test` unit and integration tests) and GitHub Actions CI in `.github/workflows/ci.yml` (SCRUM-48).
-- Backend accounts (SCRUM-42, SCRUM-49): `POST /auth/sign-up`, `POST /auth/sign-in`, `GET /auth/me`, sign-out of one or all sessions (by the user or by an admin), server-side sessions in PostgreSQL (`session` with 32-byte SHA-256 `token_hash`), argon2id password hashing, sign-in attempt limit, route guard with default deny, 5-table accounts schema (`app_user` with `email_verified_at` and lowercase e-mail check, `role_assignment`, `session`, `email_domain_role` seeded with `student.pk.edu.pl`, `doktorant.pk.edu.pl`, `pk.edu.pl` and connected to sign-up/sign-in/`seed:admin`, and `email_verification` table schema), first-admin seed script (`seed:admin`), dev/test demo seed (`db:seed` using `SEED_DEMO_PASSWORD`, blocked when `NODE_ENV=production`), and PostgreSQL integration tests (plus `db:reset` + `db:seed` smoke test in CI). What does not work yet is listed in `backend/README.md`.
-- Backend authorization (SCRUM-53): the pure `can` module `backend/src/auth/permissions.ts` with the 15-action by 4-role matrix, a guard that checks role, action and ownership with default deny (routes declare `'public'`, a role list or `{ action, resource }`), security headers on every response, CORS limited to `CORS_ORIGINS`, log redaction of secrets. Proved with test-only routes, since no class endpoints exist yet. The matrix is in `docs/sections/accounts/permissions.md`, the threat table in `docs/sections/accounts/security.md`.
-- Backend starosta assignment (SCRUM-55): `GET /admin/starostas`, `POST /admin/starostas` and `DELETE /admin/starostas/:deanGroup` (admin only, action `assign-starosta`), a starosta assignment scoped to one dean group (`role_assignment.student_group_id`, migration `0010`) with `assigned_by`, `revoked_by` and `revoked_at`, one active starosta per group and one group per starosta enforced by unique indexes, and a caller-facts loader that gives a starosta the group scope for `allow-if-owner` checks. Revocation applies on the next request without signing the user out. The app still runs on its mock; the differences from `src/services/role-assignments-types.ts` are in the contract note in `docs/sections/accounts/architecture.md`.
-- Backend e-mail verification and password reset (SCRUM-52): `POST /auth/verify-email`, `/auth/resend-code`, `/auth/password-reset/request` and `/auth/password-reset/confirm`, and sign-up that mails a 6-digit code (HMAC-SHA-256 hashed with `CODE_HMAC_KEY`, 15 minutes, 5 attempts, single use). Mail goes only through SMTP (`SMTP_URL`, `MAIL_FROM`); development uses the Mailpit container from Docker Compose (inbox on `127.0.0.1:54332`). Resend, daily, per-IP and sign-in attempt limits (in memory), a reset revokes every session and verifies the account. Differences from `src/services/auth-types.ts` are in the contract note in `docs/sections/accounts/architecture.md`.
-- Backend XLSX plan import (SCRUM-90): `POST /imports/xlsx` (admin-only via `import-plan`, 10 MB multipart limit, extension + ZIP/OLE2 magic-byte validation) parses PK INF (`.xlsx`) and MAT (`.xls`) timetables per cohort offer band (`backend/src/imports/plan-parser.ts`), generates semester `class_occurrence` rows with recurrence/holiday handling, and persists `plan_import`, `student_group`, `subject`, `room`, `lecturer`, `class_series`, and `class_occurrence` (`backend/src/imports/import-repo.ts`). A second import replaces `class_series` for that cohort while keeping `student_group` and `group_membership`; files with 0 valid entries record `status: 'ERROR'` without deleting the existing plan.
-- Backend PDF plan import (SCRUM-99): `POST /imports/pdf` (admin-only via `import-plan`, `layout` `grid` for the IMF weekly grid or `cards` for 1–7 FK Planer day files read as one plan, 10 MB and `%PDF` checks per file) runs the pdfplumber reader in `backend/pdf-reader/` (Python 3.13 venv, `PDF_READER_PYTHON`, `PDF_READER_TIMEOUT_MS`) through `backend/src/imports/pdf-reader-runner.ts`, maps its output to the XLSX parse result and saves it through the same import transaction; scans, wrong layouts and reader timeouts are `422` with the plan unchanged, and CI installs the venv and runs the reader tests.
-- Backend groups (SCRUM-91): `GET /groups` (all signed-in roles; optional `cohortId`, `kind`, and `parentGroupId` filters with fallback to the caller's `group_membership` cohort, returning `GroupInfo[]` with Polish `name`, `parentGroupId`/`parentCode`, live `size`, and `capacity: null, full: false`) and `PUT /users/me/groups` (`student` and `starosta` only; transactional one-time save locking `app_user FOR UPDATE` and verifying `choose-own-groups` via `can`, inserting `group_membership` rows, returning `{ choice, planVersion, planHash }` with `cohort.plan_hash ?? 'sha256:empty'`, `409 already-chosen` on repeat save, and `400 invalid-input` on cohort/kind/non-null-parent mismatches) in `backend/src/groups/` (wired via optional `AppDeps.groups` in `backend/src/app.ts`).
-- Admin import screen on the backend (SCRUM-93): `src/app/admin/import.tsx` (`src/hooks/use-plan-import.ts`, `src/services/plan-import.ts`, `src/services/plan-import-http.ts`, `src/data/import-file.ts`, `src/data/import-report.ts`) validates `.xlsx`/`.xls` and 10 MB locally, uploads `multipart/form-data` to `POST ${EXPO_PUBLIC_API_URL}/imports/xlsx` for `EXPO_PUBLIC_DEFAULT_COHORT_ID` with Bearer auth, live upload/processing progress, cancellation, `401` session handling, retryable Polish `ErrorState` errors, and backend per-row report rendering (`poprawnych` / `błędów` / `ostrzeżeń`, `v{planVersion}`, `BŁĘDY W PLIKU`, `OSTRZEŻENIA`). SCRUM-100 adds a PDF option to the same screen: a format choice (Excel, PDF grid IMF, PDF cards FK Planer), local `.pdf` validation (10 MB per file, 1 file for the grid, up to 7 for cards, duplicates skipped by name and size), one `multipart/form-data` upload to `POST ${EXPO_PUBLIC_API_URL}/imports/pdf` (`src/data/import-source.ts`, `importPlanPdf` in `src/services/plan-import-http.ts`, 180 s timeout) and, when `EXPO_PUBLIC_API_URL` is blank, `src/services/plan-import-mock.ts` selected by `isMockPlanImport()` in `src/services/plan-import.ts` (PDF succeeds on mock data, XLSX returns `api-not-configured`). Legacy `src/data/plan-parser.ts`, `src/services/plan-storage.ts`, and root `xlsx@^0.18.5` remain untouched until follow-up cleanup after C3.
+Planned, does not exist yet: group change requests & capacity enforcement, lecturer change notices, room change proposals on backend, notification inbox/outbox worker, push delivery, local offline reminders, and backend plan export. Do not search for them, import them, or describe them as existing.
 
-Planned, does not exist yet: the remaining domain endpoints (schedule, group change requests/capacity enforcement, change notices, notifications), offline storage sync, push notifications, plan export from the backend (the app's own `.ics` export exists, SCRUM-61). Do not search for them, import them or describe them as existing. Their status is in Jira and in the section todo files.
+> **Details:** Read [`docs/project-status.md`](./docs/project-status.md) when working on a specific existing module/endpoint, checking ticket history, or troubleshooting unexpected behavior.
 
 
 ## Repository map
@@ -69,7 +55,8 @@ backend/
   src/          Fastify v5 app, env/config validation, pg pool, server entrypoint;
                 accounts/ (sign-up, sign-in, sign-out, e-mail codes, password reset), auth/ (route guard, permission matrix),
                 groups/ (GET /groups and PUT /users/me/groups routes, pure group rules, PostgreSQL groups repository),
-                imports/ (admin-only INF/MAT XLSX plan parser, transactional plan import repository, POST /imports/xlsx),
+                imports/ (admin-only INF/MAT XLSX plan parser, PDF reader runner/mapper, transactional plan import repo, POST /imports/xlsx & /imports/pdf),
+                plans/ (GET /plans/version and GET /plans/my, occurrence expander, PostgreSQL plans repository),
                 mail/ (Mailer, SMTP transport, code e-mail text), session/ (session store)
   migrations/   numbered .sql migrations applied by node-pg-migrate
   scripts/      db:migrate, db:reset, db:seed, seed:admin runners
@@ -82,13 +69,24 @@ scripts/
   dev-all.mjs   npm run dev:all: database, migrations, reader venv, backend and Expo web together
 contract/
   openapi.yaml  OpenAPI 3.1 API contract with example payloads (SCRUM-83)
+.agents/
+  skills/        4 reusable Agent Skills (create-expo-screen, add-api-service, add-backend-endpoint, audit-auth-security)
+  subagents/     4 canonical subagents (security-auditor, contract-checker, ui-standards-reviewer, test-verifier)
+  hooks/         session-start.mjs (branch-aware continuity reading ## Current state from docs/sections/*/*_todo.md)
+.claude/         settings.json (secret/push guardrails, SessionStart hook) and agents/ adapters
+.gemini/         settings.json (contextFileName, secret/push guardrails)
 .github/
   workflows/ci.yml    GitHub Actions CI for app and backend
+  copilot-instructions.md  thin adapter pointing to AGENTS.md
+GEMINI.md        thin adapter pointing to AGENTS.md
 assets/         images, icons, fonts
 docs/
+  product/               prd.md (v1.1 MVP scope) and srs.md (verifiable requirements)
+  decisions.md           lightweight product/technical decision log (ADRs)
+  project-status.md      detailed Exists vs planned module inventory
   architecture.md        system overview across sections
+  database/              AGENTS.md (core schema 1.1–1.4), schema-details.md (1.5–4), ERD
   sections/<section>/    AGENTS.md (section workflow), architecture.md, <section>_todo.md
-ROADMAP.md      MVP scope and ownership
 SETUP.md        setup guide in Polish
 ```
 
@@ -254,7 +252,7 @@ Agents never commit, push, merge or open a pull request on their own. They propo
 
 ## Sections
 
-| Section | Jira | ROADMAP items | Folder |
+| Section | Jira | Requirements / scope | Folder |
 |---|---|---|---|
 | App shell and UI system | SCRUM-34 (done: SCRUM-37, SCRUM-38) | F1–F4, J1 | `docs/sections/app-shell/` |
 | Accounts and roles | SCRUM-36 (SCRUM-41, SCRUM-42, SCRUM-52, SCRUM-53, SCRUM-55; done: SCRUM-43, SCRUM-44, SCRUM-54) | K1, K2, C2, J2, J5 (starosta assignment) | `docs/sections/accounts/` |

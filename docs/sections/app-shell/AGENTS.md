@@ -5,7 +5,7 @@ Rules for the app-shell section. The root `AGENTS.md` applies in full. Design de
 ## Scope
 
 - Jira: epic SCRUM-34 "App skeleton and proof of concept" (SCRUM-37 and SCRUM-38 done). New UI-system work gets a ticket under this epic or a new one.
-- ROADMAP: F1 visual style, F2 app shell, F3 shared UI components, F4 state screens (loading, empty, error, offline banner), J1 prototype sign-off.
+- Requirements (`docs/product/prd.md`, `docs/product/srs.md`): visual style, app shell, shared UI components, 4 required screen states (loading, empty, error, offline banner), and WCAG 2.1 AA (`NF-06`).
 - Out of scope: feature screens of other sections (they build on this section's components), the main plan screen logic (schedule section), login (accounts section).
 
 ## Read before starting
@@ -22,7 +22,7 @@ Other sections may add a component here only when it is reused by two or more sc
 
 ## Session workflow
 
-- **Bootstrap:** list the open items from the 18.11 table and ROADMAP F1–F4 that no other section covers, check each against the code, and turn the missing ones into steps grouped by Jira ticket. If there is no open ticket, propose one per group to the user first.
+- **Bootstrap:** list the open items from the 18.11 table and `docs/product/srs.md` UI/state requirements that no other section covers, check each against the code, and turn the missing ones into steps grouped by Jira ticket. If there is no open ticket, propose one per group to the user first.
 - **Step order:** tokens before components, components before the screens that use them; state components (F4) before the offline work of the schedule section, which needs the offline banner.
 - **Per step:** build the component, export it from `src/components/ui/index.ts`, test its pure helpers, and check it on a phone and in the browser in both color schemes.
 

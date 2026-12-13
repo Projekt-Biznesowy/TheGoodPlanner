@@ -5,7 +5,7 @@ Rules for the schedule section: groups, the main plan, offline storage, sync and
 ## Scope
 
 - Jira: no epic yet. The bootstrap conversation proposes one to the user (for example "Main plan, groups and offline") and waits for it to exist.
-- ROADMAP: P4 group management (one-time choice, change request approved by the starosta, starosta edits groups), P5 main plan endpoint, P6 Teams link per class, P7 export (format from Phase 0, e.g. `.ics`), F5 main plan screen with tabs and filters, C3 offline storage, C4 sync on a "plan changed" signal, J4 starosta group screens.
+- Requirements (`docs/product/srs.md`): `GRP-01` (one-time group choice and starosta-approved changes), `PLN-01` (`backend/src/plans/` effective plan endpoint), `PLN-02` (personalization), `OFF-01` (offline cache and sync), `EKS-01` (`.ics` export), plus optional Teams links per class.
 - Out of scope: maps, rooms on a map, make-up classes, Google Calendar sync.
 
 ## Read before starting
