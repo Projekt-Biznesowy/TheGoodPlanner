@@ -33,6 +33,10 @@ function extractCurrentState(content) {
     if (/^##\s+/.test(lines[i])) {
       break;
     }
+    const trimmed = lines[i].trim();
+    if (/^~~.*~~/.test(trimmed)) {
+      continue;
+    }
     stateLines.push(lines[i]);
   }
   return stateLines.join('\n').trim();

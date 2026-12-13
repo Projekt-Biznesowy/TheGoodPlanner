@@ -1,4 +1,7 @@
-# SCRUM-55 brief: admin assigns and revokes the starosta role (backend)
+# SCRUM-55 brief: admin assigns and revokes the starosta role (backend) *(Historical — completed)*
+
+> [!NOTE]
+> **Historical brief (completed & merged on `main`):** `SCRUM-55` (`0010_starosta_assignment_scope.sql` and `GET/POST/DELETE /admin/starostas`) is already implemented. For the live technical reference, see [`starosta-endpoints.md`](./starosta-endpoints.md) and [`backend/README.md`](../../../backend/README.md).
 
 Written 2026-12-06 for the agents who implement SCRUM-55. Read it after the section `AGENTS.md`, `architecture.md`, `permissions.md` and `accounts_todo.md`. The Jira ticket wins over this file; report any conflict to the user.
 

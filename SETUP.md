@@ -30,7 +30,7 @@ Po uruchomieniu serwera Metro w terminalu:
 
 ## Uruchomienie backendu, Mailpit i integracja logowania (opcjonalnie)
 
-Domyślnie (bez ustawionej zmiennej `EXPO_PUBLIC_API_URL`) aplikacja działa na lokalnym mocku (`"KONTA DEMO"` są włączone), więc backend nie jest potrzebny do samego podglądu UI. Pozostałe domeny (plan zajęć, grupy, zmiany, powiadomienia) nadal korzystają z mocków. Aby uruchomić lokalne API, PostgreSQL 17, skrzynkę Mailpit i połączyć logowanie / rejestrację z backendem:
+Domyślnie (bez ustawionej zmiennej `EXPO_PUBLIC_API_URL`) aplikacja działa na lokalnym mocku (`"KONTA DEMO"` są włączone), więc backend nie jest potrzebny do samego podglądu UI. Po ustawieniu `EXPO_PUBLIC_API_URL` logowanie/rejestracja (`auth`), plan zajęć (`plans`: `GET /plans/version`, `GET /plans/my`) oraz import planów przez administratora (`imports`: XLSX/XLS i PDF) łączą się z backendem Fastify, natomiast pozostałe domeny (grupy na ekranie wyboru, prośby o zmianę grupy, zgłoszenia zmian, propozycje sal, powiadomienia) nadal korzystają z mocków. Aby uruchomić lokalne API, PostgreSQL 17, skrzynkę Mailpit i połączyć aplikację z backendem:
 
 1. Skopiuj plik przykładowy zmiennych środowiskowych (plik `backend/.env` jest ignorowany przez gita — nie commituj go):
    - bash / zsh: `cp backend/.env.example backend/.env`

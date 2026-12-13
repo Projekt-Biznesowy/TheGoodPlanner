@@ -20,6 +20,14 @@ From the Metro terminal:
 - **Web browser:** press `w` in the Metro terminal or run `npx expo start --web`.
 - **Android emulator:** press `a` or run `npx expo start --android`.
 
+### Full local stack (PostgreSQL + Mailpit + Backend + Expo Web)
+
+```bash
+npm run dev:all
+```
+
+Requires Docker Desktop, Python 3.13, `backend/.env` (from `backend/.env.example` with `CODE_HMAC_KEY`), and a root `.env` (from `.env.example` with `EXPO_PUBLIC_DEFAULT_COHORT_ID` for admin imports). See [SETUP.md](./SETUP.md).
+
 ### Backend (Fastify + PostgreSQL 17)
 
 ```bash
@@ -39,21 +47,21 @@ Frontend (`src/`) and backend (`backend/`) are independent npm packages and neve
 ```text
 src/
   app/          Expo Router routes only, grouped by role (student/, lecturer/, starosta/, admin/)
-                plus sign-up.tsx and group-choice.tsx
+                plus sign-up.tsx, verify-email.tsx, and group-choice.tsx
   components/   Shared shell components (AppTabs, WeekGrid, ExportSheet, Icon, etc.)
     ui/         Figma-aligned UI primitives (Button, TextField, ClassCard, TypeBadge, StatusBadge, ...)
   constants/    theme.ts: light/dark Colors, Inter typography (font(), Type), Spacing, Radius, badges
   data/         Pure domain logic, validation rules, and mock fixtures
   hooks/        Shared React hooks (theme, color scheme, request state, network status)
-  services/     API client layer: *-types.ts contracts, entry points, mock implementations, device storage
-  state/        React context providers & pure state logic (session.tsx, home-route.ts, schedule-store.tsx,
-                theme-preference.tsx, preferences.tsx, notifications.tsx, room-proposals.tsx)
+  services/     API client layer: *-types.ts contracts, entry points, mock & HTTP clients, device storage
+  state/        React context providers & pure state logic (session.tsx, home-route.ts, plan-repository.tsx,
+                plan-personalization.tsx, theme-preference.tsx, preferences.tsx, notifications.tsx, room-proposals.tsx)
 backend/
   src/          Fastify v5 app, config/env, pg pool, accounts/, auth/ guard, groups/, imports/,
                 plans/ (GET /plans/version, GET /plans/my, expander), mail/, session/ store
   pdf-reader/   Python 3.13 pdfplumber CLI for text-layer PDF import (IMF grid, FK Planer cards)
   migrations/   Numbered .sql migrations applied by node-pg-migrate
-  scripts/      db:migrate, db:reset, db:seed, and seed:admin runners
+  scripts/      db:migrate, db:reset, db:seed, db:seed-plan, and seed:admin runners
   test/         node:test unit and PostgreSQL integration tests
   docker-compose.yml  Local PostgreSQL 17 (127.0.0.1:54330) and Mailpit (127.0.0.1:54331/54332)
 contract/

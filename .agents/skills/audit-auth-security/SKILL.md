@@ -9,7 +9,7 @@ description: Security and authorization audit covering accounts, roles, default-
 Use this skill before opening or approving a pull request that touches `backend/src/accounts/`, `backend/src/session/`, `backend/src/auth/`, `backend/src/imports/`, new API routes, authentication/storage/link handling on the frontend, or AI/repository configuration files.
 
 ## 2. Required context before starting
-1. Read [`AGENTS.md`](../../../AGENTS.md) (rules 4–5 and Git section).
+1. Follow root `AGENTS.md` rules 4–5 and Git rules (already loaded in context).
 2. Read [`docs/sections/accounts/AGENTS.md`](../../../docs/sections/accounts/AGENTS.md), [`docs/sections/accounts/permissions.md`](../../../docs/sections/accounts/permissions.md), and [`docs/sections/accounts/security.md`](../../../docs/sections/accounts/security.md).
 
 ## 3. Audit procedure (all 5 areas are mandatory)
@@ -38,14 +38,14 @@ Use this skill before opening or approving a pull request that touches `backend/
    - Query only required columns (never `SELECT *` for user/session data returned to clients); minimize stored PII (no phone numbers) (**BINGO C5**).
    - Never return `password_hash`, raw tokens (except once at session creation), or OTP codes in API responses, UI props, or debug output (**BINGO B5**).
    - Prevent XSS: rely on React/RN escaping; forbid `dangerouslySetInnerHTML`, `eval`, raw HTML rendering, and non-`https://` external URLs (e.g. Teams links) (**BINGO D4**).
-   - Return appropriate HTTP codes (`400`, `401`, `403`, `404`, `409`, `422`, `429`) and unified `{ "error": "<code>" }` JSON; never leak stack traces or raw SQL errors in production (**BINGO A5, E4**).
+   - Return appropriate HTTP codes (`400`, `401`, `403`, `404`, `409`, `422`, `429`) and unified `{ "error": "<code>" }` JSON for matched endpoints (unmatched-route 404s in `backend/src/app.ts` use Fastify's default 404 shape); never leak stack traces or raw SQL errors in production (**BINGO A5, E4**).
    - Log redaction covers passwords, `newPassword`, tokens, `Authorization` headers, and verification codes (**BINGO A3**).
    - Audit-log failed sign-in attempts (without passwords, tokens, or codes) (**BINGO E5**).
    - File imports validate size (`<= 10 MB` per file) and magic bytes (`ZIP`/`OLE2` for `.xlsx`/`.xls`, `%PDF` for `.pdf`), and PDF reader subprocesses enforce a timeout.
 
 4. **Secret hygiene and repository/AI configuration (MANDATORY — never skip):**
    - Check code, configs, and `backend/.env.example` for hardcoded secrets/keys/tokens (placeholders only).
-   - Check `.gitignore` and `backend/.gitignore` cover `.env`, `.env.local`, `.env.development`, `.env.production`, keys, and certificates (`.env.example` allowed).
+   - Check `.gitignore` and `backend/.gitignore` cover `.env`, `.env.*`, keys, and certificates (`!.env.example` allowed).
    - Check AI instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`) keep `.env`/secrets protected and require explicit user approval before `git push`.
    - Check `.claude/settings.json`, `.gemini/settings.json`, and `.geminiignore` (and `.cursorignore` if present) protect secrets without accidentally blocking safe placeholder files like `.env.example`.
 

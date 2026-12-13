@@ -9,7 +9,7 @@ description: Create or update an Expo screen or UI component using theme.ts toke
 Use this skill whenever you create a new screen in `src/app/` or a shared component in `src/components/`, to keep UI aligned with the Figma prototype, accessibility rules, offline behavior, and React Compiler constraints.
 
 ## 2. Required context before starting
-1. Read [`AGENTS.md`](../../../AGENTS.md) and the relevant section's `AGENTS.md`, `architecture.md`, and `<section>_todo.md`.
+1. Read the relevant section's `AGENTS.md`, `architecture.md`, and active sections (`## Current state`, active `## Steps`, `## Open questions`) of `<section>_todo.md` (`AGENTS.md` is already loaded in root context; read `history.md` only when tracing past decisions).
 2. For app shell and shared UI primitives, read [`docs/sections/app-shell/AGENTS.md`](../../../docs/sections/app-shell/AGENTS.md) and [`docs/sections/app-shell/architecture.md`](../../../docs/sections/app-shell/architecture.md).
 3. Inspect existing tokens in [`src/constants/theme.ts`](../../../src/constants/theme.ts) and shared components in `src/components/ui/`.
 

@@ -26,8 +26,9 @@ Records a schedule change submitted by a lecturer (or generated from an accepted
 | `status` | `change_status` | `NOT NULL`, `DEFAULT 'ACTIVE'` | `ACTIVE`, `OVERRIDDEN`, `WITHDRAWN` |
 | `created_at` | `timestamptz` | `NOT NULL`, `DEFAULT now()` | |
 
-- **Check constraints:** `(class_occurrence_id IS NOT NULL) <> (class_series_id IS NOT NULL)` matching `scope`
-- **Indexes:** PK on `(id)`
+- **Check constraints:** scope/target match (`OCCURRENCE` ↔ `class_occurrence_id`, `SERIES` ↔ `class_series_id`); time range `new_end_time > new_start_time` when times set
+- **Trigger (`0008`):** `change_notice_status_transition_trg` enforces `ACTIVE -> OVERRIDDEN | WITHDRAWN` only
+- **Indexes:** PK on `(id)`, partial indexes on `(class_occurrence_id)`, `(class_series_id)`, index on `(status)`
 
 #### `room_proposal`
 Stores a starosta's room change proposal for an occurrence or series awaiting the lecturer's decision.
@@ -64,6 +65,7 @@ Represents an in-app notification inbox entry for a single recipient with read t
 | `read_at` | `timestamptz` | `NULL` | |
 | `created_at` | `timestamptz` | `NOT NULL`, `DEFAULT now()` | |
 
+- **Check constraints:** `num_nonnulls(change_notice_id, room_proposal_id, group_message_id) <= 1`
 - **Unique constraints:** none
 - **Indexes:** PK on `(id)`, index on `(user_id, read_at)`
 
@@ -141,38 +143,39 @@ Stores per-user plan customizations (added, hidden, or custom classes) on the ac
 
 ---
 
-## 2. Enums (18 Types)
+## 2. Enums (17 PostgreSQL Enum Types)
+
+> Note: `app_user.base_role`, `email_domain_role.role`, `role_assignment.role`, and `email_verification.purpose` are implemented as `text` + `CHECK` constraints in `0002`/`0004`, not native PostgreSQL enums.
 
 | Enum | Values |
 | --- | --- |
 | `study_degree` | `FIRST`, `SECOND` |
 | `study_mode` | `FULL_TIME`, `PART_TIME` |
 | `group_kind` | `DEAN`, `EXERCISE`, `LAB`, `LANGUAGE`, `ELECTIVE`, `OTHER` |
-| `user_role` | `STUDENT`, `LECTURER`, `STAROSTA`, `ADMIN` |
-| `verification_purpose` | `EMAIL_VERIFY`, `PASSWORD_RESET` |
 | `class_type` | `LECTURE`, `EXERCISE`, `LAB`, `PROJECT`, `SEMINAR`, `LANGUAGE`, `PE`, `LECTURE_LAB`, `LECTURE_EXERCISE` |
 | `delivery_mode` | `IN_PERSON`, `ONLINE` |
 | `recurrence` | `WEEKLY`, `WEEK_A`, `WEEK_B`, `SELECTED_DATES` |
 | `occurrence_status` | `SCHEDULED`, `CHANGED`, `CANCELLED` |
+| `import_status` | `IN_PROGRESS`, `COMPLETED`, `ERROR` |
+| `request_status` | `PENDING`, `APPROVED`, `REJECTED` |
+| `plan_entry_type` | `ADDED_CLASS`, `HIDDEN_CLASS`, `CUSTOM_CLASS` |
 | `change_kind` | `CANCELLATION`, `ROOM_CHANGE`, `TIME_CHANGE`, `EXTRA_CLASS` |
 | `change_scope` | `OCCURRENCE`, `SERIES` |
 | `change_status` | `ACTIVE`, `OVERRIDDEN`, `WITHDRAWN` |
-| `import_status` | `IN_PROGRESS`, `COMPLETED`, `ERROR` |
-| `notification_type` | `CHANGE`, `REMINDER`, `ROLE`, `ROOM_PROPOSAL`, `PROPOSAL_DECISION`, `GROUP_MESSAGE` |
-| `request_status` | `PENDING`, `APPROVED`, `REJECTED` |
 | `proposal_status` | `PENDING`, `ACCEPTED`, `REJECTED` |
+| `notification_type` | `CHANGE`, `REMINDER`, `ROLE`, `ROOM_PROPOSAL`, `PROPOSAL_DECISION`, `GROUP_MESSAGE` |
 | `outbox_status` | `PENDING`, `SENT`, `FAILED` |
-| `plan_entry_type` | `ADDED_CLASS`, `HIDDEN_CLASS`, `CUSTOM_CLASS` |
+| `semester_kind` | `WINTER`, `SUMMER` (`0009_semester_calendar.sql`) |
 
 ---
 
 ## 3. MVP Flow Traces
 
 ### 3.1 Sign-in (and Sign-up / Verification)
-1. **Register:** Read `email_domain_role` (resolve domain → base role) → write `app_user` (`password_hash`, `email_verified_at = NULL`) → write `role_assignment` (base role, `assigned_by = NULL`) → write `email_verification` (`purpose = 'EMAIL_VERIFY'`).
+1. **Register:** Read `email_domain_role` (resolve domain → `base_role`) → write `app_user` (`password_hash`, `base_role`, `email_verified_at = NULL`) → write `email_verification` (`purpose = 'email_verify'`, 32-byte HMAC-SHA-256 `code_hash`).
 2. **Verify email:** Read `email_verification` → increment `attempts` or set `used_at` → update `app_user.email_verified_at`.
-3. **Sign in:** Read `app_user` (verify password & `email_verified_at IS NOT NULL`) → read `role_assignment` (`is_active = true`) → read `lecturer` (check if linked by `user_id`) → write `session` (`token_hash`, `expires_at`, `absolute_expires_at`).
-4. **Authenticate request / Sign out:** Read `session` (`token_hash`, `revoked_at IS NULL`, `expires_at > now()`) + `role_assignment` → update `session.last_used_at` (or set `revoked_at` on sign-out).
+3. **Sign in:** Read `app_user` (verify `$argon2id$` password & `email_verified_at IS NOT NULL`) → read `role_assignment` (`active = true`) → compute effective role (`admin` > `starosta` > `base_role`) → write `session` (32-byte SHA-256 `token_hash`, 30-day sliding `expires_at`; 90-day cap enforced from `created_at`).
+4. **Authenticate request / Sign out:** Read `session` (`token_hash`, `revoked_at IS NULL`, `expires_at > now()`, within 90 days of `created_at`) + `app_user` + `role_assignment` (`active = true`) → update `session.last_used_at` (or set `revoked_at` on sign-out).
 
 ### 3.2 Plan Import
 1. **Upload:** Read `session`, `role_assignment` (verify `ADMIN`) → write `plan_import` (`status = 'IN_PROGRESS'`, `file_bytes`, metadata).

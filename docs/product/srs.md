@@ -73,7 +73,7 @@ Every action not explicitly granted is denied. Accessing a foreign or nonexisten
 ## 6. External interfaces
 
 - **UI:** Polish-only copy, light/dark themes aligned with Figma, explicit handling of all 4 states (**loading**, **empty**, **error** with „Spróbuj ponownie”, and **offline banner**).
-- **API:** Full contract in [`contract/openapi.yaml`](../../contract/openapi.yaml) (OpenAPI 3.1). Errors use `{ "error": "<code>" }`. Plan reads emit `ETag`, `X-Plan-Version`, and `X-Plan-Hash` and support `304 Not Modified`.
+- **API:** Plan API contract (imports, plans, groups, group change requests, change notices) in [`contract/openapi.yaml`](../../contract/openapi.yaml) (OpenAPI 3.1); auth and starosta endpoints are documented in [`backend/README.md`](../../backend/README.md). Application errors use `{ "error": "<code>" }` (unmatched-route 404s in `backend/src/app.ts` use Fastify's default 404 shape). Plan reads emit `ETag`, `X-Plan-Version`, and `X-Plan-Hash` and support `304 Not Modified`.
 - **Transport:** Credentials and API traffic require **HTTPS** in production.
 - **SMTP:** 6-digit verification and password reset codes are sent via SMTP and never written to application logs.
 
@@ -83,7 +83,7 @@ Every action not explicitly granted is denied. Accessing a foreign or nonexisten
 - Class series belong to a cohort; occurrences represent concrete dated instances per the semester calendar.
 - User e-mails are unique case-insensitively.
 - Deleting a user account removes server-side account data *(planned backend endpoint)* and clears the local offline plan cache on the device *(implemented)*.
-- Conceptual schema (24 tables, 18 enums from `SCRUM-47`): [`docs/database/AGENTS.md`](../database/AGENTS.md); always verify physical tables/columns (including `semester_calendar` and `semester_day_off` in `0009_semester_calendar.sql`) against `backend/migrations/*.sql`.
+- Physical PostgreSQL 17 schema (**27 tables, 17 enums** across `backend/migrations/0001`–`0010`): [`docs/database/AGENTS.md`](../database/AGENTS.md) and [`docs/database/schema-details.md`](../database/schema-details.md) (always verify physical tables, columns, and enums against `backend/migrations/*.sql`).
 
 ## 8. Non-functional requirements
 

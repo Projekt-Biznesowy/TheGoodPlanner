@@ -1,50 +1,41 @@
 # Accounts and roles: AGENTS.md
 
-Rules for the accounts section. The root `AGENTS.md` applies in full. Design detail is in `architecture.md` next to this file; the step plan is in `accounts_todo.md`.
+Rules for the accounts section. Root [`AGENTS.md`](../../../AGENTS.md) applies in full. Design detail is in [`architecture.md`](./architecture.md) (plus companion references `auth-security-details.md`, `email-codes-design.md`, `password-reset-and-endpoints.md`, `starosta-endpoints.md`), the permission matrix in [`permissions.md`](./permissions.md), the threat table in [`security.md`](./security.md), and the active plan in [`accounts_todo.md`](./accounts_todo.md).
 
 ## Scope
 
-- Jira: epic SCRUM-36 "Accounts, roles and authorization".
-  - SCRUM-41 spike: login method, account verification, roles (timebox 2 days, hard stop 2026-11-20; default if unanswered: own accounts with PK e-mail verification, roles in the database, JWT).
-  - SCRUM-42 story: sign in with a role-based account on the backend.
-  - Done: SCRUM-43 (login and onboarding screens on the mock), SCRUM-44 (role routing and session on the mock).
-- Requirements (`docs/product/srs.md`): `KON-01`–`KON-04`, `R2`, `R3` (accounts, login, starosta assignment/revocation, onboarding, and session handling).
-- Out of scope (epic): Google or Microsoft login unless SCRUM-41 recommends it, e-mail notifications, the "osoba komunikatywna" role, profile editing and account deletion.
+- **Jira:** epic `SCRUM-36` "Accounts, roles and authorization" (done: `SCRUM-41`–`SCRUM-44`, `SCRUM-49`, `SCRUM-52`–`SCRUM-55`, `SCRUM-75`).
+- **Requirements (`docs/product/srs.md`):** `KON-01`–`KON-04`, `R2`, `R3` (PK-domain accounts, 6-digit SMTP verification and password reset, server-side sessions, default-deny authorization, starosta assignment/revocation, onboarding, and account/local-cache deletion).
+- **Out of scope:** Google/Microsoft/eHMS/USOS SSO in MVP, e-mail notifications, the "osoba komunikatywna" role, and general profile editing. *(Local offline cache deletion is implemented; backend account deletion endpoint is planned as a follow-up to `SCRUM-65`.)*
 
 ## Read before starting
 
-- Jira SCRUM-36, SCRUM-41, SCRUM-42 with their acceptance criteria.
-- Confluence: "atrybuty jakosciowe" sections 2.1–2.4 (own accounts, PK domain verification by code, server-side session, role and ownership authorization with default deny); the 18.11 note (what the app already does and what remains for the backend); "Model danych (ERD)" tables `uzytkownik`, `przypisanie_roli`, `prowadzacy`.
-- Code: `src/services/auth-types.ts` (the contract), `src/services/auth.ts`, `src/services/auth-mock.ts`, `src/services/session-storage*.ts`, `src/state/session.tsx`, `src/state/home-route.ts`, `src/data/auth-rules.ts`.
+- Active Jira ticket and acceptance criteria.
+- Section docs: [`architecture.md`](./architecture.md), [`permissions.md`](./permissions.md), [`security.md`](./security.md), and active sections of [`accounts_todo.md`](./accounts_todo.md).
+- Physical DB schema: [`docs/database/AGENTS.md`](../../database/AGENTS.md) and `backend/migrations/0002`–`0004`, `0007`, `0010`.
+- Code: `src/services/auth*.ts`, `src/services/session-storage*.ts`, `src/state/session.tsx`, `src/state/session-lifecycle.ts`, `src/state/home-route.ts`, `src/data/auth-*.ts`, `backend/src/accounts/`, `backend/src/auth/`, `backend/src/session/`, `backend/src/mail/`.
 
 ## Owned paths
 
-Frontend: `src/services/auth*.ts`, `src/services/session-storage*.ts`, `src/state/session.tsx`, `src/state/session-lifecycle.ts`, `src/state/home-route.ts`, `src/data/auth-*.ts`, `src/data/mock-accounts.ts`, the routes `src/app/index.tsx`, `src/app/sign-up.tsx`, `src/app/verify-email.tsx`, `src/app/group-choice.tsx`, and the starosta assignment part of `src/app/admin/`.
-Backend: the accounts module, once the backend directory exists.
-
-## Session workflow
-
-- **Bootstrap:** read the SCRUM-41 findings first. If the spike has no recommendation, the first steps are the spike itself; SCRUM-42 steps wait for it.
-- **Spike steps (SCRUM-41):** research and a minimal POC (two roles, login, one protected endpoint), no UI and no production code. The deliverable is a findings draft for the ticket: login method, role source, starosta and admin assignment, token type, storage and offline session length, and a draft permission matrix (role × MVP action). Hand the draft to the user; do not edit the ticket.
-- **Backend steps (SCRUM-42):** one acceptance criterion per step where possible: registration and verified login → generic error and attempt limiting → role check returning 403 → salted password hashes (bcrypt or argon2) → admin seed script. Each step comes with its API test.
-- **Frontend steps:** change `auth-types.ts` only together with the contract (contract-integration section). Switching `auth.ts` from the mock to HTTP is one integration step, done when SCRUM-42 is merged.
+- **Frontend:** `src/services/auth*.ts`, `src/services/session-storage*.ts`, `src/services/role-assignments*.ts`, `src/state/session.tsx`, `src/state/session-lifecycle.ts`, `src/state/pending-verification.ts`, `src/state/home-route.ts`, `src/data/auth-*.ts`, `src/data/role-assignments.ts`, `src/data/mock-accounts.ts`, routes `src/app/index.tsx`, `src/app/sign-up.tsx`, `src/app/verify-email.tsx`, `src/app/group-choice.tsx`, and starosta assignment screens in `src/app/admin/`.
+- **Backend:** `backend/src/accounts/`, `backend/src/auth/`, `backend/src/session/`, `backend/src/mail/`.
 
 ## Section checks
 
-- Root definition of done.
-- Backend: every protected endpoint has a test for an allowed role and a forbidden one (403), as the epic's success metric requires.
-- Frontend: `home-route`, `session-storage` and `auth-mock` tests stay green.
+- Root frontend and/or backend Definition of Done.
+- Backend: every protected endpoint declares `config.access` and has tests for allowed roles, forbidden roles (`403`), and foreign/nonexistent resources (`403`); security mitigations stay synced with [`security.md`](./security.md).
+- Frontend: `home-route`, `session-storage`, `session-lifecycle`, `auth`, `auth-mock`, and `auth-http` tests stay green.
 
 ## Rules
 
-- The error for wrong credentials never reveals whether the e-mail exists.
-- Passwords are never logged, returned or stored in plain text; tokens only in `expo-secure-store` (web: `localStorage` fallback, already in `session-storage.web.ts`).
-- E-mail domains per role are defined in one place (`EMAIL_DOMAIN_ROLES` in `src/data/auth-rules.ts`); the backend repeats the check, because client validation is only UX.
-- A route guard in the app is not a permission check. Every rule in the permission matrix is enforced by the server.
-- The `signInDemo` path exists only in the frontend mock. Backend dev/test demo accounts are seeded only by `db:seed` (blocked when `NODE_ENV=production`, password from `SEED_DEMO_PASSWORD` with no hardcoded default), never by `seed:admin`.
+- Wrong-credentials errors on sign-in never reveal whether an e-mail exists (`401 invalid-credentials`).
+- Passwords (`10–256` chars) are hashed with `argon2id` only (OWASP parameters in `backend/src/accounts/password.ts`) and are never logged, returned, or stored in plain text. Session tokens are opaque 32-byte random values stored as SHA-256 hashes in PostgreSQL (`session`); client tokens live in `expo-secure-store` (`localStorage` fallback on web).
+- Allowed PK domains live in `EMAIL_DOMAIN_ROLES` (`src/data/auth-rules.ts`) for UX and in `email_domain_role` in PostgreSQL (`student.pk.edu.pl`, `doktorant.pk.edu.pl` → `student`; `pk.edu.pl` → `lecturer`) as the server source of truth.
+- Route guards in `src/state/home-route.ts` are navigation only; every rule in [`permissions.md`](./permissions.md) is enforced server-side.
+- `signInDemo` exists only in the frontend mock (`EXPO_PUBLIC_API_URL` unset). Backend demo accounts are seeded only by `db:seed` (blocked when `NODE_ENV=production`, requires `SEED_DEMO_PASSWORD`); production uses `seed:admin`.
 
 ## Handoffs
 
-- Contract-integration: the auth endpoints and payloads in the Phase 0 contract; C6 switches login first.
-- Schedule: `saveGroupChoice` and the group-change request approved by the starosta.
-- Changes-notifications: the permission matrix decides who may submit notices and proposals.
+- **Contract-integration:** auth integration (`SCRUM-56`) is live; next integration is `src/services/role-assignments.ts` → `/admin/starostas` (see [`starosta-endpoints.md`](./starosta-endpoints.md)).
+- **Schedule:** `PUT /users/me/groups` (`choose-own-groups`) and group-change requests approved by the starosta.
+- **Changes-notifications:** permission matrix and lecturer-to-class ownership govern change notices and room proposals.

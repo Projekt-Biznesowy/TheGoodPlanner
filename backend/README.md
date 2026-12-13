@@ -92,6 +92,9 @@ Configuration is loaded by [`src/env.ts`](./src/env.ts) (which reads `backend/.e
 | `NODE_ENV` | No | — | When set to `production`, `npm run db:reset` and `npm run db:seed` refuse to run. |
 | `SEED_DEMO_PASSWORD` | For `db:seed` | — | Shared password (`10`–`256` characters) used by `npm run db:seed` for the four dev/test demo accounts. Has no fallback default and is never printed; use `seed:admin` in production. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | For `seed:admin` | — | First admin account, see below. Set them in the shell, never in a committed file. |
+| `PDF_READER_PYTHON` | No | `backend/pdf-reader/.venv/...` | Optional override path to the Python 3.13 interpreter with `pdfplumber` used by `POST /imports/pdf`. |
+| `PDF_READER_TIMEOUT_MS` | No | `20000` | Hard timeout in milliseconds (`1`–`300000`) for one PDF reader subprocess run. |
+| `PDF_READER_REQUIRED` | For CI | — | When set (`1`), Node PDF reader tests fail instead of skipping if the Python venv is missing. |
 
 \* Either `DATABASE_URL` or the full set of `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` must be provided.
 
@@ -117,11 +120,12 @@ Run inside `backend/` (or from the repository root with `npm --prefix backend ru
 | `start` | `tsx src/server.ts` | Start the Fastify server without watching. |
 | `db:migrate` | `tsx scripts/migrate.ts` | Apply pending `.sql` migrations from `migrations/` using `node-pg-migrate` (`public.pgmigrations`). |
 | `db:reset` | `tsx scripts/reset.ts` | Drop and recreate the `public` schema, then reapply all migrations. Refuses to run when `NODE_ENV=production`. |
-| `db:seed` | `tsx scripts/seed.ts` | Idempotently insert `app_meta`, baseline `email_domain_role` rows, and one verified demo account per role using `SEED_DEMO_PASSWORD`. Refuses to run when `NODE_ENV=production`. |
+| `db:seed` | `tsx scripts/seed.ts` | Idempotently insert `app_meta`, baseline `email_domain_role` rows, demo dean group `GL1`, and one verified demo account per role using `SEED_DEMO_PASSWORD`. Refuses to run when `NODE_ENV=production`. |
+| `db:seed-plan` | `tsx scripts/seed-plan.ts` | Idempotently seed sample semester timetable/plan data for local development. |
 | `seed:admin` | `tsx scripts/seed-admin.ts` | Create the first admin account, see below. |
 | `lint` | `eslint .` | Run ESLint across backend TypeScript files. |
 | `typecheck` | `tsc --noEmit` | Run strict TypeScript typechecking. |
-| `test` | `node --import tsx --test --test-concurrency=1 "test/**/*.test.ts"` | Run unit tests and PostgreSQL integration tests. |
+| `test` | `node --import tsx --test --test-timeout=30000 --test-concurrency=1 "test/**/*.test.ts"` | Run unit tests and PostgreSQL integration tests. |
 
 ## Database & migrations
 
@@ -183,6 +187,9 @@ ADMIN_EMAIL=admin@pk.edu.pl ADMIN_PASSWORD='<long secret>' npm run seed:admin
 | `DELETE /admin/starostas/:deanGroup` | admin (action `assign-starosta`) | query `?groupId=` (optional, as for assign); `200 {groupId, cohortId, deanGroup, userId, revokedBy, revokedAt}`; `400 invalid-input`; `401`; `403 forbidden`; `404 unknown-group`, `no-active-starosta`; `422 not-dean-group`, `ambiguous-group` |
 | `GET /groups` | any signed-in role | query `?cohortId=&kind=&parentGroupId=`; `200 {cohortId, groups}` (falls back to caller's `group_membership` cohort when `cohortId` omitted); `400 invalid-input`; `401 unauthorized`; `404 not-found` |
 | `PUT /users/me/groups` | `student`, `starosta` | body `{cohortId, deanGroupId, labGroupId?, exerciseGroupId?, languageGroupId?}`; one-time save (`app_user FOR UPDATE` + `choose-own-groups`); `200 {choice, planVersion, planHash}`; `400 invalid-input`; `401 unauthorized`; `403 forbidden`; `404 not-found`; `409 already-chosen` |
+| `GET /plans/version` | any signed-in role (`read-own-plan`) | `200 {cohortId, planVersion, planHash, updatedAt}` with `X-Plan-Version` and `X-Plan-Hash`; `401 unauthorized`; `403 forbidden`; `409 groups-not-chosen` |
+| `GET /plans/my` | any signed-in role (`read-own-plan`) | query `?weekStart=` or `?from=&to=`, optional `If-None-Match`; `200` full effective plan (`cohort`, `groups`, `semester`, `occurrences`, `personalization`) or `304 Not Modified`, emitting `ETag`, `X-Plan-Version`, `X-Plan-Hash`; `400 invalid-input`; `401 unauthorized`; `403 forbidden`; `409 groups-not-chosen` |
+| `POST /imports/xlsx` | admin (action `import-plan`) | multipart `cohortId` + `file` (`.xlsx`/`.xls`, ≤ 10 MB, ZIP/OLE2 magic bytes); `201` import report with `X-Plan-Version` and `X-Plan-Hash` (`status: ERROR` with `newCount: 0` when no valid class is parsed); `400 invalid-input`; `401`; `403 forbidden`; `404 not-found`; `413 file-too-large`; `422 invalid-xlsx` |
 | `POST /imports/pdf` | admin (action `import-plan`) | multipart `cohortId`, `layout` (`grid` one file, `cards` 1-7 files) and `file` parts (10 MB each, `%PDF`); `201` import report as for XLSX (`status: ERROR` with `newCount: 0` when no class is read); `400 invalid-input` (also two identical files); `401`; `403 forbidden`; `404 not-found`; `413 file-too-large`; `422 invalid-pdf`, `pdf-no-text-layer`, `pdf-unknown-layout`, `pdf-reader-timeout`; `500 internal`; `503 unavailable` (2 readers already running) |
 
 Every route declares who may call it in `config.access`; a route without a valid declaration stops the server at start. There are three forms:
@@ -197,31 +204,34 @@ The protected calls send `Authorization: Bearer <token>`. The sign-out calls tak
 
 A session lasts 30 days from the last use and at most 90 days from sign-in.
 
-The starosta endpoints take the assigner and revoker from the session, never from the body. Revoking keeps the row (`active = false`) and does not end the user's sessions: the role is read on every request, so the next request already has the base role. Details and the differences from the app contract: [`architecture.md`](../docs/sections/accounts/architecture.md#starosta-role-endpoints-scrum-55).
+The starosta endpoints take the assigner and revoker from the session, never from the body. Revoking keeps the row (`active = false`) and does not end the user's sessions: the role is read on every request, so the next request already has the base role. Details and the differences from the app contract: [`starosta-endpoints.md`](../docs/sections/accounts/starosta-endpoints.md#starosta-role-endpoints-scrum-55).
 
 ## Not working yet
 
 - No production mail provider is configured: `SMTP_URL` must be set by whoever deploys, and the server refuses local hosts when `NODE_ENV=production`.
 - Sign-in, resend and reset limits are kept in server memory: a restart resets them and each instance counts on its own. Behind a reverse proxy set `trustProxy` first, otherwise every client shares one IP counter.
-- No account expiry for unverified sign-ups, no group seat-capacity enforcement (`capacity: null, full: false` until `SCRUM-92`), and no endpoints yet for group change requests, personal/field plans, or change notices.
-- No domain endpoint uses the starosta scope yet; it is proved only on a test-only route. The app's admin panel still runs on its mock (C6 switches it).
+- No account expiry for unverified sign-ups, no group seat-capacity enforcement (`capacity: null, full: false` until `SCRUM-92`), and no endpoints yet for group change requests, lecturer/group/field plans (`SCRUM-85`), change notices (`SCRUM-86`), room proposals, notifications/push, or backend account deletion.
+- No domain endpoint uses the starosta scope yet; it is proved only on a test-only route. The app's admin panel still runs on its mock (pending frontend integration).
 - A dean group code shared by dean groups of several cohorts answers `422 ambiguous-group` unless the request adds the `groupId` from `GET /admin/starostas`. `GET /admin/starostas` lists every dean group of every cohort with no filter. Codes are case-sensitive.
 - There is no endpoint to assign or revoke the admin role; further admins come from `seed:admin`.
+- Unmatched routes return Fastify's default 404 shape (`{ message, error: 'Not Found', statusCode: 404 }`); all matched endpoints return `{ error: '<code>' }`.
 
-Differences between these endpoints and the app's `src/services/auth-types.ts` are listed in the contract note in [`architecture.md`](../docs/sections/accounts/architecture.md#contract-note-for-c6-and-kacper-korpacki).
+Differences between the auth endpoints and the app's `src/services/auth-types.ts` are listed in the contract note in [`password-reset-and-endpoints.md`](../docs/sections/accounts/password-reset-and-endpoints.md#contract-note-for-c6-and-kacper-korpacki).
 
 ## Directory layout
 
 ```
 backend/
-  migrations/         numbered .sql migrations (node-pg-migrate)
-  scripts/            migrate.ts, reset.ts, seed.ts, seed-admin.ts
+  migrations/         numbered .sql migrations (node-pg-migrate, 0001..0010)
+  pdf-reader/         Python 3.13 pdfplumber CLI (read_pdf.py, grid/card readers, tests)
+  scripts/            migrate.ts, reset.ts, seed.ts, seed-plan.ts, seed-admin.ts
   src/
     accounts/         sign-up, sign-in, password hashing, attempt limit, role resolution, starosta assignment
     auth/             route guard with default deny (guard.ts), pure permission matrix (permissions.ts)
     groups/           group list and one-time group choice (group-rules.ts, groups-repo.ts, routes.ts)
-    imports/          admin-only XLSX/XLS plan import (plan-parser.ts, import-repo.ts, routes.ts)
+    imports/          admin-only XLSX/XLS and PDF plan import (plan-parser.ts, pdf-reader-runner.ts, pdf-reader-map.ts, import-repo.ts, routes.ts)
     mail/             Mailer interface, SMTP implementation (nodemailer), code e-mail text
+    plans/            effective personal plan and version check (plan-expander.ts, plan-repo.ts, routes.ts)
     session/          session store interface and its PostgreSQL implementation
     app.ts            buildApp(deps) Fastify instance and error handler
     config.ts         env configuration and validation

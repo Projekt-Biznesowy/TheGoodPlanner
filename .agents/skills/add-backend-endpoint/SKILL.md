@@ -9,9 +9,9 @@ description: Add a Fastify v5 backend endpoint with a numbered SQL migration (Po
 Use this skill when implementing a new endpoint in `backend/src/` (e.g. change notices, room proposals, Teams links), modifying the PostgreSQL schema, or updating the API contract.
 
 ## 2. Required context before starting
-1. Read [`AGENTS.md`](../../../AGENTS.md) and the relevant section's `AGENTS.md`, `architecture.md`, and `<section>_todo.md`.
-2. Read [`docs/database/AGENTS.md`](../../../docs/database/AGENTS.md) and verify physical columns/enums against `backend/migrations/*.sql` (currently 26 tables, 19 enums including `0009_semester_calendar.sql`).
-3. Check [`contract/openapi.yaml`](../../../contract/openapi.yaml) and [`docs/sections/accounts/permissions.md`](../../../docs/sections/accounts/permissions.md).
+1. Read the relevant section's `AGENTS.md`, `architecture.md`, and the active state/open steps of `<section>_todo.md` (`AGENTS.md` is already loaded in root context; read `history.md` only when tracing past decisions).
+2. Read [`docs/database/AGENTS.md`](../../../docs/database/AGENTS.md) and verify physical tables, columns, and enums against `backend/migrations/*.sql`.
+3. Check [`contract/openapi.yaml`](../../../contract/openapi.yaml) (Plan API: imports, plans, groups, group-change-requests, change-notices; auth/starosta endpoints are documented in [`backend/README.md`](../../../backend/README.md)) and [`docs/sections/accounts/permissions.md`](../../../docs/sections/accounts/permissions.md).
 
 ## 3. Step-by-step procedure
 1. **Update the API contract (`contract/openapi.yaml`):**

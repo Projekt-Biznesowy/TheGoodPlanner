@@ -1,9 +1,11 @@
 node_modules/
 .env
-.env.local
-.env.development
-.env.production
-.env*.local
+.env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.p8
 dist/
 *.tsbuildinfo

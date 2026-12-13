@@ -9,9 +9,9 @@ description: Add or integrate a frontend API client layer (contract types, singl
 Use this skill when adding a new API domain in the Expo app or switching an existing domain from its mock to the Fastify backend without breaking offline-first behavior or the OpenAPI contract.
 
 ## 2. Required context before starting
-1. Read [`AGENTS.md`](../../../AGENTS.md) (especially rules 1–3).
+1. Follow root `AGENTS.md` rules 1–3 (already loaded in context).
 2. Read [`docs/sections/contract-integration/AGENTS.md`](../../../docs/sections/contract-integration/AGENTS.md) and [`docs/sections/contract-integration/architecture.md`](../../../docs/sections/contract-integration/architecture.md).
-3. Check the relevant endpoints and payloads in [`contract/openapi.yaml`](../../../contract/openapi.yaml) and the shared client [`src/services/http-client.ts`](../../../src/services/http-client.ts).
+3. Check the relevant endpoints and payloads in [`contract/openapi.yaml`](../../../contract/openapi.yaml) (Plan API; auth/starosta endpoints live in [`backend/README.md`](../../../backend/README.md)) and the shared client [`src/services/http-client.ts`](../../../src/services/http-client.ts).
 
 ## 3. Step-by-step procedure
 1. **Define the TypeScript contract (`src/services/<domain>-types.ts`):**

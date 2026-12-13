@@ -61,7 +61,7 @@ Overview of the system architecture across sections. Each section's `docs/sectio
 
 ## 4. Data model
 
-The PostgreSQL 17 schema (24 tables, 18 enums, managed by numbered `.sql` migrations in `backend/migrations/`) is documented in [`docs/database/AGENTS.md`](./database/AGENTS.md) with ERD sources in [`schema-erd.dbml`](./database/schema-erd.dbml) and [`schema-erd.svg`](./database/schema-erd.svg).
+The PostgreSQL 17 physical schema (**27 tables, 17 enums**, managed by numbered `.sql` migrations `0001`–`0010` in `backend/migrations/`) is documented in [`docs/database/AGENTS.md`](./database/AGENTS.md) and [`schema-details.md`](./database/schema-details.md), with conceptual ERD sources (`SCRUM-47`) in [`schema-erd.dbml`](./database/schema-erd.dbml) and [`schema-erd.svg`](./database/schema-erd.svg).
 
 ---
 

@@ -17,19 +17,17 @@ The admin brings the semester timetable into the system once, and every user's p
 | Architecture | PDFs with screenshots, each different |
 | Mechanical | unclear |
 
-The MVP accepts PK XLSX only (ROADMAP, meeting 28.10). SCRUM-40 decides whether PDF or image input is worth adding.
+MVP accepts PK `.xlsx`/`.xls` files (`SCRUM-90`, `SCRUM-93`) and text-layer `.pdf` files (`grid` IMF layout and `cards` FK Planer day cards, `SCRUM-99`, `SCRUM-100`; see [`PRD v1.1`](../../product/prd.md) and [`ADR-001`](../../decisions.md)). Image-only/scanned files without a text layer remain out of MVP (`SCRUM-40`).
 
 ## Pipeline
 
 ```
-upload (SCRUM-39)            parse (P1)                 import (P2)              assign (P3)
-admin picks .xlsx  ──►  stored file + metadata  ──►  rows → classes, groups,  ──►  semester plan  ──►  groups ready
-type/size check         (semester, date,             rooms, lecturers;            replaces the old     for the
-in the app and API      uploader, id)                per-row error report         one, keeps choices   one-time choice
+upload (SCRUM-93 / SCRUM-100)       parse (SCRUM-90 / SCRUM-99)       persist (import-repo.ts)
+admin picks .xlsx/.xls or .pdf ──►  XLSX parser or Python pdfplumber ──► transactional upsert:
+size/type/magic-byte validation     per-row errors & warnings            replaces class_series, preserves groups
 ```
 
-- Sprint 1 stops after storing the file: no parsing (SCRUM-39).
-- The app's import screen (`src/app/admin/import.tsx`) validates the `.xlsx`/`.xls` extension and 10 MB size limit (`src/data/import-file.ts`), uploads the file to `POST /imports/xlsx` via `src/services/plan-import.ts` after explicit `"Zastąp plan semestru"` confirmation, shows upload and server-processing progress, renders the backend per-row report (`poprawnych` / `błędów` / `ostrzeżeń`, `v{planVersion}`, `"BŁĘDY W PLIKU"`, `"OSTRZEŻENIA"`) via `src/data/import-report.ts`, and provides retryable Polish `ErrorState` handling. The server repeats every validation check.
+- The app's import screen (`src/app/admin/import.tsx`) validates `.xlsx`/`.xls` or `.pdf` locally (`src/data/import-file.ts`, `src/data/import-source.ts`, 10 MB per file), uploads to `POST /imports/xlsx` or `POST /imports/pdf` via `src/services/plan-import.ts` after explicit `"Zastąp plan semestru"` confirmation, shows upload/processing progress, renders the backend per-row report (`poprawnych` / `błędów` / `ostrzeżeń`, `v{planVersion}`, `"BŁĘDY W PLIKU"`, `"OSTRZEŻENIA"`) via `src/data/import-report.ts`, and provides retryable Polish `ErrorState` handling. The server repeats every validation check.
 
 ## Backend import (SCRUM-90)
 
@@ -45,7 +43,7 @@ in the app and API      uploader, id)                per-row error report       
 - **Report adapter & Polish error copy (`src/data/import-report.ts`):** `adaptBackendImportReport` adapts `XlsxImportResponse` across all three server outcomes (`completed`, `completed-with-errors`, `error`), parses `"w. <row> · <problem> · <column>"` with raw-string fallback, formats the three summary tiles (`poprawnych`, `błędów`, `ostrzeżeń`) and `v{planVersion}`, and maps every `PlanImportError` via `getPlanImportErrorCopy` with `retryable`, `requiresSignIn`, and `outcomeUncertain` flags (`server-error`, `network-error`, and `aborted` avoid claiming the plan is unchanged and advise checking the current plan before retrying).
 - **Controller & screen (`src/hooks/use-plan-import.ts`, `src/app/admin/import.tsx`):** Enforces two-step confirmation (`"Zastąp plan semestru"`) showing the resolved `targetCohortId` before submit, renders `OfflineBanner` via `useNetworkStatus` and blocks upload/retry while retaining the picked file offline, guards against duplicate submits, cancels in-flight uploads on `"Zmień"` or unmount (with phase-accurate cancel hints for `uploading` vs `processing`), retains the selected file for `"Spróbuj ponownie"` on retryable errors, calls `session.handleUnauthorized(token)` on `401`, and uses theme tokens for light and dark mode.
 - **PDF option (SCRUM-100):** the screen offers a format choice: Excel (XLSX/XLS), PDF IMF grid (one file) and PDF FK Planer cards (1 to 7 day files). The format and layout mapping, adding and removing PDF files and the derived selection state are pure functions in `src/data/import-source.ts`; the controller keeps `format`, `pdfFiles` and `pdfError` next to the XLSX `file` and sends a PDF selection as one `importPlanPdf` request (`POST /imports/pdf`). Confirmation, progress, cancel, report, retry, 401 and offline handling are shared with the XLSX path (and simulated mock PDF reports are flagged as demo-only so they never confirm a server replacement). Switching between PDF layouts preserves the picked files (both during selection and after a `pdf-unknown-layout` error, re-validating them for the target layout), while switching to or from Excel clears the selection.
-- **Legacy cleanup follow-up:** `src/data/plan-parser.ts`, `src/services/plan-storage.ts`, unused local-report helpers in `src/data/import-report.ts`, and root `xlsx@^0.18.5` remain untouched in `SCRUM-93` (still referenced by `plan-storage.test.ts` and `session-lifecycle.test.ts`) and will be removed in a follow-up ticket once C3 offline plan storage replaces `plan-storage.ts`.
+- **Legacy cleanup follow-up:** `src/data/plan-parser.ts`, `src/services/plan-storage.ts`, unused local-report helpers in `src/data/import-report.ts`, and root `xlsx@^0.18.5` remain temporarily in the app (referenced by mock fixture tests, `plan-cache-parse.ts`, and `session-lifecycle.test.ts`) until mock fixtures are retired in a cleanup ticket.
 
 ## PDF reader (SCRUM-99)
 
@@ -60,22 +58,17 @@ in the app and API      uploader, id)                per-row error report       
 - **Reader dependencies:** `requirements.txt` pins pdfplumber and every transitive package; CI runs `pip-audit` on it (pdfminer.six before 20251230 has known advisories). `PDF_READER_REQUIRED=1` in CI turns the "interpreter missing" skip of the Node reader tests into a failure.
 - **Simplifications against the spikes:** only the IMF grid config is kept (`colored_boxes` and the `span`/`grid` time modes of the WILiT and architecture plans are dropped); the grid layout requires a row of at least two day headings, so an FK Planer print sent as `grid` is `pdf-unknown-layout` instead of 0 classes; the card layout requires a day heading line. Card lines the spike printed to stderr are now warnings.
 
-## Data (Confluence ERD)
+## Data (`backend/migrations/0005_university_schedule.sql` & [`docs/database/AGENTS.md`](../../database/AGENTS.md))
 
-- `import_planu`: one import with status (`W_TOKU`, `ZAKONCZONY`, `BLAD`), counts of new, changed and conflicting items, and a report.
-- `zajecia`: a class series (subject, group, type, weekday, hours, recurrence `CO_TYDZIEN` / `TYDZIEN_A` / `TYDZIEN_B` / `WYBRANE_DATY`, a source key used to match series between imports).
-- `termin`: one occurrence with current values and the values from the last import (`zrodlo_*`), so a re-import can tell an import change from a manual one.
-- `konflikt_importu`: a collision between a new import and a manual change, resolved by the change's author.
+- `plan_import`: import audit row (`cohort_id`, `uploaded_by`, `status` `IN_PROGRESS`/`COMPLETED`/`ERROR`, `file_name`, `file_size`, `file_sha256`, optional `file_bytes`, counts, `report` JSONB).
+- `class_series`: recurring imported class series (`cohort_id`, `subject_id`, optional `student_group_id`, `lecturer_id`, `room_id`, `class_type`, `weekday`, `start_time`, `end_time`, `delivery_mode`, `recurrence`, `source_key`, `teams_link`).
+- `class_occurrence`: concrete dated meeting holding effective values plus `source_*` snapshot from last import and `has_conflict` boolean (replaced the dropped separate conflict table from early Confluence ERD).
 
-## OCR spike (SCRUM-40)
+## OCR spike (SCRUM-40, completed)
 
-- Lives in `spikes/SCRUM-40-ocr/`: a script, a README with how to run it, the hand-made reference for each sample plan and the results table. It is not part of the app and is not reviewed as production code.
-- Accuracy is measured as correctly read classes per plan, with each field compared to the reference; merged cells and multi-line entries are the known risk.
-- Output: findings and a go/no-go for the ticket, drafted for the user to paste into Jira.
+- Archived in `spikes/SCRUM-40-ocr/` (standalone scripts, hand-made references, and accuracy results). Confirmed all 78 checked faculty PDFs have a text layer (`pdfplumber` chosen for `SCRUM-99`), while image-only scans stay out of MVP.
 
 ## Open questions
 
-- Fixtures folder path and naming (SCRUM-39 bootstrap).
-- File size limit for uploads: aligned at 10 MB across backend (`MAX_IMPORT_FILE_BYTES`, renamed from `MAX_XLSX_UPLOAD_BYTES` once PDF shared it), `contract/openapi.yaml`, and client (`MAX_PLAN_FILE_SIZE_BYTES`, `SCRUM-90`, `SCRUM-93`).
-- Whether automatic download from faculty pages is feasible (SCRUM-39 quick test).
-- Whether the PK XLSX layout differs between faculties enough to need several readers (P1).
+- File size limit is aligned at **10 MB** across backend (`MAX_IMPORT_FILE_BYTES`), `contract/openapi.yaml`, and client (`MAX_PLAN_FILE_SIZE_BYTES`).
+- Remaining open items (IMF `K01`/`K02` kind mapping, FK Planer JSON snapshot, SheetJS `xlsx@0.18.5` post-MVP replacement, `GET /cohorts` selector) are tracked in [`plan-import_todo.md`](./plan-import_todo.md).
